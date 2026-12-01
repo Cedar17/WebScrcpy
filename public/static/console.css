@@ -14,8 +14,8 @@
     --md-sys-color-outline-variant: #444746;
 }
 
-body {
-    font-family: 'Roboto', sans-serif;
+body.console {
+    font-family: system-ui, sans-serif;
     background-color: var(--md-sys-color-surface);
     color: var(--md-sys-color-on-surface);
     -webkit-tap-highlight-color: transparent;
@@ -179,67 +179,11 @@ dialog[open] .dialog-panel {
     transform: scale(1) translateY(0);
 }
 
-/* Toast Notification */
-#toast-container {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 1000;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    pointer-events: none;
-    width: 90%;
-    max-width: 400px;
-}
-
-.toast {
-    background-color: #333;
-    color: #fff;
-    padding: 14px 24px;
-    border-radius: 50px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    font-size: 14px;
-    opacity: 0;
-    transform: translateY(20px);
-    animation: toastIn 0.3s forwards;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.toast.error {
-    background-color: #3b1e1e;
-    color: var(--md-sys-color-error);
-}
-
-@keyframes toastIn {
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes toastOut {
-    to {
-        opacity: 0;
-        transform: translateY(-20px);
-    }
-}
-
-/* Loader */
-.spinner {
-    width: 24px;
-    height: 24px;
-    border: 3px solid rgba(255, 255, 255, 0.3);
-    border-radius: 50%;
-    border-top-color: var(--md-sys-color-primary);
-    animation: spin 1s ease-in-out infinite;
-}
-
-@keyframes spin {
-    to {
-        transform: rotate(360deg);
-    }
+#lock-screen { touch-action: manipulation; }
+.pin-dot { transition: background-color .2s, border-color .2s; }
+.key-btn:active { background-color: rgba(255, 255, 255, .2); }
+.animate-shake { animation: shake .4s ease both; }
+@keyframes shake {
+    20%, 60% { transform: translateX(-10px); }
+    40%, 80% { transform: translateX(10px); }
 }

@@ -3,15 +3,13 @@ package webservice
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os/exec"
 	"strings"
 	"time"
-
-	"github.com/gin-gonic/gin"
-
 )
 
 // 受控端背光控制（隐私保护：屏幕黑、但不锁屏、串流与触控照常）。
@@ -72,7 +70,7 @@ echo WEBSREEN_BACKLIGHT_OK
 `
 
 type backlightRequest struct {
-	Off    *bool  `json:"off"`
+	Off *bool `json:"off"`
 }
 
 // Execute the existing local backlight script only on this Android device.
@@ -85,10 +83,10 @@ func runDeviceShell(script string) (string, error) {
 	return string(out), err
 }
 
-func (wm *WebMaster) handleBacklight(c *gin.Context) {
+func (wm *WebMaster) handleBacklight(w http.ResponseWriter, r *http.Request) {
 	var req backlightRequest
-	if err := c.BindJSON(&req); err != nil || req.Off == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"result": "error", "message": "invalid request"})
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil || req.Off == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"result": "error", "message": "invalid request"})
 		return
 	}
 
@@ -105,9 +103,9 @@ func (wm *WebMaster) handleBacklight(c *gin.Context) {
 			msg = trimmed + " " + err.Error()
 		}
 		log.Printf("[backlight] failed off=%v: %s", *req.Off, msg)
-		c.JSON(http.StatusInternalServerError, gin.H{"result": "error", "message": msg})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"result": "error", "message": msg})
 		return
 	}
 	log.Printf("[backlight] off=%v ok", *req.Off)
-	c.JSON(http.StatusOK, gin.H{"result": "success", "off": *req.Off})
+	writeJSON(w, http.StatusOK, map[string]any{"result": "success", "off": *req.Off})
 }

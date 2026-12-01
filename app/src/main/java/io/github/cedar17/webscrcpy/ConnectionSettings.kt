@@ -1,4 +1,4 @@
-package com.webscreen.app
+package io.github.cedar17.webscrcpy
 
 import android.content.Context
 import java.net.Inet4Address

@@ -9,16 +9,8 @@ import (
 	"webscreen/sdriver/scrcpy"
 )
 
-const DEVICE_TYPE_ANDROID = "android"
-
 type AgentConfig struct {
-	DeviceType        string            `json:"device_type"`
-	DeviceID          string            `json:"device_id"`
-	DeviceIP          string            `json:"device_ip"`
-	DevicePort        string            `json:"device_port"`
-	AVSync            bool              `json:"av_sync"`
-	UseLocalTimestamp bool              `json:"use_local_timestamp"`
-	DriverConfig      map[string]string `json:"driver_config"`
+	DriverConfig map[string]string `json:"driver_config"`
 }
 
 func ConfigDescription() []sdriver.ConfigParamDescription {
@@ -38,7 +30,6 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Default:     true,
 			Description: "Use local timestamp instead of device timestamp. This may reduce latency but the video may be less smooth.",
 		},
-
 	}
 }
 
@@ -71,10 +62,6 @@ func (sa *Agent) InitDriver() error {
 	if sa.config.DriverConfig == nil {
 		sa.config.DriverConfig = make(map[string]string)
 	}
-	if sa.config.DeviceType != DEVICE_TYPE_ANDROID {
-		log.Printf("Unsupported device type: %s", sa.config.DeviceType)
-		return fmt.Errorf("unsupported device type: %s", sa.config.DeviceType)
-	}
 	// 初始化 Android Driver（失败有限重试）
 	//
 	// scrcpy 会话启动是一次性握手：设备端 scrcpy-server 起得慢、上一会话的
@@ -106,7 +93,7 @@ func (sa *Agent) InitDriver() error {
 }
 
 func (sa *Agent) Close() {
-	log.Printf("Closing agent for device %s", sa.config.DeviceID)
+	log.Print("Closing local scrcpy session")
 	if sa.driver != nil {
 		sa.driver.Stop()
 	}
@@ -164,7 +151,9 @@ func (sa *Agent) FeedbackEventsUntil(done <-chan struct{}) iter.Seq[[]byte] {
 			case <-done:
 				return
 			case e, ok := <-sa.controlCh:
-				if !ok { return }
+				if !ok {
+					return
+				}
 				event = e
 			}
 			var content []byte
@@ -186,15 +175,25 @@ func (sa *Agent) FeedbackEventsUntil(done <-chan struct{}) iter.Seq[[]byte] {
 }
 
 func (sa *Agent) ServeVideoStream() {
- if sa.videoCh == nil { return }
- if sa.OnVideoEnd != nil { defer sa.OnVideoEnd() }
- for box := range sa.videoCh {
-  if sa.OnVideoBox != nil { sa.OnVideoBox(box) }
- }
+	if sa.videoCh == nil {
+		return
+	}
+	if sa.OnVideoEnd != nil {
+		defer sa.OnVideoEnd()
+	}
+	for box := range sa.videoCh {
+		if sa.OnVideoBox != nil {
+			sa.OnVideoBox(box)
+		}
+	}
 }
 func (sa *Agent) ServeAudioStream() {
- if sa.audioCh == nil { return }
- for box := range sa.audioCh {
-  if sa.OnAudioBox != nil { sa.OnAudioBox(box) }
- }
+	if sa.audioCh == nil {
+		return
+	}
+	for box := range sa.audioCh {
+		if sa.OnAudioBox != nil {
+			sa.OnAudioBox(box)
+		}
+	}
 }

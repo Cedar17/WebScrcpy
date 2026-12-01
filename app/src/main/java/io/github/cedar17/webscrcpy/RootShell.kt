@@ -1,4 +1,4 @@
-package com.webscreen.app
+package io.github.cedar17.webscrcpy
 
 import android.content.Context
 import android.util.Log
@@ -21,6 +21,7 @@ object RootShell {
 
     const val WORK_DIR = "/data/local/tmp/webscreen"
     const val REMOTE_BINARY = "$WORK_DIR/webscreen"
+    const val PROCESS_PATTERN = "[w]ebscreen/webscreen"
 
     // Absolute paths first: /system/bin is not always part of an app's PATH.
     private val SU_CANDIDATES = listOf(

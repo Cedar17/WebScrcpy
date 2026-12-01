@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 — Local device (development)
+
+- Replace the multi-device console with one local Android card, a single capture session and shared browser connections.
+- Bundle the browser UI assets and return to the main page immediately after PIN unlock.
+- Use the Go standard HTTP server with Gorilla WebSocket and consolidate Android readiness checks in the service.
+- Set the Android application ID to `io.github.cedar17.webscrcpy`. Stop and uninstall v1.4 before installing this version and granting root again.
+
 ## 1.4.0 — Cleanup (unreleased)
 
 - Remove unused OCR translation and empty command script, obsolete transport callbacks and unsupported driver constants.

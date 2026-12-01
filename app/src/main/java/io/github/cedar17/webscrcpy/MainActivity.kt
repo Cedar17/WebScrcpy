@@ -1,10 +1,9 @@
-package com.webscreen.app
+package io.github.cedar17.webscrcpy
 
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -39,8 +38,6 @@ class MainActivity : Activity() {
     private var rootGranted = false
     private var rootCheckInFlight = false
     private var pendingStart = false
-    private var stateProbeInFlight = false
-    private var failedProbes = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,7 +77,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         checkRoot()
-        refreshFromProcess()
+        WebScreenService.refresh(this)
         handler.post(tick)
     }
 
@@ -138,55 +135,16 @@ class MainActivity : Activity() {
             return
         }
         prefs.pin = pin
-        failedProbes = 0
         WebScreenService.start(this)
         renderServer()
     }
-
-    private fun refreshFromProcess() {
-        renderServer()
-        val observed = ServerState.status
-        if (stateProbeInFlight || observed.phase == ServerState.Phase.STOPPING) return
-        stateProbeInFlight = true
-        val port = prefs.port
-        Thread {
-            val ready = WebScreenService.isReady(port)
-            handler.post {
-                stateProbeInFlight = false
-                if (ServerState.status == observed) {
-                    if (ready) {
-                        failedProbes = 0
-                        ServerState.reconcile(observed, true)
-                    } else if (observed.phase == ServerState.Phase.RUNNING) {
-                        if (++failedProbes >= 3) {
-                            ServerState.reconcile(observed, false)
-                            failedProbes = 0
-                        }
-                    } else {
-                        failedProbes = 0
-                        // A lost service callback must not leave STARTING stuck forever.
-                        if (ServerState.reconcile(observed, false)) {
-                            ServerState.append("[app] Startup watchdog: " + WebScreenService.lastProbeDetail)
-                        }
-                    }
-                }
-                renderServer()
-            }
-        }.start()
-    }
-
-    private var lastStateProbeAt = 0L
 
     private val tick = object : Runnable {
         override fun run() {
             renderServer()
             renderLog()
             if (!rootGranted) checkRoot()
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastStateProbeAt >= 2000) {
-                lastStateProbeAt = now
-                refreshFromProcess()
-            }
+            WebScreenService.refresh(this@MainActivity)
             handler.postDelayed(this, 500)
         }
     }
@@ -249,10 +207,5 @@ class MainActivity : Activity() {
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    }
-
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
-        refreshFromProcess()
     }
 }

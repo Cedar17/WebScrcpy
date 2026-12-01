@@ -9,7 +9,7 @@
 1. Download the Android arm64 APK from [Releases](https://github.com/Cedar17/WebScrcpy/releases) or the Build APK Actions artifact for development builds.
 2. Install on a rooted Android 8+ device and grant root.
 3. Configure a PIN, start the service and open the displayed HTTP URL (default port 8079) in your browser.
-4. Select the local device and start streaming. H.264 is recommended; H.265 and Opus audio depend on browser and device support.
+4. Start streaming from the local device page. H.264 is recommended; H.265 and Opus audio depend on browser and device support.
 
 ## Architecture
 
@@ -36,11 +36,13 @@ cp dist/webscreen-android-arm64 app/src/main/jniLibs/arm64-v8a/libwebscreen.so
 ./gradlew assembleDebug
 ```
 
-The pure TCP 1.3.0 baseline was user-tested; the 1.4.0 cleanup requires a new build and device regression test. See [CHANGELOG](CHANGELOG.md).
+Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop the v1.4 service and uninstall v1.4 before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
+
+The checked-in `public/static/ui.css` is generated with Tailwind CSS 3.4.17 from an input containing `@tailwind base;` and `@tailwind utilities;`. When changing utility classes, regenerate it with `npx tailwindcss@3.4.17 -i input.css --content './public/{console,unlock}.html,./public/static/{console,common}.js' --minify -o output.css` and retain the license header.
 
 ## Security and compatibility
 
-HTTP/WS is unencrypted. Configure a PIN and use a trusted private network or secure VPN; never expose this root service directly to the Internet. Some inherited browser UI styles/fonts still use external CDNs, so fully offline UI is not guaranteed. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
+HTTP/WS is unencrypted. Configure a PIN and use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
 
 ## Credits and license
 

@@ -9,30 +9,27 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"net/http"
 
 	"webscreen/sdriver"
 	sagent "webscreen/streamAgent"
-	"webscreen/sdriver/scrcpy"
-	"sort"
-	"strings"
 )
 
 // The screen protocol is carried exclusively by a same-origin WebSocket.
 // Server messages: JSON metadata/errors; binary [kind, flags, uint64 PTS us, payload].
 // Client binary messages are the existing Agent control packets, unmodified.
 const (
-	MAX_CLIENTS_PER_DEVICE = 4
-	tcpVideo byte = 1
-	tcpAudio byte = 2
-	tcpFeedback byte = 3
-	tcpHeaderSize = 10
-	tcpWriteWait = 5 * time.Second
-	tcpPongWait = 50 * time.Second
-	tcpPingPeriod = 20 * time.Second
-	tcpQueueSize = 64
-	tcpQueueBytes = 16 * 1024 * 1024
+	maxClients         = 4
+	tcpVideo      byte = 1
+	tcpAudio      byte = 2
+	tcpFeedback   byte = 3
+	tcpHeaderSize      = 10
+	tcpWriteWait       = 5 * time.Second
+	tcpPongWait        = 50 * time.Second
+	tcpPingPeriod      = 20 * time.Second
+	tcpQueueSize       = 64
+	tcpQueueBytes      = 16 * 1024 * 1024
 )
 
 var tcpUpgrader = websocket.Upgrader{
@@ -41,16 +38,16 @@ var tcpUpgrader = websocket.Upgrader{
 }
 
 type tcpMessage struct {
-	typ int
+	typ  int
 	data []byte
 }
 
 type tcpClient struct {
-	conn *websocket.Conn
-	queue chan tcpMessage
-	done chan struct{}
-	mu sync.Mutex
-	bytes int
+	conn   *websocket.Conn
+	queue  chan tcpMessage
+	done   chan struct{}
+	mu     sync.Mutex
+	bytes  int
 	closed bool
 }
 
@@ -131,18 +128,18 @@ func tcpJSON(v any) tcpMessage {
 }
 
 type tcpSession struct {
-	agent *sagent.Agent
+	agent     *sagent.Agent
 	configKey string
-	meta tcpMessage
-	mu sync.Mutex
+	meta      tcpMessage
+	mu        sync.Mutex
 	controlMu sync.Mutex
-	clients map[*tcpClient]bool // false until a random-access video frame
+	clients   map[*tcpClient]bool // false until a random-access video frame
 	// Cache parameter sets individually for new subscribers and rotation.
-	parameters map[byte][]byte
+	parameters  map[byte][]byte
 	audioConfig tcpMessage
-	hevc bool
-	done chan struct{}
-	ended bool
+	hevc        bool
+	done        chan struct{}
+	ended       bool
 }
 
 // Return Annex-B NAL units without their start codes.
@@ -175,7 +172,9 @@ func tcpNALUs(data []byte) [][]byte {
 }
 
 func (s *tcpSession) video(box sdriver.AVBox) {
-	if len(box.Data) == 0 { return }
+	if len(box.Data) == 0 {
+		return
+	}
 	// The driver strips the leading start code on ordinary frames.
 	// MSE muxers require a complete Annex-B stream.
 	if !bytes.HasPrefix(box.Data, []byte{0, 0, 1}) && !bytes.HasPrefix(box.Data, []byte{0, 0, 0, 1}) {
@@ -183,7 +182,9 @@ func (s *tcpSession) video(box sdriver.AVBox) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ended { return }
+	if s.ended {
+		return
+	}
 	key := false
 	for _, nal := range tcpNALUs(box.Data) {
 		typ := nal[0] & 31
@@ -196,22 +197,32 @@ func (s *tcpSession) video(box sdriver.AVBox) {
 			key = key || typ == 5
 		}
 		if param {
-			s.parameters[typ] = append([]byte{0,0,0,1}, nal...)
+			s.parameters[typ] = append([]byte{0, 0, 0, 1}, nal...)
 		}
 	}
 	// Cached IDR packets may carry NoDuration; they are video frames, not
 	// configuration-only packets, and must be delivered to the decoder.
-	if key { box.NoDuration = false }
+	if key {
+		box.NoDuration = false
+	}
 	m := tcpMedia(tcpVideo, box)
 	for c, ready := range s.clients {
 		if !ready {
-			if !key { continue }
+			if !key {
+				continue
+			}
 			var sets []byte
-			order := []byte{7,8}
-			if s.hevc { order = []byte{32,33,34} }
-			for _, typ := range order { sets = append(sets, s.parameters[typ]...) }
+			order := []byte{7, 8}
+			if s.hevc {
+				order = []byte{32, 33, 34}
+			}
+			for _, typ := range order {
+				sets = append(sets, s.parameters[typ]...)
+			}
 			if len(sets) > 0 {
-				if !c.enqueue(tcpMedia(tcpVideo, sdriver.AVBox{Data:sets, PTS:box.PTS, NoDuration:true})) { continue }
+				if !c.enqueue(tcpMedia(tcpVideo, sdriver.AVBox{Data: sets, PTS: box.PTS, NoDuration: true})) {
+					continue
+				}
 			}
 			s.clients[c] = true
 		}
@@ -220,99 +231,100 @@ func (s *tcpSession) video(box sdriver.AVBox) {
 }
 
 func (s *tcpSession) audio(box sdriver.AVBox) {
-	if len(box.Data) == 0 { return }
+	if len(box.Data) == 0 {
+		return
+	}
 	m := tcpMedia(tcpAudio, box)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ended { return }
-	if box.NoDuration || bytes.HasPrefix(box.Data, []byte("OpusHead")) { s.audioConfig = m }
-	for c := range s.clients { c.enqueue(m) }
+	if s.ended {
+		return
+	}
+	if box.NoDuration || bytes.HasPrefix(box.Data, []byte("OpusHead")) {
+		s.audioConfig = m
+	}
+	for c := range s.clients {
+		c.enqueue(m)
+	}
 }
 
 func (s *tcpSession) feedback(data []byte) {
-	box := sdriver.AVBox{Data:data}
+	box := sdriver.AVBox{Data: data}
 	m := tcpMedia(tcpFeedback, box)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for c := range s.clients { c.enqueue(m) }
+	for c := range s.clients {
+		c.enqueue(m)
+	}
 }
 
 func (s *tcpSession) finish() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ended { return }
+	if s.ended {
+		return
+	}
 	s.ended = true
 	close(s.done)
-	for c := range s.clients { c.close() }
+	for c := range s.clients {
+		c.close()
+	}
 }
 
-func agentConfigKey(config sagent.AgentConfig) string {
-	keys := make([]string, 0, len(config.DriverConfig))
-	for k := range config.DriverConfig {
-		keys = append(keys, k)
+func (wm *WebMaster) joinTCP(config sagent.AgentConfig, c *tcpClient) (*tcpSession, error) {
+	if config.DriverConfig == nil {
+		config.DriverConfig = map[string]string{}
 	}
-	sort.Strings(keys)
-	var sb strings.Builder
-	sb.WriteString(config.DeviceType)
-	sb.WriteString("|")
-	sb.WriteString(config.DeviceID)
-	sb.WriteString("|")
-	for _, k := range keys {
-		sb.WriteString(k)
-		sb.WriteString("=")
-		sb.WriteString(config.DriverConfig[k])
-		sb.WriteString(";")
-	}
-	sb.WriteString(fmt.Sprintf("|av=%v|ts=%v", config.AVSync, config.UseLocalTimestamp))
-	return sb.String()
-}
-
-func (wm *WebMaster) joinTCP(config sagent.AgentConfig, c *tcpClient) (string, *tcpSession, error) {
-	if config.DeviceType != sagent.DEVICE_TYPE_ANDROID { return "", nil, fmt.Errorf("only local Android is supported") }
-	config.DeviceID = scrcpy.LocalDeviceName()
-	config.DeviceIP = "127.0.0.1"
-	config.DevicePort = "0"
-	if config.DriverConfig == nil { config.DriverConfig = map[string]string{} }
 	codec := config.DriverConfig["video_codec"]
-	if codec == "" { codec = "h264"; config.DriverConfig["video_codec"] = codec }
-	if codec != "h264" && codec != "h265" {
-		return "", nil, fmt.Errorf("unsupported TCP video codec %q", codec)
+	if codec == "" {
+		codec = "h264"
+		config.DriverConfig["video_codec"] = codec
 	}
-	id := config.DeviceType + "_" + config.DeviceID + "_" + config.DeviceIP + "_" + config.DevicePort
-	key := agentConfigKey(config)
+	if codec != "h264" && codec != "h265" {
+		return nil, fmt.Errorf("unsupported TCP video codec %q", codec)
+	}
+	// Playback preferences are applied by each browser. Only capture settings
+	// determine whether the existing local scrcpy session can be shared.
+	key, _ := json.Marshal(config.DriverConfig)
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
-	if wm.tcpSessions == nil { wm.tcpSessions = make(map[string]*tcpSession) }
-	s := wm.tcpSessions[id]
+	if wm.closing {
+		return nil, fmt.Errorf("server is stopping")
+	}
+	s := wm.session
 	if s != nil {
 		s.mu.Lock()
 		ended := s.ended
 		s.mu.Unlock()
-		if ended || !s.agent.Alive() || s.configKey != key {
+		if ended || !s.agent.Alive() || s.configKey != string(key) {
 			s.finish()
 			s.agent.Close()
-			delete(wm.tcpSessions,id)
+			wm.session = nil
 			s = nil
 		}
 	}
 	newSession := s == nil
 	if newSession {
 		agent := sagent.New(config)
-		if err := agent.InitDriver(); err != nil { return "", nil, err }
-		s = &tcpSession{agent:agent,configKey:key,clients:make(map[*tcpClient]bool),parameters:make(map[byte][]byte),hevc:codec=="h265",done:make(chan struct{})}
-		s.meta = tcpJSON(map[string]any{"status":"ok","stage":"tcp_metainfo","capabilities":agent.Capabilities(),"media_meta":agent.GetMediaMeta()})
+		if err := agent.InitDriver(); err != nil {
+			return nil, err
+		}
+		s = &tcpSession{agent: agent, configKey: string(key), clients: make(map[*tcpClient]bool), parameters: make(map[byte][]byte), hevc: codec == "h265", done: make(chan struct{})}
+		s.meta = tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "capabilities": agent.Capabilities(), "media_meta": agent.GetMediaMeta()})
 		agent.OnVideoBox = s.video
 		agent.OnAudioBox = s.audio
 		agent.OnVideoEnd = s.finish
-		wm.tcpSessions[id] = s
+		wm.session = s
 	}
 	s.mu.Lock()
-	if s.ended || len(s.clients) >= MAX_CLIENTS_PER_DEVICE {
+	if s.ended || len(s.clients) >= maxClients {
 		s.mu.Unlock()
-		return "",nil,fmt.Errorf("TCP session unavailable or too many subscribers")
+		return nil, fmt.Errorf("TCP session unavailable or too many subscribers")
 	}
 	c.enqueue(s.meta)
-	if len(s.audioConfig.data)>0 { c.enqueue(s.audioConfig) }
+	if len(s.audioConfig.data) > 0 {
+		c.enqueue(s.audioConfig)
+	}
 	s.clients[c] = false
 	s.mu.Unlock()
 	if newSession {
@@ -327,53 +339,61 @@ func (wm *WebMaster) joinTCP(config sagent.AgentConfig, c *tcpClient) (string, *
 		s.agent.PLIRequest()
 		s.controlMu.Unlock()
 	}
-	return id,s,nil
+	return s, nil
 }
 
-func (wm *WebMaster) leaveTCP(id string, s *tcpSession, c *tcpClient) {
+func (wm *WebMaster) leaveTCP(s *tcpSession, c *tcpClient) {
 	c.close()
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
 	s.mu.Lock()
-	delete(s.clients,c)
-	empty := len(s.clients)==0
+	delete(s.clients, c)
+	empty := len(s.clients) == 0
 	s.mu.Unlock()
-	if empty && wm.tcpSessions[id]==s {
+	if empty && wm.session == s {
 		s.finish()
 		s.agent.Close()
-		delete(wm.tcpSessions,id)
+		wm.session = nil
 	}
 }
 
-func (wm *WebMaster) handleScreenTCP(ctx *gin.Context) {
-	conn, err := tcpUpgrader.Upgrade(ctx.Writer,ctx.Request,nil)
-	if err != nil { return }
-	defer conn.Close()
-	conn.SetReadLimit(1024*1024)
-	_ = conn.SetReadDeadline(time.Now().Add(15*time.Second))
-	var config sagent.AgentConfig
-	if err := conn.ReadJSON(&config); err != nil { return }
-	c := newTCPClient(conn)
-	// Start the writer only after joining; metadata is queued before media.
-	id,s,err := wm.joinTCP(config,c)
+func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
+	conn, err := tcpUpgrader.Upgrade(w, r, nil)
 	if err != nil {
-		_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
-		_ = conn.WriteJSON(map[string]any{"status":"error","message":err.Error(),"stage":"tcp_init"})
 		return
 	}
-	defer wm.leaveTCP(id,s,c)
+	defer conn.Close()
+	conn.SetReadLimit(1024 * 1024)
+	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
+	var config sagent.AgentConfig
+	if err := conn.ReadJSON(&config); err != nil {
+		return
+	}
+	c := newTCPClient(conn)
+	// Start the writer only after joining; metadata is queued before media.
+	s, err := wm.joinTCP(config, c)
+	if err != nil {
+		_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
+		_ = conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "tcp_init"})
+		return
+	}
+	defer wm.leaveTCP(s, c)
 	go c.writer()
 	_ = conn.SetReadDeadline(time.Now().Add(tcpPongWait))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(tcpPongWait)) })
 	for {
-		typ,data,err := conn.ReadMessage()
-		if err != nil { return }
-		if typ != websocket.BinaryMessage || len(data)==0 { continue }
+		typ, data, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		if typ != websocket.BinaryMessage || len(data) == 0 {
+			continue
+		}
 		s.controlMu.Lock()
-		if data[0]==0x63 {
+		if data[0] == 0x63 {
 			s.agent.PLIRequest()
 		} else if err := s.agent.HandleEvent(data); err != nil {
-			log.Printf("[tcp] control event rejected: %v",err)
+			log.Printf("[tcp] control event rejected: %v", err)
 		}
 		s.controlMu.Unlock()
 	}

@@ -5,10 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Lock</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="/static/i18n.js"></script>
-    <script src="/static/ui.js"></script>
-    <link rel="stylesheet" href="/static/lock.css">
+    <link rel="stylesheet" href="/static/ui.css">
+    <link rel="stylesheet" href="/static/console.css">
+    <script src="/static/common.js"></script>
 </head>
 
 <body
@@ -115,20 +114,6 @@
         </div>
     </div>
 
-    <!-- 主程序内容 (解锁后显示) -->
-    <div id="main-app" class="h-full w-full bg-gray-100 text-gray-900 flex flex-col items-center justify-center p-8">
-        <div class="bg-white p-8 rounded-2xl shadow-xl text-center max-w-md w-full">
-            <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-green-500" fill="none" viewBox="0 0 24 24"
-                    stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
-            </div>
-            <h1 class="text-2xl font-bold mb-2" data-i18n="unlock_success"></h1>
-            <p class="text-gray-500 mb-6" data-i18n="unlock_welcome"></p>
-        </div>
-    </div>
-
     <script>
         // 配置
         const PIN_LENGTH = 6;
@@ -206,18 +191,12 @@
             setStatus(i18n.t("unlock_now_verifying"));
 
             try {
-                let data;
-
-                // === 真实 API 请求 ===
-                // 注意：后端接受 { pin: uint }，JS里传数字类型
                 const response = await fetch(API_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ pin: currentPin })
                 });
-                data = await response.json();
-
-                handleResponse(data);
+                handleResponse(await response.json());
 
             } catch (error) {
                 console.error(error);
@@ -233,8 +212,7 @@
         function handleResponse(data) {
             switch (data.result) {
                 case "success":
-                    localStorage.setItem("token", data.token);
-                    unlockWeb();
+                    window.location.replace("/");
                     break;
                 case "failed":
                     currentPin = "";
@@ -254,39 +232,14 @@
                         isProcessing = false;
                     }
                     break;
-                case "error":
+                default:
+                    currentPin = "";
                     updateDots();
                     shakeScreen();
-                    showToast(data.message);
+                    setStatus(i18n.t("unlock_network_error"), true);
+                    isProcessing = false;
                     break;
             }
-        }
-
-        // 界面解锁动画
-        function unlockWeb() {
-            setStatus(i18n.t("unlock_verify_success"), false);
-            const lockScreen = document.getElementById('lock-screen');
-            const mainApp = document.getElementById('main-app');
-
-            // 锁屏上滑消失
-            lockScreen.style.transform = "translateY(-100%)";
-            lockScreen.style.opacity = "0";
-
-            // 主界面淡入
-            mainApp.style.display = "flex";
-            // 稍微延迟一下让 display 生效后再改 opacity 以触发 transition
-            setTimeout(() => {
-                mainApp.style.opacity = "1";
-            }, 50);
-
-            // 销毁锁屏 (可选，或者保留用于重新锁定)
-            setTimeout(() => {
-                lockScreen.style.display = "none";
-            }, 500);
-            setTimeout(() => {
-                window.location.replace('/console')
-            }, 600);
-
         }
 
         // 错误震动特效

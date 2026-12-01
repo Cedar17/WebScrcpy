@@ -1,12 +1,9 @@
 const translations = {
     en: {
+        local_device: "This device",
+        local_device_subtitle: "Mirror and control this device from the browser",
+        settings: "Settings",
         app_title: "WebScrcpy",
-        refresh: "Refresh",
-        connected_devices: "Connected Devices",
-        manage_devices_subtitle: "Manage and stream your Android devices",
-        scanning_devices: "Scanning devices...",
-        no_devices: "No devices connected",
-        error_no_device_config: "No device configuration found. Please set up the device configuration in the console.",
         cancel: "Cancel",
         connect: "Connect",
         configure_device: "Configure Device",
@@ -27,10 +24,6 @@ const translations = {
         new_display: "New Display",
         backend: "Backend",
         save_settings: "Save Settings",
-        refreshed_found: "Refreshed: Found {n} devices",
-        starting_stream: "Starting stream...",
-        config_saved: "Configuration saved",
-        default_config: "Default Config",
         start_stream: "Start Stream",
         device_manager: "Device Manager",
         reconnect: "Connect (Reconnect)",
@@ -49,7 +42,6 @@ const translations = {
         uhid_gamepad: "UHID Gamepad",
         video: "Video",
         display: "Display (Experimental)",
-        config_device_title: "Configure {serial}",
         video_codec_options: "video_codec_options",
         call_api_failed: "API request failed",
 
@@ -61,20 +53,14 @@ const translations = {
         unlock_wrong_password: "Wrong PIN, {leftTries} attempts remaining",
         unlock_forgot_password: "Forgot PIN?",
         unlock_contact_admin: "Please contact the administrator to reset",
-        unlock_success: "Unlock Successful",
-        unlock_welcome: "Welcome to WebScrcpy",
         unlock_network_error: "Network error, please try again",
-        unlock_verify_success: "Verification successful",
 
     },
     zh: {
+        local_device: "本机",
+        local_device_subtitle: "在浏览器中投屏并操控本机",
+        settings: "设置",
         app_title: "WebScrcpy",
-        refresh: "刷新",
-        connected_devices: "已连接设备",
-        manage_devices_subtitle: "管理和串流您的 Android 设备",
-        scanning_devices: "正在扫描设备...",
-        no_devices: "未连接设备",
-        error_no_device_config: "未找到设备配置。请在控制台设置设备配置。",
         cancel: "取消",
         connect: "连接",
         configure_device: "配置设备",
@@ -95,10 +81,6 @@ const translations = {
         new_display: "新显示器",
         backend: "后端",
         save_settings: "保存设置",
-        refreshed_found: "已刷新: 发现 {n} 台设备",
-        starting_stream: "正在启动串流...",
-        config_saved: "配置已保存",
-        default_config: "默认配置",
         start_stream: "开始串流",
         device_manager: "设备管理",
         reconnect: "连接(重新连接)",
@@ -117,7 +99,6 @@ const translations = {
         uhid_gamepad: "UHID手柄",
         video: "视频",
         display: "显示 (实验性)",
-        config_device_title: "配置 {serial}",
         video_codec_options: "video_codec_options",
         call_api_failed: "API请求失败",
 
@@ -129,20 +110,14 @@ const translations = {
         unlock_wrong_password: "密码错误，还剩 {leftTries} 次尝试",
         unlock_forgot_password: "忘记密码?",
         unlock_contact_admin: "请联系管理员重置",
-        unlock_success: "解锁成功",
-        unlock_welcome: "欢迎进入 WebScrcpy",
         unlock_network_error: "网络错误，请重试",
-        unlock_verify_success: "验证成功",
 
     },
     ja: {
+        local_device: "この端末",
+        local_device_subtitle: "ブラウザーでこの端末を表示・操作",
+        settings: "設定",
         app_title: "WebScrcpy",
-        refresh: "更新",
-        connected_devices: "接続済みデバイス",
-        manage_devices_subtitle: "Androidデバイスの管理とストリーミング",
-        scanning_devices: "デバイスをスキャン中...",
-        no_devices: "デバイスが接続されていません",
-        error_no_device_config: "デバイス設定が見つかりません。コンソールでデバイス設定を行ってください。",
         cancel: "キャンセル",
         connect: "接続",
         configure_device: "デバイス設定",
@@ -161,10 +136,6 @@ const translations = {
         new_display: "新しいディスプレイ",
         backend: "バックエンド",
         save_settings: "設定を保存",
-        refreshed_found: "更新完了: {n} 台のデバイスが見つかりました",
-        starting_stream: "ストリーミングを開始中...",
-        config_saved: "設定を保存しました",
-        default_config: "デフォルト設定",
         start_stream: "ストリーミング開始",
         device_manager: "デバイス管理",
         reconnect: "接続 (再接続)",
@@ -183,7 +154,6 @@ const translations = {
         uhid_gamepad: "UHIDゲームパッドモード",
         video: "ビデオ",
         display: "ディスプレイ (実験的)",
-        config_device_title: "{serial} の設定",
         video_codec_options: "video_codec_options",
         call_api_failed: "APIリクエストに失敗しました",
 
@@ -195,10 +165,7 @@ const translations = {
         unlock_wrong_password: "PINが間違っています。残り {leftTries} 回の試行があります",
         unlock_forgot_password: "PINを忘れた方",
         unlock_contact_admin: "管理者に連絡してリセットしてください",
-        unlock_success: "ロック解除成功",
-        unlock_welcome: "WebScrcpyへようこそ",
         unlock_network_error: "ネットワークエラー。もう一度お試しください",
-        unlock_verify_success: "検証成功",
 
     }
 };
@@ -236,7 +203,7 @@ class I18n {
                  el.textContent = this.t(key);
             }
         });
-        
+
         document.querySelectorAll('[data-i18n-title]').forEach(el => {
             const key = el.getAttribute('data-i18n-title');
             el.setAttribute('title', this.t(key));
@@ -261,3 +228,82 @@ const i18n = new I18n();
 document.addEventListener('DOMContentLoaded', () => {
     i18n.apply();
 });
+
+// Read the one local configuration. Older browsers stored it under the phone model.
+function loadStreamConfig(model) {
+    try {
+        let saved = JSON.parse(localStorage.getItem('webscrcpy_config'));
+        if (!saved) {
+            const old = JSON.parse(localStorage.getItem('webscreen_device_configs')) ?? {};
+            saved = old[model] ?? Object.values(old)[0];
+        }
+        return {
+            av_sync: saved?.av_sync ?? false,
+            use_local_timestamp: saved?.use_local_timestamp ?? false,
+            driver_config: saved?.driver_config ?? {}
+        };
+    } catch (_) {
+        return {driver_config: {}};
+    }
+}
+
+/**
+ * 显示顶部 Toast 提示消息
+ * @param {string} message 消息文本
+ * @param {number} duration 持续时间(ms)
+ */
+function showToast(message, duration = 1000) {
+    let toast = document.getElementById('webscreen-toast');
+
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'webscreen-toast';
+
+        // 注入样式
+        Object.assign(toast.style, {
+            position: 'fixed',
+            top: '-60px', // 初始位置在屏幕外
+            left: '50%',
+            transform: 'translateX(-50%)',
+            backgroundColor: 'rgba(33, 33, 33, 0.95)',
+            color: '#ffffff',
+            padding: '12px 24px',
+            borderRadius: '8px',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+            zIndex: '10000',
+            fontSize: '14px',
+            fontWeight: '500',
+            pointerEvents: 'none',
+            transition: 'top 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease',
+            opacity: '0',
+            whiteSpace: 'nowrap',
+            maxWidth: '90%',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+        });
+
+        document.body.appendChild(toast);
+    }
+
+    toast.textContent = message;
+
+    // 显示动画
+    requestAnimationFrame(() => {
+        toast.style.top = '24px'; // 下滑出现
+        toast.style.opacity = '1';
+    });
+
+    // 清除旧定时器
+    if (toast.timeoutId) {
+        clearTimeout(toast.timeoutId);
+    }
+
+    // 自动隐藏
+    toast.timeoutId = setTimeout(() => {
+        toast.style.top = '-60px'; // 上滑消失
+        toast.style.opacity = '0';
+    }, duration);
+}

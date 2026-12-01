@@ -28,15 +28,15 @@ val distributionKeystore: File? = System.getenv("WEBSREEN_KEYSTORE")
     ?.takeIf { it.isFile }
 
 android {
-    namespace = "com.webscreen.app"
+    namespace = "io.github.cedar17.webscrcpy"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.webscreen.app"
+        applicationId = "io.github.cedar17.webscrcpy"
         minSdk = 26
         targetSdk = 34
         versionCode = gitVersionCode()
-        versionName = "1.4.0"
+        versionName = "1.5.0"
         ndk {
             abiFilters += "arm64-v8a"
         }

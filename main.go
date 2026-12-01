@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
 	"io/fs"
 	"log"
-	"os"
+	"net"
+	"net/http"
 	"os/signal"
+	"syscall"
+	"time"
 	"webscreen/webservice"
 )
 
@@ -37,16 +41,26 @@ func main() {
 
 	log.Println("WebScrcpy: local Android mode (root, no adb)")
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	pub, err := fs.Sub(publicFS, "public")
+	if err != nil {
+		log.Fatal(err)
+	}
+	handler := webservice.New(pub, *pin)
+	server := &http.Server{
+		Addr: net.JoinHostPort(*host, *port), Handler: handler,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	pub, _ := fs.Sub(publicFS, "public")
-	webMaster := webservice.New(pub)
-	webMaster.SetPIN(*pin)
-
-	go webMaster.Serve(*host, *port)
-
-	<-ctx.Done()
-	log.Println("WebScrcpy stopping")
-
+	stopped := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		defer close(stopped)
+		server.Close()
+		handler.Close()
+	}()
+	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	<-stopped
 }

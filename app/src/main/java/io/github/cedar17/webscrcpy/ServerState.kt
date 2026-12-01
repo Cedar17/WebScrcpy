@@ -1,4 +1,4 @@
-package com.webscreen.app
+package io.github.cedar17.webscrcpy
 
 import android.util.Log
 

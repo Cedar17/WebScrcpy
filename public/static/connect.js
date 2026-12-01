@@ -1,38 +1,6 @@
 // TCP/MSE live playback settings (seconds, except the watchdog interval).
 const tcpLatency = sync => sync ? {target:0.18, accelerate:0.30, seek:0.65, rate:1.10} : {target:0.08, accelerate:0.15, seek:0.35, rate:1.15};
 
-// Load the local Android session configuration from sessionStorage.
-var CONFIG = (function () {
-
-    // Try to load from sessionStorage first (set by console.js)
-    const stored = sessionStorage.getItem('webscreen_device_configs_now');
-    console.log("Stored config:", stored);
-    if (stored) {
-        try {
-            const parsed = JSON.parse(stored);
-            console.log("Using stored config:", parsed);
-            return parsed;
-        } catch (e) {
-            console.warn('Failed to parse stored config:', e);
-        }
-    }
-
-    // No active session: the caller returns to the console.
-    return {
-        device_type: "none",
-        device_id: "",
-        device_ip: "0",
-        device_port: "0",
-        av_sync: false,
-        driver_config: {
-            video_codec: "h264",
-            audio: "true",
-            audio_codec: "opus",
-            video_bit_rate: "8000000"
-        }
-    };
-})();
-
 // Same-origin WebSocket: original control packets and timestamped media.
 let tcpCurrent = null;
 let tcpRetry = 0;
@@ -97,15 +65,11 @@ function tcpCodecSupported(codec) {
 }
 async function start() {
     if (tcpStopped || tcpCurrent) return;
-    if (CONFIG.device_type === 'none') {
-        showToast(i18n.t('error_no_device_config'),3000);
-        return;
-    }
     if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
         showToast('This browser cannot play H.264 using Media Source Extensions.',5000);
         return;
     }
-    const config = {...CONFIG,driver_config:{...CONFIG.driver_config}};
+    const config = loadStreamConfig();
     if (config.driver_config.video_codec === 'h265' && !tcpCodecSupported('h265')) {
         config.driver_config.video_codec = 'h264';
         showToast('H.265 unavailable in this browser; using H.264.',3000);
@@ -129,7 +93,7 @@ async function start() {
             socket.send(data);
         }
     };
-    socket.onopen = () => socket.send(JSON.stringify(config));
+    socket.onopen = () => socket.send(JSON.stringify({driver_config: config.driver_config}));
     socket.onerror = () => console.warn('[tcp] websocket error');
     socket.onclose = () => tcpFail(s,'TCP connection disconnected');
     function feedVideo(payload, pts, flags) {
