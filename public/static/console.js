@@ -1,6 +1,11 @@
 const dialog = document.getElementById('configModal');
 const deviceName = document.getElementById('deviceName');
 const settings = document.getElementById('settingsButton');
+const stream = document.getElementById('startStream');
+const configError = document.getElementById('configError');
+
+stream.addEventListener('click', () => location.assign('/screen'));
+configError.addEventListener('click', loadLocalDevice);
 let schema;
 let config;
 
@@ -29,6 +34,7 @@ function renderSettings(fields, values, container, prefix) {
         const value = values[field.name] ?? field.default ?? '';
         const label = document.createElement('label');
         label.htmlFor = id;
+        label.dataset.i18n = field.name;
         label.textContent = i18n.t(field.name);
         label.className = 'block text-xs font-medium text-gray-400';
         const row = document.createElement('div');
@@ -96,6 +102,10 @@ document.getElementById('saveSettings').addEventListener('click', () => {
 });
 
 async function loadLocalDevice() {
+    configError.hidden = true;
+    settings.disabled = stream.disabled = true;
+    deviceName.dataset.i18n = 'loading_device';
+    deviceName.textContent = i18n.t('loading_device');
     try {
         const response = await fetch('/api/local');
         if (response.status === 401) {
@@ -104,13 +114,16 @@ async function loadLocalDevice() {
         }
         if (!response.ok) throw new Error(response.status);
         schema = await response.json();
+        delete deviceName.dataset.i18n;
         deviceName.textContent = deviceName.title = schema.name;
         config = loadStreamConfig(schema.name);
         renderBadges();
-        settings.disabled = false;
+        settings.disabled = stream.disabled = false;
     } catch (error) {
         console.error('Local device settings:', error);
-        document.getElementById('configError').hidden = false;
+        delete deviceName.dataset.i18n;
+        deviceName.textContent = 'Android';
+        configError.hidden = false;
     }
 }
 

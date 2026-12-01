@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WebScrcpy</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="/static/ui.css">
@@ -23,16 +23,15 @@
                 <h1 class="text-xl md:text-2xl font-semibold tracking-tight" data-i18n="app_title">WebScrcpy
                 </h1>
 
-                <div class="hidden md:flex items-center gap-2 ml-6 border-l border-gray-700 pl-6">
+            </div>
+            <div class="language-picker flex items-center gap-2">
                     <button class="lang-btn text-xs font-medium text-gray-400 hover:text-white transition-colors"
                         data-lang="en" onclick="i18n.setLang('en')">EN</button>
                     <button class="lang-btn text-xs font-medium text-gray-400 hover:text-white transition-colors"
                         data-lang="zh" onclick="i18n.setLang('zh')">中文</button>
                     <button class="lang-btn text-xs font-medium text-gray-400 hover:text-white transition-colors"
                         data-lang="ja" onclick="i18n.setLang('ja')">JP</button>
-                </div>
             </div>
-
         </div>
     </header>
 
@@ -49,8 +48,7 @@
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
                         </div>
                         <div class="min-w-0">
-                            <h3 id="deviceName" class="font-medium text-lg leading-tight truncate">Android</h3>
-                            <span class="text-xs text-gray-400">Local Android</span>
+                            <h3 id="deviceName" class="font-medium text-lg leading-tight truncate" aria-live="polite" data-i18n="loading_device">Android</h3>
                         </div>
                     </div>
                     <button id="settingsButton" class="p-2 rounded-full hover:bg-white/10 text-gray-400" title="Settings" data-i18n-title="settings" aria-label="Settings" disabled>
@@ -58,15 +56,15 @@
                     </button>
                 </div>
                 <div id="badges" class="flex flex-wrap gap-2 mb-6"></div>
-                <a href="/screen" class="block text-center w-full py-3 rounded-full bg-[#2a2b2c] hover:bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] font-medium" data-i18n="start_stream">开始投屏</a>
+                <button id="startStream" type="button" disabled class="block text-center w-full py-3 rounded-full bg-[#2a2b2c] hover:bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] font-medium" data-i18n="start_stream">开始投屏</button>
             </article>
         </div>
-        <p id="configError" role="status" class="text-sm text-red-400 mt-4" hidden data-i18n="call_api_failed"></p>
+        <button id="configError" type="button" class="text-sm text-red-400 mt-4" hidden data-i18n="call_api_failed"></button>
 
     </main>
 
     <!-- Configuration Modal -->
-    <dialog id="configModal" class="bg-transparent p-4 m-auto outline-none">
+    <dialog id="configModal" aria-labelledby="configModalTitle" class="bg-transparent p-4 m-auto outline-none">
         <div
             class="dialog-panel w-full max-w-md bg-[#1e1f20] rounded-[28px] p-6 shadow-2xl border border-[#333] max-h-[85vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-6 sticky top-0 bg-[#1e1f20] z-10 py-2">

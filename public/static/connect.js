@@ -92,9 +92,28 @@ async function start() {
             socket.send(data);
         }
     };
-    socket.onopen = () => socket.send(JSON.stringify({driver_config: config.driver_config}));
+    let connected = false;
+    socket.onopen = () => {
+        connected = true;
+        socket.send(JSON.stringify({driver_config: config.driver_config}));
+    };
     socket.onerror = () => console.warn('[tcp] websocket error');
-    socket.onclose = () => tcpFail(s,'TCP connection disconnected');
+    socket.onclose = async () => {
+        if (tcpCurrent !== s) return;
+        // A rejected WebSocket handshake does not expose the HTTP status.
+        if (!connected) {
+            try {
+                const response = await fetch('/api/local', {signal: AbortSignal.timeout(3000)});
+                if (tcpCurrent === s && response.status === 401) {
+                    tcpStopped = true;
+                    tcpClose();
+                    location.replace('/unlock');
+                    return;
+                }
+            } catch (_) {}
+        }
+        tcpFail(s, i18n.t('connection_disconnected'));
+    };
     function feedVideo(payload, pts, flags) {
         if (flags & 1) {
             s.paramBytes += payload.length;

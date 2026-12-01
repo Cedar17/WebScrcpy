@@ -78,19 +78,6 @@ html {
     transition: all 0.2s cubic-bezier(0.4, 0.0, 0.2, 1);
 }
 
-/* Handle Icon (Optional: simulated checkmark/icon state) */
-.md-switch::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 6px;
-    transform: translateY(-50%) scale(0);
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    transition: transform 0.2s;
-}
-
 /* Checked State - Track */
 .md-switch:checked {
     background: var(--md-sys-color-primary);
@@ -186,4 +173,27 @@ dialog[open] .dialog-panel {
 @keyframes shake {
     20%, 60% { transform: translateX(-10px); }
     40%, 80% { transform: translateX(10px); }
+}
+
+/* Keep ordinary browser navigation and keyboard focus usable. */
+body.console button:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+body.console button:focus-visible, .md-switch:focus-visible, #lock-screen button:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 3px;
+}
+#configError { text-align: left; text-decoration: underline; }
+.language-picker { flex-shrink: 0; }
+#lock-screen { overflow-y: auto; gap: 24px; }
+#lock-screen > div:not(#block-overlay) { flex-shrink: 0; }
+#block-overlay[hidden] { display: none; }
+#status-text { height: auto; min-height: 2.5em; }
+@media (max-height: 720px) {
+    #lock-screen { padding-block: 16px; gap: 16px; }
+    #lock-screen > div:first-child, #lock-screen > div:last-child { margin-block: 0; }
+    #lock-screen .grid { row-gap: 8px; }
+    #lock-screen .grid > * { width: 52px; height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .animate-shake { animation: none; }
+    .dialog-panel, .pin-dot, .key-btn { transition: none; }
 }

@@ -111,9 +111,9 @@
                 android:id="@+id/pinInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:autofillHints=""
+                android:importantForAutofill="no"
                 android:hint="@string/pin_hint"
-                android:inputType="number"
+                android:inputType="numberPassword"
                 android:maxLength="6"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary" />

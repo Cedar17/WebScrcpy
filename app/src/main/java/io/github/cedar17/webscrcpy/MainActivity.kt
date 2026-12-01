@@ -181,6 +181,7 @@ class MainActivity : Activity() {
         })
 
         startButton.isEnabled = phase == ServerState.Phase.STOPPED || phase == ServerState.Phase.ERROR
+        pinInput.isEnabled = startButton.isEnabled
         stopButton.isEnabled = phase == ServerState.Phase.RUNNING || phase == ServerState.Phase.ERROR ||
             phase == ServerState.Phase.STARTING
     }

@@ -3,8 +3,8 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Lock</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebScrcpy · PIN</title>
     <link rel="stylesheet" href="/static/ui.css">
     <link rel="stylesheet" href="/static/console.css">
     <script src="/static/common.js"></script>
@@ -29,11 +29,11 @@
 
             <div class="text-center">
                 <h1 class="text-xl font-medium tracking-wide" data-i18n="unlock_please_enter_pin"></h1>
-                <p id="status-text" class="text-sm text-gray-400 mt-2 h-5" data-i18n="unlock_enter_6_digits"></p>
+                <p id="status-text" role="status" class="text-sm text-gray-400 mt-2 h-5" data-i18n="unlock_enter_6_digits"></p>
             </div>
 
             <!-- PIN 码圆点显示 -->
-            <div id="pin-display" class="flex space-x-4 mt-4">
+            <div id="pin-display" aria-hidden="true" class="flex space-x-4 mt-4">
                 <div class="pin-dot w-3 h-3 rounded-full border border-gray-500"></div>
                 <div class="pin-dot w-3 h-3 rounded-full border border-gray-500"></div>
                 <div class="pin-dot w-3 h-3 rounded-full border border-gray-500"></div>
@@ -44,16 +44,15 @@
         </div>
 
         <!-- 封禁倒计时遮罩 (默认隐藏) -->
-        <div id="block-overlay"
-            class="hidden absolute inset-0 z-10 bg-gray-900/90 flex flex-col items-center justify-center backdrop-blur-sm">
+        <div id="block-overlay" hidden
+            class="absolute inset-0 z-10 bg-gray-900/90 flex flex-col items-center justify-center backdrop-blur-sm">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-red-500 mb-4" fill="none" viewBox="0 0 24 24"
                 stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <h2 class="text-xl font-bold text-white mb-2" data-i18n="unlock_temporarily_locked"></h2>
-            <p class="text-gray-400 text-center px-8"><span data-i18n="unlock_locked_message"></span> <span id="countdown"
-                    class="text-blue-400 font-mono text-lg">60</span> <span>秒后重试</span></p>
+            <p class="text-gray-400 text-center px-8"><span data-i18n="unlock_locked_message"></span> <span id="countdown" class="text-blue-400 font-mono text-lg"></span></p>
         </div>
 
         <!-- 数字键盘 -->
@@ -99,7 +98,7 @@
                 <!-- Delete -->
                 <button
                     class="w-16 h-16 rounded-full flex items-center justify-center text-xl text-gray-400 active:text-white transition mx-auto"
-                    onclick="deletePin()">
+                    onclick="deletePin()" data-i18n-title="unlock_delete" aria-label="Delete">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24"
                         stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
@@ -109,15 +108,13 @@
             </div>
 
             <div class="text-center mt-8">
-                <button onclick="alert(i18n.t('unlock_contact_admin'))" class="text-sm text-gray-500 hover:text-gray-300" data-i18n="unlock_forgot_password"></button>
+                <button onclick="setStatus(i18n.t('unlock_reset_pin'))" class="text-sm text-gray-500 hover:text-gray-300" data-i18n="unlock_forgot_password"></button>
             </div>
         </div>
     </div>
 
     <script>
-        // 配置
         const PIN_LENGTH = 6;
-        const API_URL = '/api/unlock';
 
         // 状态
         let currentPin = "";
@@ -135,6 +132,7 @@
         function addPin(num) {
             if (isProcessing || isBlocked) return;
             if (currentPin.length < PIN_LENGTH) {
+                if (!currentPin.length) setStatus(i18n.t("unlock_enter_6_digits"));
                 currentPin += num;
                 updateDots();
 
@@ -153,7 +151,7 @@
             if (currentPin.length > 0) {
                 currentPin = currentPin.slice(0, -1);
                 updateDots();
-        // 恢复默认提示
+                // 恢复默认提示
                 if (currentPin.length === 0) {
                     setStatus(i18n.t("unlock_enter_6_digits"), false);
                 }
@@ -191,12 +189,12 @@
             setStatus(i18n.t("unlock_now_verifying"));
 
             try {
-                const response = await fetch(API_URL, {
+                const response = await fetch('/api/unlock', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ pin: currentPin })
                 });
-                handleResponse(await response.json());
+                handleResponse(await response.json(), Date.parse(response.headers.get("Date")) || Date.now());
 
             } catch (error) {
                 console.error(error);
@@ -209,7 +207,7 @@
         }
 
         // 处理后端响应
-        function handleResponse(data) {
+        function handleResponse(data, serverNow) {
             switch (data.result) {
                 case "success":
                     window.location.replace("/");
@@ -218,15 +216,9 @@
                     currentPin = "";
                     updateDots();
                     shakeScreen();
-                    // 判断是否封禁 (leftTime == 0 且 result == failed 通常意味着次数耗尽或封禁中)
-                    // 这里的逻辑可以根据你具体的业务需求调整
-                    // 假设 leftTime 是剩余尝试次数，如果为 0 则封禁
                     if (data.leftTries <= 0) {
-                        let lockUntil = new Date(data.lockUntil)
-                        let now = new Date()
-                        let diffSeconds = Math.ceil((lockUntil - now) / 1000)
-                        startBlockCountdown(diffSeconds);
                         setStatus(i18n.t("unlock_temporarily_locked"), true);
+                        startBlockCountdown(Math.max(0, Date.parse(data.lockUntil) - serverNow) || 0);
                     } else {
                         setStatus(i18n.t("unlock_wrong_password", { leftTries: data.leftTries }), true);
                         isProcessing = false;
@@ -252,34 +244,33 @@
             }, 400);
         }
 
-        // 开启封禁倒计时
-        function startBlockCountdown(seconds) {
+        function startBlockCountdown(duration) {
             isBlocked = true;
-            isProcessing = false; // 虽然Blocked了，但要把Processing解开以便显示遮罩
-            blockOverlay.classList.remove('hidden');
-
-            let remaining = seconds;
-            countdownEl.textContent = remaining;
-
-            const timer = setInterval(() => {
-                remaining--;
-                countdownEl.textContent = remaining;
-
-                if (remaining <= 0) {
+            isProcessing = false;
+            blockOverlay.hidden = false;
+            const deadline = Date.now() + duration;
+            const timer = setInterval(update, 250);
+            function update() {
+                const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+                countdownEl.textContent = i18n.t("unlock_retry_seconds", { seconds: remaining });
+                if (!remaining) {
                     clearInterval(timer);
                     isBlocked = false;
-                    blockOverlay.classList.add('hidden');
-                    setStatus(i18n.t("unlock_enter_6_digits"), false);
+                    blockOverlay.hidden = true;
+                    setStatus(i18n.t("unlock_enter_6_digits"));
                 }
-            }, 1000);
+            }
+            update();
         }
 
         // 监听键盘事件 (方便 PC 端测试)
         document.addEventListener('keydown', (e) => {
-            if (isBlocked) return;
-            if (e.key >= '0' && e.key <= '9') {
-                addPin(parseInt(e.key));
+            if (isBlocked || isProcessing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (/^[0-9]$/.test(e.key)) {
+                e.preventDefault();
+                addPin(Number(e.key));
             } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                e.preventDefault();
                 deletePin();
             }
         });

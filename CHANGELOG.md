@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Polish PIN entry, localized lockout countdown, device-loading/retry controls, and expired-session recovery while retaining the existing UI layout.
+
 - Compress the native server inside the APK and name all new CI and release artifacts WebScrcpy.
 - Connect the local scrcpy sockets directly and share parameter sets and key frames through a single capture cache.
 - Share browser input framing and trim Android root, address, and log refresh work.

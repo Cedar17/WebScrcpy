@@ -43,7 +43,9 @@ const translations = {
         video: "Video",
         display: "Display (Experimental)",
         video_codec_options: "video_codec_options",
-        call_api_failed: "API request failed",
+        call_api_failed: "Could not load device. Tap to retry.",
+        loading_device: "Loading device…",
+        connection_disconnected: "Connection lost. Reconnecting…",
 
         unlock_now_verifying: "Verifying...",
         unlock_please_enter_pin: "Please enter the PIN to unlock",
@@ -52,7 +54,9 @@ const translations = {
         unlock_locked_message: "Locked due to multiple failed attempts",
         unlock_wrong_password: "Wrong PIN, {leftTries} attempts remaining",
         unlock_forgot_password: "Forgot PIN?",
-        unlock_contact_admin: "Please contact the administrator to reset",
+        unlock_reset_pin: "Stop WebScrcpy on your phone, change the PIN, then start it again.",
+        unlock_retry_seconds: "Try again in {seconds}s",
+        unlock_delete: "Delete digit",
         unlock_network_error: "Network error, please try again",
 
     },
@@ -100,7 +104,9 @@ const translations = {
         video: "视频",
         display: "显示 (实验性)",
         video_codec_options: "video_codec_options",
-        call_api_failed: "API请求失败",
+        call_api_failed: "无法获取设备信息，点击重试。",
+        loading_device: "正在获取设备信息…",
+        connection_disconnected: "连接已断开，正在重连…",
 
         unlock_now_verifying: "正在验证...",
         unlock_please_enter_pin: "请输入 PIN 码以解锁",
@@ -109,7 +115,9 @@ const translations = {
         unlock_locked_message: "由于多次尝试失败，已被锁定",
         unlock_wrong_password: "密码错误，还剩 {leftTries} 次尝试",
         unlock_forgot_password: "忘记密码?",
-        unlock_contact_admin: "请联系管理员重置",
+        unlock_reset_pin: "请在手机上停止 WebScrcpy，修改 PIN 后重新启动。",
+        unlock_retry_seconds: "{seconds} 秒后重试",
+        unlock_delete: "删除一位数字",
         unlock_network_error: "网络错误，请重试",
 
     },
@@ -155,7 +163,9 @@ const translations = {
         video: "ビデオ",
         display: "ディスプレイ (実験的)",
         video_codec_options: "video_codec_options",
-        call_api_failed: "APIリクエストに失敗しました",
+        call_api_failed: "端末情報を取得できません。タップして再試行。",
+        loading_device: "端末情報を取得中…",
+        connection_disconnected: "接続が切断されました。再接続中…",
 
         unlock_now_verifying: "検証中...",
         unlock_please_enter_pin: "ロック解除するにはPINを入力してください",
@@ -164,7 +174,9 @@ const translations = {
         unlock_locked_message: "複数回の失敗により、ロックされています",
         unlock_wrong_password: "PINが間違っています。残り {leftTries} 回の試行があります",
         unlock_forgot_password: "PINを忘れた方",
-        unlock_contact_admin: "管理者に連絡してリセットしてください",
+        unlock_reset_pin: "スマートフォンで WebScrcpy を停止し、PIN を変更して再起動してください。",
+        unlock_retry_seconds: "{seconds} 秒後に再試行",
+        unlock_delete: "1 桁削除",
         unlock_network_error: "ネットワークエラー。もう一度お試しください",
 
     }
@@ -195,6 +207,7 @@ class I18n {
     }
 
     apply() {
+        document.documentElement.lang = this.lang;
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
             if (el.tagName === 'INPUT' && el.getAttribute('placeholder')) {
@@ -207,10 +220,12 @@ class I18n {
         document.querySelectorAll('[data-i18n-title]').forEach(el => {
             const key = el.getAttribute('data-i18n-title');
             el.setAttribute('title', this.t(key));
+            if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', this.t(key));
         });
 
         // Update active state of language buttons if they exist
         document.querySelectorAll('.lang-btn').forEach(btn => {
+            btn.setAttribute('aria-pressed', String(btn.dataset.lang === this.lang));
             if (btn.dataset.lang === this.lang) {
                 btn.classList.add('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
                 btn.classList.remove('text-gray-400');
