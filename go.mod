@@ -1,4 +1,4 @@
-module webscreen
+module webscrcpy
 
 go 1.27.0
 

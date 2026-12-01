@@ -3,17 +3,16 @@ package scrcpy
 import (
 	"encoding/binary"
 	"log"
-	"webscreen/sdriver"
+	"webscrcpy/sdriver"
 )
 
 // control messages
-const TYPE_INJECT_KEYCODE uint8 = 0               //输入入键盘
-const TYPE_INJECT_TOUCH_EVENT uint8 = 2           //输入触摸事件
-const TYPE_INJECT_SCROLL_EVENT uint8 = 3          //输入滚动事件
-const TYPE_ROTATE_DEVICE uint8 = 11               //旋转屏幕
+const TYPE_INJECT_KEYCODE uint8 = 0      //输入入键盘
+const TYPE_INJECT_TOUCH_EVENT uint8 = 2  //输入触摸事件
+const TYPE_INJECT_SCROLL_EVENT uint8 = 3 //输入滚动事件
+const TYPE_ROTATE_DEVICE uint8 = 11      //旋转屏幕
 const TYPE_RESET_VIDEO uint8 = 17
 const TYPE_REQUEST_IDR uint8 = TYPE_RESET_VIDEO
-
 
 // Device -> Client messages
 const DEVICE_MSG_TYPE_CLIPBOARD = 0
@@ -78,7 +77,6 @@ func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) {
 		log.Printf("Error sending key event: %v\n", err)
 	}
 }
-
 
 func (da *ScrcpyDriver) RotateDevice() {
 	if da.controlConn == nil {
@@ -220,7 +218,6 @@ func (da *ScrcpyDriver) SendUHIDCreateEvent(e *sdriver.UHIDCreateEvent) {
 	// 8. Desc Data
 	copy(buf[offset:], e.ReportDesc)
 
-
 	_, err := da.controlConn.Write(buf)
 	if err != nil {
 		log.Printf("Error sending uhid create event: %v\n", err)
@@ -309,7 +306,7 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 		sd.SendUHIDDestroyEvent(e)
 	case *sdriver.IDRReqEvent:
 
-		sd.RequestIDR(false)
+		sd.KeyFrameRequest()
 	default:
 		log.Printf("ScrcpyDriver: Unhandled event type: %T", event)
 	}

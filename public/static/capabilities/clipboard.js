@@ -1,6 +1,6 @@
 (function() {
 function setClipboard(text) {
-    if (!window.ws || window.ws.readyState !== WebSocket.OPEN) return;
+    if (!controlReady()) return;
     const encoder = new TextEncoder();
     const data = encoder.encode(text);
     
@@ -28,24 +28,20 @@ function setClipboard(text) {
     // Content
     packet.set(data, 14);
     
-    // window.ws.send(packet);
     sendControlMessage(packet);
-    console.log("set clipboard to device:", text);
 }
 
 function getClipboard() {
-    // if (!window.ws || window.ws.readyState !== WebSocket.OPEN) return;
     const packet = new Uint8Array(2);
     packet[0] = 8; // WS_TYPE_GET_CLIPBOARD
     packet[1] = 0; // COPY_KEY_NONE
     sendControlMessage(packet);
-    // window.ws.send(packet);
 }
 
 window.document.querySelector('#setClipboardButton').addEventListener('click', () => {
     navigator.clipboard.readText().then(text => setClipboard(text));
 });
 
-getClipboard()
+window.addEventListener('webscrcpy-control-open', getClipboard);
 
 })();

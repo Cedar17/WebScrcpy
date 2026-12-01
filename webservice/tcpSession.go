@@ -12,8 +12,8 @@ import (
 	"github.com/gorilla/websocket"
 	"net/http"
 
-	"webscreen/sdriver"
-	sagent "webscreen/streamAgent"
+	"webscrcpy/sdriver"
+	sagent "webscrcpy/streamAgent"
 )
 
 // The screen protocol is carried exclusively by a same-origin WebSocket.
@@ -128,105 +128,28 @@ func tcpJSON(v any) tcpMessage {
 }
 
 type tcpSession struct {
-	agent     *sagent.Agent
-	configKey string
-	meta      tcpMessage
-	mu        sync.Mutex
-	controlMu sync.Mutex
-	clients   map[*tcpClient]bool // false until a random-access video frame
-	// Cache parameter sets individually for new subscribers and rotation.
-	parameters  map[byte][]byte
+	agent       *sagent.Agent
+	configKey   string
+	meta        tcpMessage
+	mu          sync.Mutex
+	controlMu   sync.Mutex
+	clients     map[*tcpClient]bool // false until a random-access video frame
 	audioConfig tcpMessage
-	hevc        bool
 	done        chan struct{}
 	ended       bool
 }
 
-// Return Annex-B NAL units without their start codes.
-func tcpNALUs(data []byte) [][]byte {
-	var units [][]byte
-	start := -1
-	for i := 0; i+2 < len(data); {
-		n := 0
-		if data[i] == 0 && data[i+1] == 0 {
-			if data[i+2] == 1 {
-				n = 3
-			} else if i+3 < len(data) && data[i+2] == 0 && data[i+3] == 1 {
-				n = 4
-			}
-		}
-		if n == 0 {
-			i++
-			continue
-		}
-		if start >= 0 && i > start {
-			units = append(units, data[start:i])
-		}
-		i += n
-		start = i
-	}
-	if start >= 0 && start < len(data) {
-		units = append(units, data[start:])
-	}
-	return units
-}
-
 func (s *tcpSession) video(box sdriver.AVBox) {
-	if len(box.Data) == 0 {
-		return
-	}
-	// The driver strips the leading start code on ordinary frames.
-	// MSE muxers require a complete Annex-B stream.
-	if !bytes.HasPrefix(box.Data, []byte{0, 0, 1}) && !bytes.HasPrefix(box.Data, []byte{0, 0, 0, 1}) {
-		box.Data = append([]byte{0, 0, 0, 1}, box.Data...)
-	}
+	m := tcpMedia(tcpVideo, box)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ended {
 		return
 	}
-	key := false
-	for _, nal := range tcpNALUs(box.Data) {
-		typ := nal[0] & 31
-		param := typ == 7 || typ == 8
-		if s.hevc {
-			typ = (nal[0] >> 1) & 63
-			param = typ == 32 || typ == 33 || typ == 34
-			key = key || (typ >= 16 && typ <= 21)
-		} else {
-			key = key || typ == 5
-		}
-		if param {
-			s.parameters[typ] = append([]byte{0, 0, 0, 1}, nal...)
-		}
-	}
-	// Cached IDR packets may carry NoDuration; they are video frames, not
-	// configuration-only packets, and must be delivered to the decoder.
-	if key {
-		box.NoDuration = false
-	}
-	m := tcpMedia(tcpVideo, box)
 	for c, ready := range s.clients {
-		if !ready {
-			if !key {
-				continue
-			}
-			var sets []byte
-			order := []byte{7, 8}
-			if s.hevc {
-				order = []byte{32, 33, 34}
-			}
-			for _, typ := range order {
-				sets = append(sets, s.parameters[typ]...)
-			}
-			if len(sets) > 0 {
-				if !c.enqueue(tcpMedia(tcpVideo, sdriver.AVBox{Data: sets, PTS: box.PTS, NoDuration: true})) {
-					continue
-				}
-			}
-			s.clients[c] = true
+		if ready || box.KeyFrame {
+			s.clients[c] = c.enqueue(m)
 		}
-		c.enqueue(m)
 	}
 }
 
@@ -309,7 +232,7 @@ func (wm *WebMaster) joinTCP(config sagent.AgentConfig, c *tcpClient) (*tcpSessi
 		if err := agent.InitDriver(); err != nil {
 			return nil, err
 		}
-		s = &tcpSession{agent: agent, configKey: string(key), clients: make(map[*tcpClient]bool), parameters: make(map[byte][]byte), hevc: codec == "h265", done: make(chan struct{})}
+		s = &tcpSession{agent: agent, configKey: string(key), clients: make(map[*tcpClient]bool), done: make(chan struct{})}
 		s.meta = tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "capabilities": agent.Capabilities(), "media_meta": agent.GetMediaMeta()})
 		agent.OnVideoBox = s.video
 		agent.OnAudioBox = s.audio
@@ -325,7 +248,8 @@ func (wm *WebMaster) joinTCP(config sagent.AgentConfig, c *tcpClient) (*tcpSessi
 	if len(s.audioConfig.data) > 0 {
 		c.enqueue(s.audioConfig)
 	}
-	s.clients[c] = false
+	frame := s.agent.CachedKeyFrame()
+	s.clients[c] = frame.KeyFrame && c.enqueue(tcpMedia(tcpVideo, frame))
 	s.mu.Unlock()
 	if newSession {
 		go func() {
@@ -336,7 +260,7 @@ func (wm *WebMaster) joinTCP(config sagent.AgentConfig, c *tcpClient) (*tcpSessi
 		s.agent.Start()
 	} else {
 		s.controlMu.Lock()
-		s.agent.PLIRequest()
+		s.agent.RequestKeyFrame()
 		s.controlMu.Unlock()
 	}
 	return s, nil
@@ -391,7 +315,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.controlMu.Lock()
 		if data[0] == 0x63 {
-			s.agent.PLIRequest()
+			s.agent.RequestKeyFrame()
 		} else if err := s.agent.HandleEvent(data); err != nil {
 			log.Printf("[tcp] control event rejected: %v", err)
 		}

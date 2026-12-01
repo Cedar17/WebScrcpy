@@ -85,5 +85,4 @@
         } catch (e) { /* ignore */ }
     });
 
-    window.setDeviceBacklight = setBacklight;
 })();

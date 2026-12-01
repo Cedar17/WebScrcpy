@@ -4,13 +4,11 @@ import android.content.Context
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
+internal const val SERVER_PORT = 8079
+
 class Prefs(context: Context) {
 
     private val sp = context.getSharedPreferences("webscreen", Context.MODE_PRIVATE)
-
-    var port: Int
-        get() = sp.getInt("port", DEFAULT_PORT)
-        set(value) = sp.edit().putInt("port", value).apply()
 
     var pin: String
         get() = sp.getString("pin", "") ?: ""
@@ -20,9 +18,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_start", false)
         set(value) = sp.edit().putBoolean("auto_start", value).apply()
 
-    companion object {
-        const val DEFAULT_PORT = 8079
-    }
 }
 
 object NetUtils {
@@ -52,8 +47,5 @@ object NetUtils {
         return candidates.firstOrNull()?.second
     }
 
-    fun addressFor(port: Int): String {
-        val ip = localIpAddress() ?: return "http://<手机IP>:$port"
-        return "http://$ip:$port"
-    }
+    fun address(): String = "http://${localIpAddress() ?: "<手机IP>"}:$SERVER_PORT"
 }

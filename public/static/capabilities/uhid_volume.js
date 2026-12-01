@@ -16,9 +16,6 @@
  *   Android 再映射为 KEYCODE_VOLUME_UP/DOWN(24/25) —— 与物理音量键完全同源。
  */
 (function () {
-    const UHID_VOLUME_MSG_CREATE = 12;
-    const UHID_VOLUME_MSG_INPUT = 13;
-    const UHID_VOLUME_MSG_DESTROY = 14;
 
     const UHID_VOLUME_ID = 3;
     const UHID_VOLUME_NAME = "Virtual Volume Keys";
@@ -66,44 +63,6 @@
         }
     }
 
-    function createPacket() {
-        const nameBytes = new TextEncoder().encode(UHID_VOLUME_NAME).slice(0, 255);
-        const descriptor = VOLUME_REPORT_DESCRIPTOR;
-        const buffer = new ArrayBuffer(8 + nameBytes.length + 2 + descriptor.length);
-        const view = new DataView(buffer);
-        const bytes = new Uint8Array(buffer);
-
-        let offset = 0;
-        view.setUint8(offset, UHID_VOLUME_MSG_CREATE); offset += 1;
-        view.setUint16(offset, UHID_VOLUME_ID); offset += 2;
-        view.setUint16(offset, UHID_VOLUME_VENDOR); offset += 2;
-        view.setUint16(offset, UHID_VOLUME_PRODUCT); offset += 2;
-        view.setUint8(offset, nameBytes.length); offset += 1;
-        bytes.set(nameBytes, offset); offset += nameBytes.length;
-        view.setUint16(offset, descriptor.length); offset += 2;
-        bytes.set(descriptor, offset);
-        return buffer;
-    }
-
-    function inputPacket(report) {
-        const buffer = new ArrayBuffer(1 + 2 + 2 + 1);
-        const view = new DataView(buffer);
-        let offset = 0;
-        view.setUint8(offset, UHID_VOLUME_MSG_INPUT); offset += 1;
-        view.setUint16(offset, UHID_VOLUME_ID); offset += 2;
-        view.setUint16(offset, 1); offset += 2;   // report size
-        view.setUint8(offset, report);
-        return buffer;
-    }
-
-    function destroyPacket() {
-        const buffer = new ArrayBuffer(3);
-        const view = new DataView(buffer);
-        view.setUint8(0, UHID_VOLUME_MSG_DESTROY);
-        view.setUint16(1, UHID_VOLUME_ID);
-        return buffer;
-    }
-
     // 确保设备存在；重连（dataChannel 换对象）后服务端设备已消失，需重建
     function ensureDevice() {
         const ch = channel();
@@ -113,7 +72,7 @@
             deviceCreated = false;
         }
         if (deviceCreated) return true;
-        if (!send(createPacket())) return false;
+        if (!send(uhidCreate(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT))) return false;
         deviceCreated = true;
         console.log('[uhid-volume] Consumer Control 设备已创建 (id=' + UHID_VOLUME_ID + ')');
         return true;
@@ -125,23 +84,17 @@
      * @returns {boolean} 是否已通过 UHID 发出（false 时调用方可回退到按键注入）
      */
     window.uhidVolumePress = function (direction) {
-        const fresh = !deviceCreated;
+        const fresh = !deviceCreated || channel() !== boundChannel;
         if (!ensureDevice()) return false;
 
         const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
         // 刚创建设备时稍等其就绪，否则首个 report 可能被丢弃
         const start = fresh ? 150 : 0;
 
-        setTimeout(function () { send(inputPacket(bit)); }, start);          // 按下
-        setTimeout(function () { send(inputPacket(0)); }, start + 100);      // 抬起
+        const activeChannel = boundChannel;
+        setTimeout(function () { if (channel() === activeChannel) send(uhidInput(UHID_VOLUME_ID, Uint8Array.of(bit))); }, start);          // 按下
+        setTimeout(function () { if (channel() === activeChannel) send(uhidInput(UHID_VOLUME_ID, Uint8Array.of(0))); }, start + 100);      // 抬起
         return true;
     };
 
-    // 提供给外部：主动销毁（例如关闭串流前）
-    window.uhidVolumeDestroy = function () {
-        if (!deviceCreated) return;
-        send(destroyPacket());
-        deviceCreated = false;
-        boundChannel = null;
-    };
 })();

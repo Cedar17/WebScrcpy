@@ -5,8 +5,8 @@ import (
 	"iter"
 	"log"
 	"time"
-	"webscreen/sdriver"
-	"webscreen/sdriver/scrcpy"
+	"webscrcpy/sdriver"
+	"webscrcpy/sdriver/scrcpy"
 )
 
 type AgentConfig struct {
@@ -119,14 +119,21 @@ func (sa *Agent) Capabilities() sdriver.DriverCaps {
 
 func (sa *Agent) Start() {
 	sa.driver.Start()
-	go sa.ServeVideoStream()
-	go sa.ServeAudioStream()
+	go func() {
+		defer sa.OnVideoEnd()
+		relayFrames(sa.driver.Done(), sa.videoCh, sa.OnVideoBox)
+	}()
+	go relayFrames(sa.driver.Done(), sa.audioCh, sa.OnAudioBox)
 
-	sa.driver.RequestIDR(true)
+	sa.RequestKeyFrame()
 }
 
-func (sa *Agent) PLIRequest() {
-	sa.driver.RequestIDR(false)
+func (sa *Agent) RequestKeyFrame() {
+	sa.driver.KeyFrameRequest()
+}
+
+func (sa *Agent) CachedKeyFrame() sdriver.AVBox {
+	return sa.driver.CachedKeyFrame()
 }
 
 func (sa *Agent) HandleEvent(raw []byte) error {
@@ -174,26 +181,13 @@ func (sa *Agent) FeedbackEventsUntil(done <-chan struct{}) iter.Seq[[]byte] {
 	}
 }
 
-func (sa *Agent) ServeVideoStream() {
-	if sa.videoCh == nil {
-		return
-	}
-	if sa.OnVideoEnd != nil {
-		defer sa.OnVideoEnd()
-	}
-	for box := range sa.videoCh {
-		if sa.OnVideoBox != nil {
-			sa.OnVideoBox(box)
-		}
-	}
-}
-func (sa *Agent) ServeAudioStream() {
-	if sa.audioCh == nil {
-		return
-	}
-	for box := range sa.audioCh {
-		if sa.OnAudioBox != nil {
-			sa.OnAudioBox(box)
+func relayFrames(done <-chan struct{}, frames <-chan sdriver.AVBox, send func(sdriver.AVBox)) {
+	for {
+		select {
+		case <-done:
+			return
+		case frame := <-frames:
+			send(frame)
 		}
 	}
 }

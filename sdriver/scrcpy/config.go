@@ -2,7 +2,7 @@ package scrcpy
 
 import (
 	_ "embed"
-	"webscreen/sdriver"
+	"webscrcpy/sdriver"
 )
 
 const (
@@ -11,7 +11,7 @@ const (
 	// 否则 server 会以 "The server version (X) does not match the client (Y)"
 	// 直接拒绝启动 —— 表现为所有串流全部失败。换 jar 时务必同步修改此处与
 	// 下面的 //go:embed 路径。
-	SCRCPY_VERSION            = "5.0.1"
+	SCRCPY_VERSION = "5.0.1"
 )
 
 //go:embed bin/scrcpy-server-v5.0.1

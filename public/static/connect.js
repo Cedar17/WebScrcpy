@@ -6,7 +6,6 @@ let tcpCurrent = null;
 let tcpRetry = 0;
 let tcpReconnect = null;
 let tcpStopped = false;
-let tcpUI = null;
 
 function sendControlMessage(msg) {
     const channel = window.controlChannel;
@@ -37,6 +36,7 @@ function tcpClose() {
     const s = tcpCurrent;
     tcpCurrent = null;
     if (!s) return;
+    setControlAvailable(false);
     clearInterval(s.watchdog);
     s.socket.onclose = null;
     s.socket.close();
@@ -78,11 +78,10 @@ async function start() {
     video.srcObject = null;
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/screen/ws');
     socket.binaryType = 'arraybuffer';
-    window.ws = socket;
     const s = {socket,muxer:null,audio:null,ready:false,lastPTS:null,lastArrival:null,params:[],paramBytes:0,queue:[],queueBytes:0,opened:Date.now(),watchdog:null,firstFrame:false};
     tcpCurrent = s;
     window.controlChannel = {
-        get readyState() { return s.ready && socket.readyState===WebSocket.OPEN ? 'open':'closed'; },
+        get readyState() { return tcpCurrent === s && s.ready && s.canControl && socket.readyState===WebSocket.OPEN ? 'open':'closed'; },
         get bufferedAmount() { return socket.bufferedAmount; },
         send(data) {
             if (this.readyState !== 'open') return;
@@ -143,6 +142,7 @@ async function start() {
                 if (msg.status==='error') { tcpFail(s,msg.message,false); return; }
                 if (msg.stage!=='tcp_metainfo' || s.muxer) return;
                 const caps=msg.capabilities||{};
+                s.canControl = !!caps.can_control;
                 const meta=msg.media_meta||{};
                 const codec=(meta.video_codec||config.driver_config.video_codec||'h264').toLowerCase();
                 if (!tcpCodecSupported(codec)) { tcpFail(s,'Unsupported stream codec: '+codec,false); return; }
@@ -153,6 +153,7 @@ async function start() {
                     onReady:() => {
                         if (tcpCurrent!==s) return;
                         s.ready=true;
+                        setControlAvailable(s.canControl);
                         for(const item of s.queue) s.muxer.feed(item);
                         s.queue=[]; s.queueBytes=0;
                         video.play().catch(()=>{});
@@ -165,7 +166,6 @@ async function start() {
                         s.audio=new TCPAudio(config.av_sync,video);
                     } else showToast('Audio codec is not supported by this browser.',3000);
                 }
-                if(!tcpUI) tcpUI=updateUIBasedOnCapabilities(caps).catch(e=>{tcpUI=null;console.error(e);});
                 return;
             }
             const data=new Uint8Array(event.data);
@@ -212,68 +212,42 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
 });
 
-function loadScript(src) {
-    return new Promise((resolve, reject) => {
-        // Check if script is already loaded
-        if (document.querySelector(`script[src="${src}"]`)) {
-            resolve();
-            return;
-        }
-        const script = document.createElement('script');
-        script.src = src;
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-    });
+function controlReady() {
+    return window.controlChannel?.readyState === 'open';
 }
 
-async function updateUIBasedOnCapabilities(caps) {
-    if (!caps) return;
+function setControlAvailable(available) {
+    document.querySelectorAll('.feature-control').forEach(element => {
+        element.style.display = available ? '' : 'none';
+    });
+    window.dispatchEvent(new Event(available ? 'webscrcpy-control-open' : 'webscrcpy-control-closed'));
+}
 
-    // Helper to show elements
-    const show = (selector) => {
-        document.querySelectorAll(selector).forEach(el => el.style.display = ''); // Remove inline display:none to revert to CSS
-    };
+function uhidCreate(id, name, descriptor, vendor = 0x18d1, product = 1) {
+    const encoded = new TextEncoder().encode(name).subarray(0, 255);
+    const packet = new Uint8Array(10 + encoded.length + descriptor.length);
+    const view = new DataView(packet.buffer);
+    packet[0] = 12;
+    view.setUint16(1, id);
+    view.setUint16(3, vendor);
+    view.setUint16(5, product);
+    packet[7] = encoded.length;
+    packet.set(encoded, 8);
+    view.setUint16(8 + encoded.length, descriptor.length);
+    packet.set(descriptor, 10 + encoded.length);
+    return packet;
+}
 
-    // Handle Control
-    if (caps.can_control) {
-        // Load control scripts
-        try {
-            if (caps.is_android) {
-                await loadScript('/static/capabilities/keyboard.js');
-                await loadScript('/static/capabilities/touch.js');
-                await loadScript('/static/capabilities/scroll.js');
-                show('.feature-android-buttons');
-                show('.feature-control');
-            }
+function uhidInput(id, report) {
+    const packet = new Uint8Array(5 + report.length);
+    const view = new DataView(packet.buffer);
+    packet[0] = 13;
+    view.setUint16(1, id);
+    view.setUint16(3, report.length);
+    packet.set(report, 5);
+    return packet;
+}
 
-            console.log("Control scripts loaded");
-        } catch (e) {
-            console.error("Failed to load control scripts", e);
-        }
-
-        // Handle Clipboard
-        if (caps.can_clipboard) {
-            try {
-                await loadScript('/static/capabilities/clipboard.js');
-                show('.feature-clipboard');
-            } catch (e) {
-                console.error("Failed to load clipboard script", e);
-            }
-        }
-        // Handle UHID
-        if (caps.can_uhid) {
-            try {
-                await loadScript('/static/capabilities/uhid_mouse.js');
-                await loadScript('/static/capabilities/uhid_keyboard.js');
-                await loadScript('/static/capabilities/uhid_gamepad.js');
-                show('.feature-uhid');
-                console.log("UHID scripts loaded");
-            } catch (e) {
-                console.error("Failed to load UHID scripts", e);
-            }
-        }
-
-    }
-
+function uhidDestroy(id) {
+    return Uint8Array.of(14, id >> 8, id);
 }

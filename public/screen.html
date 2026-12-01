@@ -12,11 +12,15 @@
     <script src="/static/tcp-audio.js" defer></script>
     <script src="/static/connect.js" defer></script>
     <script src="/static/screen.js" defer></script>
-    <!-- 黑屏（隐私保护）与硬件按键（音量/电源/返回等）：静态加载，不依赖运行时
-         能力协商 —— 挂在 updateUIBasedOnCapabilities 里时，若该回调未触发（或链上
-         前一个脚本加载失败），按钮就会存在但没有事件处理器，点了毫无反应。 -->
+    <script src="/static/capabilities/keyboard.js" defer></script>
+    <script src="/static/capabilities/touch.js" defer></script>
+    <script src="/static/capabilities/scroll.js" defer></script>
+    <script src="/static/capabilities/clipboard.js" defer></script>
     <script src="/static/capabilities/backlight.js" defer></script>
     <script src="/static/capabilities/uhid_volume.js" defer></script>
+    <script src="/static/capabilities/uhid_mouse.js" defer></script>
+    <script src="/static/capabilities/uhid_keyboard.js" defer></script>
+    <script src="/static/capabilities/uhid_gamepad.js" defer></script>
     <script src="/static/capabilities/buttons.js" defer></script>
 </head>
 
@@ -43,22 +47,22 @@
                     <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
                 </svg>
             </button>
-            <div class="separator feature-android-buttons" style="display: none;"></div>
-            <button id="volumeUpButton" class="control-btn feature-android-buttons"
+            <div class="separator feature-control" style="display: none;"></div>
+            <button id="volumeUpButton" class="control-btn feature-control"
                 data-i18n-title="volume_up" title="volume up" style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
                         d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
                 </svg>
             </button>
-            <button id="volumeDownButton" class="control-btn feature-android-buttons"
+            <button id="volumeDownButton" class="control-btn feature-control"
                 data-i18n-title="volume_down" title="volume down" style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
                         d="M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z" />
                 </svg>
             </button>
-            <button id="powerButton" class="control-btn feature-android-buttons"
+            <button id="powerButton" class="control-btn feature-control"
                 data-i18n-title="power" title="power" style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
@@ -66,26 +70,26 @@
                 </svg>
             </button>
             <div class="separator feature-control" style="display: none;"></div>
-            <button id="backButton" class="control-btn feature-android-buttons" data-i18n-title="back" title="back"
+            <button id="backButton" class="control-btn feature-control" data-i18n-title="back" title="back"
                 style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
                 </svg>
             </button>
-            <button id="homeButton" class="control-btn feature-android-buttons" data-i18n-title="home" title="home"
+            <button id="homeButton" class="control-btn feature-control" data-i18n-title="home" title="home"
                 style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
                 </svg>
             </button>
-            <button id="menuButton" class="control-btn feature-android-buttons" data-i18n-title="menu" title="menu"
+            <button id="menuButton" class="control-btn feature-control" data-i18n-title="menu" title="menu"
                 style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
                 </svg>
             </button>
             <div class="separator feature-control" style="display: none;"></div>
-            <button id="rotateButton" class="control-btn feature-android-buttons" data-i18n-title="rotate" title="rotate"
+            <button id="rotateButton" class="control-btn feature-control" data-i18n-title="rotate" title="rotate"
                 style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -97,7 +101,7 @@
                 </svg>
             </button>
             <button id="setClipboardButton"
-                class="control-btn feature-clipboard" data-i18n-title="set_clipboard" title="set clipboard (Browser -> Device)"
+                class="control-btn feature-control" data-i18n-title="set_clipboard" title="set clipboard (Browser -> Device)"
                 style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
@@ -111,22 +115,22 @@
                         d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z" />
                 </svg>
             </button>
-            <div class="separator feature-uhid" style="display: none;"></div>
-            <button class="control-btn feature-uhid" id="uhidToggleBtn"
+            <div class="separator feature-control" style="display: none;"></div>
+            <button class="control-btn feature-control" id="uhidToggleBtn"
                 data-i18n-title="uhid_mouse" title="UHID Mouse" style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
                         d="M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z" />
                 </svg>
             </button>
-            <button class="control-btn feature-uhid" id="uhidKeyboardToggleBtn"
+            <button class="control-btn feature-control" id="uhidKeyboardToggleBtn"
                 data-i18n-title="uhid_keyboard" title="UHID Keyboard" style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
                         d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z" />
                 </svg>
             </button>
-            <button class="control-btn feature-uhid" id="uhidGamepadToggleBtn"
+            <button class="control-btn feature-control" id="uhidGamepadToggleBtn"
                 data-i18n-title="uhid_gamepad" title="UHID Gamepad" style="display: none;">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path

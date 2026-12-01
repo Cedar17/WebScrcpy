@@ -8,11 +8,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -22,12 +22,12 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private val handler = Handler(Looper.getMainLooper())
-    private var lastLogSize = 0
+    private var logRevision = -1L
+    private var nextAddressRefresh = 0L
 
     private lateinit var rootStatus: TextView
     private lateinit var serverStatus: TextView
     private lateinit var addressView: TextView
-    private lateinit var portView: TextView
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var startButton: Button
@@ -49,7 +49,6 @@ class MainActivity : Activity() {
         rootStatus = findViewById(R.id.rootStatus)
         serverStatus = findViewById(R.id.serverStatus)
         addressView = findViewById(R.id.addressView)
-        portView = findViewById(R.id.portView)
         logView = findViewById(R.id.logView)
         logScroll = findViewById(R.id.logScroll)
         startButton = findViewById(R.id.startButton)
@@ -77,7 +76,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         checkRoot()
-        WebScreenService.refresh(this)
+        nextAddressRefresh = 0
+        WebScrcpyService.refresh()
         handler.post(tick)
     }
 
@@ -98,12 +98,12 @@ class MainActivity : Activity() {
     }
 
     private fun onStopClicked() {
-        WebScreenService.stop(this)
+        WebScrcpyService.stop(this)
         renderServer()
     }
 
     private fun copyAddress() {
-        val address = NetUtils.addressFor(prefs.port)
+        val address = NetUtils.address()
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("WebScrcpy", address))
         toast(getString(R.string.copied, address))
@@ -120,10 +120,9 @@ class MainActivity : Activity() {
                 rootGranted = granted
                 rootCheckInFlight = false
                 renderRoot(granted)
-                if (granted && pendingStart) {
-                    pendingStart = false
-                    startServerNow()
-                }
+                val start = pendingStart
+                pendingStart = false
+                if (granted && start) startServerNow()
             }
         }.start()
     }
@@ -135,7 +134,7 @@ class MainActivity : Activity() {
             return
         }
         prefs.pin = pin
-        WebScreenService.start(this)
+        WebScrcpyService.start(this)
         renderServer()
     }
 
@@ -143,8 +142,12 @@ class MainActivity : Activity() {
         override fun run() {
             renderServer()
             renderLog()
-            if (!rootGranted) checkRoot()
-            WebScreenService.refresh(this@MainActivity)
+            val now = SystemClock.elapsedRealtime()
+            if (now >= nextAddressRefresh) {
+                addressView.text = NetUtils.address()
+                nextAddressRefresh = now + 5000
+            }
+            WebScrcpyService.refresh()
             handler.postDelayed(this, 500)
         }
     }
@@ -177,18 +180,14 @@ class MainActivity : Activity() {
             ServerState.Phase.STOPPED -> 0xFF9E9E9E.toInt()
         })
 
-        portView.text = prefs.port.toString()
-        val address = NetUtils.addressFor(prefs.port)
-        addressView.text = address
-        startButton.isEnabled = rootGranted && (phase == ServerState.Phase.STOPPED || phase == ServerState.Phase.ERROR)
+        startButton.isEnabled = phase == ServerState.Phase.STOPPED || phase == ServerState.Phase.ERROR
         stopButton.isEnabled = phase == ServerState.Phase.RUNNING || phase == ServerState.Phase.ERROR ||
             phase == ServerState.Phase.STARTING
     }
 
     private fun renderLog() {
-        val lines = ServerState.snapshot()
-        if (lines.size == lastLogSize && logView.text.isNotEmpty()) return
-        lastLogSize = lines.size
+        val (revision, lines) = ServerState.logSince(logRevision) ?: return
+        logRevision = revision
         logView.text = if (lines.isEmpty()) getString(R.string.log_empty) else lines.joinToString("\n")
         logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
     }

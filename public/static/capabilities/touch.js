@@ -33,31 +33,7 @@ function scheduleMoveSend() {
     }
 }
 
-function getScreenCoordinates(clientX, clientY) {
-    // 使用缓存的矩形和缩放比例
-    if (!window.cachedRect.VideoRect) {
-        if (!updateVideoCache()) {
-            return null;
-        }
-    }
 
-    const offsetX = clientX - window.cachedRect.VideoRect.left;
-    const offsetY = clientY - window.cachedRect.VideoRect.top;
-
-    // 相对于视频内容区域的坐标
-    const contentX = offsetX - window.cachedRect.ContentRect.left;
-    const contentY = offsetY - window.cachedRect.ContentRect.top;
-
-    // 映射到视频源分辨率
-    const x = (contentX / window.cachedRect.ContentRect.width) * remoteVideo.videoWidth;
-    const y = (contentY / window.cachedRect.ContentRect.height) * remoteVideo.videoHeight;
-
-    // Clamp coordinates to be within video bounds
-    const clampedX = Math.max(0, Math.min(Math.round(x), remoteVideo.videoWidth));
-    const clampedY = Math.max(0, Math.min(Math.round(y), remoteVideo.videoHeight));
-
-    return { x: clampedX, y: clampedY };
-}
 
 // 获取触摸压力值
 function getTouchPressure(touch) {
@@ -78,6 +54,7 @@ function getTouchPressure(touch) {
 let activeMousePointer = null;
 
 remoteVideo.addEventListener('mousedown', (event) => {
+    if (!controlReady()) return;
     // console.log("Mouse down event:", event);
     if (document.pointerLockElement === remoteVideo) return;
     if (event.button !== 0 || window.isUHIDMouseEnabled) return; // Only Left Click
@@ -89,6 +66,7 @@ remoteVideo.addEventListener('mousedown', (event) => {
 });
 
 remoteVideo.addEventListener('mouseup', (event) => {
+    if (!controlReady()) return;
     if (document.pointerLockElement === remoteVideo) return;
     if (window.isUHIDMouseEnabled) return;
     if (activeMousePointer !== null) {
@@ -101,6 +79,7 @@ remoteVideo.addEventListener('mouseup', (event) => {
 });
 
 remoteVideo.addEventListener('mousemove', (event) => {
+    if (!controlReady()) return;
     if (document.pointerLockElement === remoteVideo) return;
     if (window.isUHIDMouseEnabled) return;
     if (activeMousePointer !== null && event.buttons === 1) {
@@ -115,6 +94,7 @@ remoteVideo.addEventListener('mousemove', (event) => {
 
 // 处理鼠标移出视频区域后释放的情况
 remoteVideo.addEventListener('mouseleave', (event) => {
+    if (!controlReady()) return;
     if (document.pointerLockElement === remoteVideo) return;
     if (activeMousePointer !== null && event.buttons !== 1) {
         const coords = getScreenCoordinates(event.clientX, event.clientY);
@@ -129,6 +109,7 @@ remoteVideo.addEventListener('mouseleave', (event) => {
 const activeTouches = new Map(); // touchIdentifier -> pointerId
 
 remoteVideo.addEventListener('touchstart', (event) => {
+    if (!controlReady()) return;
     event.preventDefault();
     updateVideoCache(); // 触摸开始时更新缓存
 
@@ -146,6 +127,7 @@ remoteVideo.addEventListener('touchstart', (event) => {
 }, { passive: false });
 
 remoteVideo.addEventListener('touchend', (event) => {
+    if (!controlReady()) return;
     event.preventDefault();
 
     for (let i = 0; i < event.changedTouches.length; i++) {
@@ -163,6 +145,7 @@ remoteVideo.addEventListener('touchend', (event) => {
 }, { passive: false });
 
 remoteVideo.addEventListener('touchmove', (event) => {
+    if (!controlReady()) return;
     event.preventDefault();
 
     for (let i = 0; i < event.changedTouches.length; i++) {
@@ -181,6 +164,7 @@ remoteVideo.addEventListener('touchmove', (event) => {
 }, { passive: false });
 
 remoteVideo.addEventListener('touchcancel', (event) => {
+    if (!controlReady()) return;
     event.preventDefault();
 
     for (let i = 0; i < event.changedTouches.length; i++) {
@@ -198,15 +182,7 @@ remoteVideo.addEventListener('touchcancel', (event) => {
 }, { passive: false });
 
 function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-    // if (!window.ws || window.ws.readyState !== WebSocket.OPEN) {
-    //     console.warn("WebSocket is not open. Cannot send message.");
-    //     return;
-    // }
-    // console.log(`Sending touch event: action=${action}, ptrId=${ptrId}, x=${x}, y=${y}`);
     const p = createTouchPacket(action, ptrId, x, y, pressure, buttons);
-    // praseTouchEvent(p);
-    // window.ws.send(p);
-    // console.log("Sending touch event packet:", p);
     sendControlMessage(p);
 }
 
@@ -224,26 +200,9 @@ function createTouchPacket(action, ptrId, x, y, pressure = 65535, buttons = 1) {
     return buffer;
 }
 
-function praseTouchEvent(packet) {
-    const view = new DataView(packet);
-    const type = view.getUint8(0);
-    if (type !== TYPE_TOUCH) {
-        throw new Error("Not a touch event packet");
-    }
-    const action = view.getUint8(1);
-    const ptrId = view.getUint8(2);
-    const x = view.getUint16(3);
-    const y = view.getUint16(5);
-    const pressure = view.getUint16(7);
-    const buttons = view.getUint8(9);
-    console.log("Parsed Touch Event:", { action, ptrId, x, y, pressure, buttons });
-    return {
-        action,
-        ptrId,
-        x,
-        y,
-        pressure,
-        buttons
-    };
-}
+window.addEventListener('webscrcpy-control-closed', () => {
+    pendingMoveEvents.clear();
+    activeTouches.clear();
+    activeMousePointer = null;
+});
 })();

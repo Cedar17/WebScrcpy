@@ -5,10 +5,11 @@ import (
 	"io"
 	"log"
 
-	"webscreen/sdriver"
+	"webscrcpy/sdriver"
 )
 
 type ScrcpyFrameHeader struct {
+	IsConfig   bool
 	IsKeyFrame bool
 	PTS        uint64
 	Size       uint32
@@ -17,8 +18,6 @@ type ScrcpyFrameHeader struct {
 func (da *ScrcpyDriver) convertVideoFrame() {
 	var headerBuf [12]byte
 	header := ScrcpyFrameHeader{}
-	var nalTypeF func(byte) byte
-	var nalType byte
 
 	for {
 		// read frame header
@@ -33,16 +32,20 @@ func (da *ScrcpyDriver) convertVideoFrame() {
 			width := binary.BigEndian.Uint32(headerBuf[4:8])
 			height := binary.BigEndian.Uint32(headerBuf[8:12])
 			log.Printf("Received session packet, new size: %dx%d", width, height)
+			da.cacheMutex.Lock()
 			da.updateSize(width, height)
+			da.cacheMutex.Unlock()
 			continue
 		}
 
 		readScrcpyFrameHeader(headerBuf[:], &header)
 
-		da.LastPTS = header.PTS
 		frameSize := int(header.Size)
 
-		// 从 LinearBuffer 获取内存
+		if frameSize > 20*1024*1024 {
+			da.markDead("视频帧过大")
+			return
+		}
 		payloadBuf := da.videoBuffer.Get(frameSize)
 
 		if _, err := io.ReadFull(da.videoConn, payloadBuf); err != nil {
@@ -51,48 +54,9 @@ func (da *ScrcpyDriver) convertVideoFrame() {
 			return
 		}
 
-		switch da.mediaMeta.VideoCodec {
-		case "h265":
-			nalTypeF = func(payloadBuf byte) byte { return (payloadBuf >> 1) & 0x3F }
-		case "h264":
-			nalTypeF = func(payloadBuf byte) byte { return payloadBuf & 0x1F }
-		default:
-			log.Println("Unknown codec type for NALU parsing:", da.mediaMeta.VideoCodec)
-			continue
-		}
-		nalType = nalTypeF(payloadBuf[4]) // 注意：payloadBuf 前 4 字节是起始码
-		if header.IsKeyFrame {
-			switch nalType {
-			case 5, 19, 20, 21: // H.264 IDR / H.265 IDR_W_RADL
-				da.sendWithCachedConfigFrame(da.LastPTS, payloadBuf)
-				da.LastIDR = createCopy(payloadBuf[4:], "last IDR") // 去掉起始码
-				continue
-			case 6, 39, 40: // H.264 SEI / H.265 Prefix/Suffix SEI
-				payloadBuf = PruneSEI(payloadBuf, da.mediaMeta.VideoCodec)
-				da.sendWithCachedConfigFrame(da.LastPTS, payloadBuf)
-				continue
-			case 7, 32: // H.264 SPS / H.265 VPS
-				go da.updateCache(payloadBuf, da.mediaMeta.VideoCodec)
-				da.VideoChan <- sdriver.AVBox{
-					Data:       payloadBuf,
-					PTS:        da.LastPTS,
-					NoDuration: true,
-				}
-				continue
-			default:
-				continue
-			}
-		}
-		switch nalType {
-		case 7, 32: // H.264 SPS / H.265 VPS
-			go da.updateCache(payloadBuf, da.mediaMeta.VideoCodec)
-			continue
-		}
-
-		da.VideoChan <- sdriver.AVBox{
-			Data:       payloadBuf[4:],
-			PTS:        header.PTS,
-			NoDuration: false,
+		frame := da.videoFrame(payloadBuf, header)
+		if len(frame.Data) > 0 {
+			da.sendVideo(frame)
 		}
 	}
 }
@@ -109,15 +73,21 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 		}
 		readScrcpyFrameHeader(headerBuf[:], &header)
 		frameSize := int(header.Size)
+		if frameSize > 4*1024*1024 {
+			da.markDead("音频帧过大")
+			return
+		}
 		payloadBuf := da.audioBuffer.Get(frameSize)
 
 		// read frame payload
-		_, _ = io.ReadFull(da.audioConn, payloadBuf)
-
-		da.AudioChan <- sdriver.AVBox{
-			Data:       payloadBuf,
-			PTS:        header.PTS,
-			NoDuration: false,
+		if _, err := io.ReadFull(da.audioConn, payloadBuf); err != nil {
+			da.markDead("音频流中断")
+			return
+		}
+		select {
+		case da.AudioChan <- sdriver.AVBox{Data: payloadBuf, PTS: header.PTS}:
+		case <-da.Done():
+			return
 		}
 
 	}
@@ -144,8 +114,10 @@ func (da *ScrcpyDriver) transferControlMsg() {
 				log.Println("Control connection read content error:", err)
 				return
 			}
-			da.ControlChan <- sdriver.ReceiveClipboardEvent{
-				Content: content,
+			select {
+			case da.ControlChan <- sdriver.ReceiveClipboardEvent{Content: content}:
+			case <-da.Done():
+				return
 			}
 		default:
 			// Skip unknown message
@@ -153,5 +125,12 @@ func (da *ScrcpyDriver) transferControlMsg() {
 				io.CopyN(io.Discard, da.controlConn, int64(length))
 			}
 		}
+	}
+}
+
+func (da *ScrcpyDriver) sendVideo(frame sdriver.AVBox) {
+	select {
+	case da.VideoChan <- frame:
+	case <-da.Done():
 	}
 }

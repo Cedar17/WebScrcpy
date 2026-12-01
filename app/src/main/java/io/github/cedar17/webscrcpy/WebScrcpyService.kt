@@ -18,11 +18,11 @@ import java.util.concurrent.Executors
 import android.os.SystemClock
 
 /**
- * Runs the webscreen server (the Go binary shipped as libwebscreen.so) as root
+ * Runs the webscrcpy server (the Go binary shipped as libwebscrcpy.so) as root
  * in the background, so that closing the activity, closing the browser or
  * turning the screen off does not stop the stream.
  */
-class WebScreenService : Service() {
+class WebScrcpyService : Service() {
 
     private var queuedStartRevision: Long? = null
     private var queuedStopRevision: Long? = null
@@ -57,7 +57,9 @@ class WebScreenService : Service() {
                 queuedStartRevision = revision
                 // Some Android 15+ ROMs kill this foreground service after promotion.
                 // The detached Go server can continue even if the ordinary service is reclaimed.
-                if (Build.VERSION.SDK_INT < 35) startForegroundCompat()
+                if (Build.VERSION.SDK_INT < 35 || intent?.getBooleanExtra(EXTRA_FOREGROUND, false) == true) {
+                    startForegroundCompat()
+                }
                 worker.execute {
                     try {
                         startServer(revision)
@@ -74,9 +76,8 @@ class WebScreenService : Service() {
     private fun startServer(revision: Long) {
         if (ServerState.status.revision != revision) return
         val prefs = Prefs(this)
-        val port = prefs.port
         // An already-running instance can outlive the Android Service.
-        if (isReady(port)) {
+        if (isReady()) {
             ServerState.transition(revision, ServerState.Phase.RUNNING)
             updateNotification()
             return
@@ -89,7 +90,7 @@ class WebScreenService : Service() {
         }
 
         if (detectRunning()) {
-            awaitReady(revision, port, 5000)
+            awaitReady(revision, 5000)
             return
         }
         if (ServerState.status.revision != revision) return
@@ -98,9 +99,9 @@ class WebScreenService : Service() {
         val pinArg = prefs.pin.takeIf { it.matches(Regex("[0-9]{6}")) }?.let { " -pin $it" }.orEmpty()
         val command = "mkdir -p '${RootShell.WORK_DIR}' && " +
             "cp -f '${binary.absolutePath}' '$remote' && chmod 755 '$remote' && " +
-            "exec '$remote' -host 0.0.0.0 -port $port$pinArg"
+            "exec '$remote' -host 0.0.0.0 -port $SERVER_PORT$pinArg"
 
-        ServerState.append("[app] Starting WebScrcpy on port $port")
+        ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
         val started = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
             .redirectErrorStream(true).start()
 
@@ -115,13 +116,13 @@ class WebScreenService : Service() {
             ServerState.append("[app] WebScrcpy exited with code $code")
         }.apply { isDaemon = true; start() }
 
-        awaitReady(revision, port, 20000, started)
+        awaitReady(revision, 20000, started)
     }
 
-    private fun awaitReady(revision: Long, port: Int, timeoutMs: Long, started: Process? = null) {
+    private fun awaitReady(revision: Long, timeoutMs: Long, started: Process? = null) {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline && ServerState.status.revision == revision) {
-            if (isReady(port)) {
+            if (isReady()) {
                 if (ServerState.transition(revision, ServerState.Phase.RUNNING)) updateNotification()
                 return
             }
@@ -131,16 +132,15 @@ class WebScreenService : Service() {
             }
             Thread.sleep(200)
         }
-        fail(revision, "WebScrcpy HTTP 未就绪，请确认端口 $port 未被占用")
+        fail(revision, "WebScrcpy HTTP 未就绪，请确认端口 $SERVER_PORT 未被占用")
     }
 
     private fun stopServer(revision: Long) {
         try {
             RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
-            val port = Prefs(this).port
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (detectRunning() && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
-            if (isReady(port) || detectRunning()) {
+            if (isReady() || detectRunning()) {
                 fail(revision, "服务仍在运行，请查看 Root 权限和日志")
             } else {
                 ServerState.transition(revision, ServerState.Phase.STOPPED)
@@ -154,7 +154,7 @@ class WebScreenService : Service() {
     private fun fail(revision: Long, message: String) {
         val observed = ServerState.status
         if (observed.revision != revision) return
-        if (observed.phase == ServerState.Phase.STARTING && isReady(Prefs(this).port)) {
+        if (observed.phase == ServerState.Phase.STARTING && isReady()) {
             if (ServerState.transition(revision, ServerState.Phase.RUNNING)) updateNotification()
             return
         }
@@ -178,8 +178,7 @@ class WebScreenService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val port = Prefs(this).port
-        val address = NetUtils.addressFor(port)
+        val address = NetUtils.address()
 
         val openIntent = PendingIntent.getActivity(
             this,
@@ -190,14 +189,14 @@ class WebScreenService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, WebScreenService::class.java).setAction(ACTION_STOP),
+            Intent(this, WebScrcpyService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_running, address))
-            .setSmallIcon(R.drawable.ic_stat_webscreen)
+            .setSmallIcon(R.drawable.ic_stat_webscrcpy)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(
@@ -243,18 +242,19 @@ class WebScreenService : Service() {
         const val TAG = "WebScrcpy"
         const val ACTION_START = "io.github.cedar17.webscrcpy.START"
         const val ACTION_STOP = "io.github.cedar17.webscrcpy.STOP"
+        private const val EXTRA_FOREGROUND = "foreground"
         private const val CHANNEL_ID = "webscreen"
         private const val NOTIFICATION_ID = 4711
 
         fun start(context: Context) {
             val revision = ServerState.requestStart() ?: return
             ServerState.clearLog()
-            val intent = Intent(context, WebScreenService::class.java).setAction(ACTION_START)
+            val intent = Intent(context, WebScrcpyService::class.java).setAction(ACTION_START)
             try {
                 context.startService(intent)
             } catch (e: Exception) {
                 try {
-                    context.startForegroundService(intent)
+                    context.startForegroundService(intent.putExtra(EXTRA_FOREGROUND, true))
                 } catch (failure: Exception) {
                     val message = "启动服务失败: ${failure.message}"
                     ServerState.transition(revision, ServerState.Phase.ERROR, message)
@@ -265,7 +265,7 @@ class WebScreenService : Service() {
 
         fun stop(context: Context) {
             val revision = ServerState.requestStop() ?: return
-            val intent = Intent(context, WebScreenService::class.java).setAction(ACTION_STOP)
+            val intent = Intent(context, WebScrcpyService::class.java).setAction(ACTION_STOP)
             try {
                 context.startService(intent)
             } catch (e: Exception) {
@@ -281,18 +281,17 @@ class WebScreenService : Service() {
         // The UI only requests an observation. All HTTP reconciliation stays here,
         // including when the Android service was reclaimed but Go is still serving.
         @Synchronized
-        fun refresh(context: Context) {
+        fun refresh() {
             val observed = ServerState.status
             val phase = observed.phase
             val now = SystemClock.elapsedRealtime()
             if (phase == ServerState.Phase.STOPPING || probeQueued || now < nextProbeAt) return
             probeQueued = true
             nextProbeAt = now + 2000
-            val port = Prefs(context).port
             worker.execute {
                 try {
                     if (ServerState.status == observed) {
-                        val ready = isReady(port)
+                        val ready = isReady()
                         failedProbes = if (phase == ServerState.Phase.RUNNING && !ready) failedProbes + 1 else 0
                         if (ready || phase != ServerState.Phase.RUNNING || failedProbes >= 3) {
                             ServerState.reconcile(observed, ready)
@@ -305,8 +304,8 @@ class WebScreenService : Service() {
             }
         }
 
-        private fun isReady(port: Int): Boolean {
-            val connection = URL("http://127.0.0.1:$port/healthz")
+        private fun isReady(): Boolean {
+            val connection = URL("http://127.0.0.1:$SERVER_PORT/healthz")
                 .openConnection(Proxy.NO_PROXY) as HttpURLConnection
             return try {
                 connection.connectTimeout = 1000
@@ -326,7 +325,7 @@ class WebScreenService : Service() {
             }
         }
 
-        /** True when a webscreen process is alive (checked through su). */
+        /** True when a webscrcpy process is alive (checked through su). */
         private fun detectRunning(): Boolean {
             val result = RootShell.run(listOf("pgrep", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
             if (!result.ok) return false

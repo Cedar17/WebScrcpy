@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Small helpers to talk to the su binary.
  *
- * webscreen itself needs root on the device: it runs `app_process` to start the
+ * webscrcpy itself needs root on the device: it runs `app_process` to start the
  * scrcpy server and reads the display from there.
  *
  * The very first `su` call makes the root manager (Magisk / KernelSU / APatch)
@@ -19,9 +19,9 @@ object RootShell {
 
     private const val TAG = "WebScrcpy"
 
-    const val WORK_DIR = "/data/local/tmp/webscreen"
-    const val REMOTE_BINARY = "$WORK_DIR/webscreen"
-    const val PROCESS_PATTERN = "[w]ebscreen/webscreen"
+    const val WORK_DIR = "/data/local/tmp/webscrcpy"
+    const val REMOTE_BINARY = "$WORK_DIR/webscrcpy"
+    const val PROCESS_PATTERN = "[w]ebscreen/webscrcpy"
 
     // Absolute paths first: /system/bin is not always part of an app's PATH.
     private val SU_CANDIDATES = listOf(
@@ -79,7 +79,7 @@ object RootShell {
         }
     }
 
-    /** File name of the webscreen binary shipped inside the apk. */
+    /** File name of the webscrcpy binary shipped inside the apk. */
     fun packagedBinary(context: Context): File =
-        File(context.applicationInfo.nativeLibraryDir, "libwebscreen.so")
+        File(context.applicationInfo.nativeLibraryDir, "libwebscrcpy.so")
 }

@@ -3,7 +3,7 @@ package sagent
 import (
 	"encoding/binary"
 	"fmt"
-	"webscreen/sdriver"
+	"webscrcpy/sdriver"
 )
 
 func (a *Agent) parseEvent(raw []byte) (sdriver.Event, error) {

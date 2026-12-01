@@ -1,8 +1,5 @@
 
 (function () {
-    const UHID_KEYBOARD_MSG_CREATE = 12;
-    const UHID_KEYBOARD_MSG_INPUT = 13;
-    const UHID_KEYBOARD_MSG_DESTROY = 14;
 
     const UHID_KEYBOARD_ID = 1;
     const UHID_KEYBOARD_NAME = "Virtual Keyboard";
@@ -83,9 +80,9 @@
     function initUHIDKeyboard() {
         if (uhidKeyboardInitialized) return;
 
-        sendControlMessage(createUHIDKeyboardDestroyPacket());
+        sendControlMessage(uhidDestroy(UHID_KEYBOARD_ID));
 
-        const packet = createUHIDKeyboardCreatePacket();
+        const packet = uhidCreate(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR);
         sendControlMessage(packet);
         uhidKeyboardInitialized = true;
         console.log("UHID Keyboard device created");
@@ -94,7 +91,7 @@
     function destroyUHIDKeyboard() {
         if (!uhidKeyboardInitialized) return;
 
-        const packet = createUHIDKeyboardDestroyPacket();
+        const packet = uhidDestroy(UHID_KEYBOARD_ID);
         sendControlMessage(packet);
         uhidKeyboardInitialized = false;
         window.uhidKeyboardEnabled = false;
@@ -124,10 +121,7 @@
         if (!window.uhidKeyboardEnabled || !uhidKeyboardInitialized) return;
 
         const packet = createUHIDKeyboardInputPacket(currentModifiers, Array.from(pressedKeys));
-        // if (window.ws && window.ws.readyState === WebSocket.OPEN) {
-        //     window.ws.send(packet);
-        // }
-        sendControlMessage(packet);
+            sendControlMessage(packet);
     }
 
     // 事件监听
@@ -202,74 +196,13 @@
 
     // ========== Packet Creation ==========
 
-    function createUHIDKeyboardCreatePacket() {
-        const encoder = new TextEncoder();
-        const rawName = UHID_KEYBOARD_NAME;
-        const nameBytes = encoder.encode(rawName).slice(0, 255);
-        const descriptor = KEYBOARD_REPORT_DESCRIPTOR;
-
-        const buffer = new ArrayBuffer(8 + nameBytes.length + 2 + descriptor.length);
-        const view = new DataView(buffer);
-        const uint8View = new Uint8Array(buffer);
-
-        let offset = 0;
-        view.setUint8(offset, UHID_KEYBOARD_MSG_CREATE); offset += 1;
-        view.setUint16(offset, UHID_KEYBOARD_ID); offset += 2;
-        view.setUint16(offset, 0x18d1); offset += 2; // Vendor
-        view.setUint16(offset, 0x0001); offset += 2; // Product
-        view.setUint8(offset, nameBytes.length); offset += 1;
-
-        if (nameBytes.length > 0) {
-            uint8View.set(nameBytes, offset);
-            offset += nameBytes.length;
-        }
-
-        view.setUint16(offset, descriptor.length); offset += 2;
-        uint8View.set(descriptor, offset);
-
-        return buffer;
-    }
-
     function createUHIDKeyboardInputPacket(modifiers, keys) {
-        // Report Size: 8 bytes
-        // Byte 0: Modifiers
-        // Byte 1: Reserved (0)
-        // Byte 2-7: Key codes (up to 6)
-
-        const reportSize = 8;
-        const buffer = new ArrayBuffer(1 + 2 + 2 + reportSize);
-        const view = new DataView(buffer);
-        const uint8View = new Uint8Array(buffer);
-
-        let offset = 0;
-        view.setUint8(offset, UHID_KEYBOARD_MSG_INPUT); offset += 1;
-        view.setUint16(offset, UHID_KEYBOARD_ID); offset += 2;
-        view.setUint16(offset, reportSize); offset += 2;
-
-        // HID Report
-        view.setUint8(offset, modifiers); offset += 1;
-        view.setUint8(offset, 0); offset += 1; // Reserved
-
-        // Fill up to 6 keys
-        for (let i = 0; i < 6; i++) {
-            if (i < keys.length) {
-                view.setUint8(offset, keys[i]);
-            } else {
-                view.setUint8(offset, 0);
-            }
-            offset += 1;
-        }
-
-        return buffer;
+        const report = new Uint8Array(8);
+        report[0] = modifiers;
+        report.set(keys.slice(0, 6), 2);
+        return uhidInput(UHID_KEYBOARD_ID, report);
     }
 
-    function createUHIDKeyboardDestroyPacket() {
-        const buffer = new ArrayBuffer(3);
-        const view = new DataView(buffer);
-        view.setUint8(0, UHID_KEYBOARD_MSG_DESTROY);
-        view.setUint16(1, UHID_KEYBOARD_ID);
-        return buffer;
-    }
     // ==================== 屏幕虚拟键盘面板 ====================
     // 与 uhid_gamepad.js 保持一致的做法：自注入样式 + createElement 构建面板，
     // 点侧边栏的 UHID Keyboard 按钮显示/隐藏。按键直接注入 UHID 键盘的同一套状态
@@ -500,6 +433,11 @@
     }
 
     // 供其它模块调用（例如切到别的输入方式时强制收起）
-    window.showVirtualKeyboard = showVirtualKeyboard;
-    window.hideVirtualKeyboard = hideVirtualKeyboard;
+    window.addEventListener('webscrcpy-control-closed', () => {
+        destroyUHIDKeyboard();
+        hideVirtualKeyboard();
+        pressedKeys.clear();
+        currentModifiers = 0;
+        document.querySelector('#uhidKeyboardToggleBtn').classList.remove('active');
+    });
 })();

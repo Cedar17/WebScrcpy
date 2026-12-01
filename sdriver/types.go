@@ -14,7 +14,8 @@ type ConfigParamDescription struct {
 type AVBox struct {
 	Data       []byte // H.264/H.265/AV1/.../Opus 裸流数据
 	PTS        uint64 // 相对开始时间的 PTS (Presentation Timestamp)
-	NoDuration bool   // 是否不占用时间轴（如某些特殊的配置帧）
+	KeyFrame   bool
+	NoDuration bool // 是否不占用时间轴（如某些特殊的配置帧）
 }
 
 type MediaMeta struct {
@@ -26,13 +27,6 @@ type MediaMeta struct {
 }
 
 type DriverCaps struct {
-	CanClipboard bool `json:"can_clipboard"`
-	CanUHID      bool `json:"can_uhid"`
-	CanVideo     bool `json:"can_video"`
-	CanAudio     bool `json:"can_audio"`
-	CanControl   bool `json:"can_control"`
-
-	IsAndroid bool `json:"is_android"` // If true, show the android-specific buttons, like vol buttons, back, home, recent apps.
-	IsLinux   bool `json:"is_linux"`
-	IsWindows bool `json:"is_windows"`
+	CanAudio   bool `json:"can_audio"`
+	CanControl bool `json:"can_control"`
 }

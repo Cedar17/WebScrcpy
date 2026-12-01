@@ -2,7 +2,7 @@ package scrcpy
 
 // Local Android transport (root, no adb):
 //
-//   - scrcpy-server is started locally with app_process (webscreen is already
+//   - scrcpy-server is started locally with app_process (webscrcpy is already
 //     running as root there, the server drops back to the shell uid itself);
 //   - the server is asked for tunnel_forward=true, which makes it create the
 //     abstract unix socket "scrcpy_<scid>" and accept the three connections
@@ -12,6 +12,7 @@ package scrcpy
 // The three connections carry device metadata, framed media and control messages.
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net"
@@ -26,7 +27,7 @@ import (
 
 const (
 	// LOCAL_WORK_DIR is a writable and executable location on the device.
-	LOCAL_WORK_DIR = "/data/local/tmp/webscreen"
+	LOCAL_WORK_DIR = "/data/local/tmp/webscrcpy"
 	// LOCAL_SERVER_PATH is where scrcpy-server is stored on the device.
 	LOCAL_SERVER_PATH = LOCAL_WORK_DIR + "/scrcpy-server"
 	// UHID_DEVICE is the uinput/hid device scrcpy uses for virtual input.
@@ -63,82 +64,20 @@ func writeLocalScrcpyServer(data []byte) (string, error) {
 	return LOCAL_SERVER_PATH, nil
 }
 
-// abstractListener connects to the abstract unix socket
-// created by the scrcpy server.
-//
-// The scrcpy server accepts every stream connection (video, audio, control)
-// *before* it starts writing the device metadata, so all connections must be
-// established up front: connecting one and reading from it first would
-// deadlock. All connections are therefore dialed in order in a background
-// goroutine and handed out by Accept().
-type abstractListener struct {
-	name      string
-	timeout   time.Duration
-	count     int
-	conns     chan net.Conn
-	startOnce sync.Once
-	closed    bool
-}
-
-func newAbstractListener(name string, timeout time.Duration, count int) *abstractListener {
-	if count < 1 {
-		count = 1
-	}
-	return &abstractListener{
-		name:    name,
-		timeout: timeout,
-		count:   count,
-		conns:   make(chan net.Conn, count),
-	}
-}
-
-func (l *abstractListener) socketName() string {
-	// Go maps a leading '@' to the abstract namespace NUL byte.
-	return "@" + l.name
-}
-
-func (l *abstractListener) Accept() (net.Conn, error) {
-	l.startOnce.Do(func() { go l.connectAll() })
-	select {
-	case conn := <-l.conns:
-		if conn == nil {
-			return nil, fmt.Errorf("could not connect to abstract socket %s", l.name)
+// The server accepts every enabled socket before sending metadata.
+func dialLocal(ctx context.Context, name string) (net.Conn, error) {
+	var dialer net.Dialer
+	for {
+		conn, err := dialer.DialContext(ctx, "unix", "@"+name)
+		if err == nil {
+			return conn, nil
 		}
-		return conn, nil
-	case <-time.After(l.timeout):
-		return nil, fmt.Errorf("timeout connecting to abstract socket %s", l.name)
-	}
-}
-
-func (l *abstractListener) connectAll() {
-	deadline := time.Now().Add(l.timeout)
-	var lastErr error
-	for i := 0; i < l.count; i++ {
-		for {
-			if l.closed {
-				l.conns <- nil
-				return
-			}
-			conn, err := net.Dial("unix", l.socketName())
-			if err == nil {
-				l.conns <- conn
-				break
-			}
-			lastErr = err
-			if time.Now().After(deadline) {
-				log.Printf("[scrcpy] connect %d/%d to %s failed: %v", i+1, l.count, l.name, lastErr)
-				l.conns <- nil
-				return
-			}
-			time.Sleep(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("connecting to %s: %w", name, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	log.Printf("[scrcpy] connected %d stream socket(s) to %s", l.count, l.name)
-}
-
-func (l *abstractListener) Close() error {
-	l.closed = true
-	return nil
 }
 
 // toScrcpyArgv builds the argv used to start the scrcpy server locally.
@@ -173,7 +112,7 @@ func (da *ScrcpyDriver) startLocalScrcpyServer(options map[string]string) error 
 	for i, a := range argv {
 		argv[i] = shellQuote(a)
 	}
-	cmdStr := fmt.Sprintf("CLASSPATH=%s ANDROID_ROOT=/system ANDROID_DATA=/data TMPDIR=%s %s %s",
+	cmdStr := fmt.Sprintf("CLASSPATH=%s ANDROID_ROOT=/system ANDROID_DATA=/data TMPDIR=%s exec %s %s",
 		shellQuote(classpath), LOCAL_WORK_DIR, appProcessPath(), strings.Join(argv, " "))
 	log.Printf("[scrcpy] starting local scrcpy server: %s", cmdStr)
 
@@ -216,7 +155,6 @@ func (da *ScrcpyDriver) stopLocalServer() {
 	// Deliberately no blanket `pkill -f com.genymobile.scrcpy.Server` here: the
 	// agent may be rebuilt right away (dead pipeline or changed settings) and an
 	// asynchronous pkill would kill the freshly started server as well.
-	// The app kills leftover servers itself when the whole service is stopped.
 }
 
 // ---------------------------------------------------------------------------

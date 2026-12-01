@@ -12,7 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-	"webscreen/webservice"
+	"webscrcpy/webservice"
 )
 
 //go:embed public
@@ -20,7 +20,7 @@ var publicFS embed.FS
 
 func main() {
 	host := flag.String("host", "0.0.0.0", "host to bind the server to")
-	port := flag.String("port", "8081", "server port")
+	port := flag.String("port", "8079", "server port")
 	pin := flag.String("pin", "", "initial PIN for web access")
 	flag.Parse()
 	// pin should be 6 digits and only digits

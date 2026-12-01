@@ -14,7 +14,6 @@
     <string name="server_stopped">● Stopped</string>
     <string name="server_error">● 启动失败：%1$s</string>
 
-    <string name="label_port">端口</string>
     <string name="label_address">访问地址</string>
     <string name="action_copy">复制地址</string>
     <string name="copied">已复制：%1$s</string>

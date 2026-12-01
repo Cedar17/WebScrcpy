@@ -172,7 +172,7 @@ const translations = {
 
 class I18n {
     constructor() {
-        this.lang = localStorage.getItem('webscreen_lang') || navigator.language.slice(0, 2);
+        this.lang = localStorage.getItem('webscrcpy_lang') || navigator.language.slice(0, 2);
         if (!['en', 'zh', 'ja'].includes(this.lang)) {
             this.lang = 'en';
         }
@@ -182,7 +182,7 @@ class I18n {
     setLang(lang) {
         if (!translations[lang]) return;
         this.lang = lang;
-        localStorage.setItem('webscreen_lang', lang);
+        localStorage.setItem('webscrcpy_lang', lang);
         this.apply();
     }
 
@@ -253,11 +253,11 @@ function loadStreamConfig(model) {
  * @param {number} duration 持续时间(ms)
  */
 function showToast(message, duration = 1000) {
-    let toast = document.getElementById('webscreen-toast');
+    let toast = document.getElementById('webscrcpy-toast');
 
     if (!toast) {
         toast = document.createElement('div');
-        toast.id = 'webscreen-toast';
+        toast.id = 'webscrcpy-toast';
 
         // 注入样式
         Object.assign(toast.style, {

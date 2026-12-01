@@ -6,9 +6,6 @@
 (function () {
     // --- 1. UHID 协议常量与定义 ---
 
-    const UHID_GAMEPAD_MSG_CREATE = 12;
-    const UHID_GAMEPAD_MSG_INPUT = 13;
-    const UHID_GAMEPAD_MSG_DESTROY = 14;
 
     const UHID_GAMEPAD_ID = 4;
     const UHID_GAMEPAD_NAME = "Virtual Gamepad";
@@ -105,9 +102,9 @@
         if (uhidGamepadInitialized) return;
 
         // 尝试先销毁旧设备 (如果存在)
-        sendControlMessage(createUHIDGamepadDestroyPacket());
+        sendControlMessage(uhidDestroy(UHID_GAMEPAD_ID));
 
-        const packet = createUHIDGamepadCreatePacket();
+        const packet = uhidCreate(UHID_GAMEPAD_ID, UHID_GAMEPAD_NAME, GAMEPAD_REPORT_DESCRIPTOR);
         sendControlMessage(packet);
         uhidGamepadInitialized = true;
         console.log("UHID Gamepad device created");
@@ -116,7 +113,7 @@
     function destroyUHIDGamepad() {
         if (!uhidGamepadInitialized) return;
 
-        const packet = createUHIDGamepadDestroyPacket();
+        const packet = uhidDestroy(UHID_GAMEPAD_ID);
         sendControlMessage(packet);
         uhidGamepadInitialized = false;
         uhidGamepadEnabled = false;
@@ -147,76 +144,16 @@
         if (!uhidGamepadEnabled || !uhidGamepadInitialized) return;
 
         const packet = createUHIDGamepadInputPacket(gamepadState);
-        // if (window.ws && window.ws.readyState === WebSocket.OPEN) {
-        //     window.ws.send(packet);
-        // }
-        sendControlMessage(packet);
+            sendControlMessage(packet);
     }
 
     // --- 3. 协议包构造函数 ---
 
-    function createUHIDGamepadCreatePacket() {
-        const encoder = new TextEncoder();
-        const rawName = UHID_GAMEPAD_NAME;
-        const nameBytes = encoder.encode(rawName).slice(0, 255);
-        const descriptor = GAMEPAD_REPORT_DESCRIPTOR;
-
-        // Type(1) + ID(2) + Vendor(2) + Product(2) + NameLen(1) + NameBytes + DescLen(2) + DescBytes
-        const buffer = new ArrayBuffer(8 + nameBytes.length + 2 + descriptor.length);
-        const view = new DataView(buffer);
-        const uint8View = new Uint8Array(buffer);
-
-        let offset = 0;
-        view.setUint8(offset, UHID_GAMEPAD_MSG_CREATE); offset += 1;
-        view.setUint16(offset, UHID_GAMEPAD_ID); offset += 2;
-        view.setUint16(offset, 0x18d1); offset += 2; // Vendor: Google
-        view.setUint16(offset, 0x0001); offset += 2; // Product
-        view.setUint8(offset, nameBytes.length); offset += 1;
-
-        if (nameBytes.length > 0) {
-            uint8View.set(nameBytes, offset);
-            offset += nameBytes.length;
-        }
-
-        view.setUint16(offset, descriptor.length); offset += 2;
-        uint8View.set(descriptor, offset);
-
-        return buffer;
-    }
-
     function createUHIDGamepadInputPacket(state) {
-        // Report Size: Buttons(4 bytes) + Axes(4 bytes) + Hat+padding(1 byte) = 9 bytes
-        const reportSize = 9;
-        const buffer = new ArrayBuffer(1 + 2 + 2 + reportSize);
-        const view = new DataView(buffer);
-
-        let offset = 0;
-        view.setUint8(offset, UHID_GAMEPAD_MSG_INPUT); offset += 1;
-        view.setUint16(offset, UHID_GAMEPAD_ID); offset += 2;
-        view.setUint16(offset, reportSize); offset += 2;
-
-        // HID Report Data
-        // Buttons: 32 bits (4 bytes)
-        view.setUint32(offset, state.buttons, true); offset += 4;
-
-        // Axes: 4 bytes
-        view.setInt8(offset, state.x); offset += 1;
-        view.setInt8(offset, state.y); offset += 1;
-        view.setInt8(offset, state.z); offset += 1;
-        view.setInt8(offset, state.rz); offset += 1;
-
-        // Hat switch: 低 4 位有效, 高 4 位为 padding (置 0)
-        view.setUint8(offset, state.hat & 0x0F); offset += 1;
-
-        return buffer;
-    }
-
-    function createUHIDGamepadDestroyPacket() {
-        const buffer = new ArrayBuffer(3);
-        const view = new DataView(buffer);
-        view.setUint8(0, UHID_GAMEPAD_MSG_DESTROY);
-        view.setUint16(1, UHID_GAMEPAD_ID);
-        return buffer;
+        const report = new Uint8Array(9);
+        new DataView(report.buffer).setUint32(0, state.buttons, true);
+        report.set([state.x, state.y, state.z, state.rz, state.hat & 0x0f], 4);
+        return uhidInput(UHID_GAMEPAD_ID, report);
     }
 
     // --- 4. 虚拟手柄 UI 构建 ---
@@ -520,4 +457,9 @@
         base.addEventListener('touchcancel', end);
     }
 
+    window.addEventListener('webscrcpy-control-closed', () => {
+        removeVirtualGamepadUI();
+        destroyUHIDGamepad();
+        document.querySelector('#uhidGamepadToggleBtn').classList.remove('active');
+    });
 })();

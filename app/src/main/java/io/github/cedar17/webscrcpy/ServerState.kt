@@ -3,7 +3,7 @@ package io.github.cedar17.webscrcpy
 import android.util.Log
 
 /**
- * Shared, in-process state of the webscreen server, read by the activity and
+ * Shared, in-process state of the webscrcpy server, read by the activity and
  * written by the service.
  */
 object ServerState {
@@ -27,6 +27,7 @@ object ServerState {
 
     private val logLines = ArrayDeque<String>()
     private val logLock = Any()
+    private var logRevision = 0L
 
     @Synchronized
     fun requestStart(): Long? {
@@ -75,10 +76,18 @@ object ServerState {
                 logLines.removeFirst()
             }
             logLines.addLast(line)
+            logRevision++
         }
     }
 
-    fun snapshot(): List<String> = synchronized(logLock) { logLines.toList() }
+    fun logSince(revision: Long): Pair<Long, List<String>>? = synchronized(logLock) {
+        if (revision == logRevision) null else logRevision to logLines.toList()
+    }
 
-    fun clearLog() = synchronized(logLock) { logLines.clear() }
+    fun clearLog() {
+        synchronized(logLock) {
+            logLines.clear()
+            logRevision++
+        }
+    }
 }

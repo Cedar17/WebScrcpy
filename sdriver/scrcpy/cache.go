@@ -2,140 +2,99 @@ package scrcpy
 
 import (
 	"bytes"
-	"log"
-	"time"
-	"webscreen/sdriver"
+
+	"webscrcpy/sdriver"
 )
 
-var startCode []byte = []byte{0x00, 0x00, 0x00, 0x01}
+var startCode = []byte{0, 0, 0, 1}
 
-func (da *ScrcpyDriver) updateCache(payload []byte, codec string) {
-	// Scrcpy 始终使用 4 字节起始码
+type videoCache struct {
+	params [3][]byte // VPS (HEVC only), SPS, PPS
+	key    sdriver.AVBox
+}
 
-	// 游标：指向当前 NALU 数据的起始位置
-	pos := 0
-
-	// 如果包头就是起始码，直接跳过
-	if bytes.HasPrefix(payload, startCode) {
-		pos = 4
+// annexB walks NAL units with either a three- or four-byte start code.
+func annexB(data []byte) func(func([]byte) bool) {
+	return func(yield func([]byte) bool) {
+		delimiter := []byte{0, 0, 1}
+		index := bytes.Index(data, delimiter)
+		for index >= 0 {
+			data = data[index+3:]
+			index = bytes.Index(data, delimiter)
+			end := len(data)
+			if index >= 0 {
+				end = index
+				if end > 0 && data[end-1] == 0 {
+					end--
+				}
+			}
+			if end > 0 && !yield(data[:end]) {
+				return
+			}
+		}
 	}
+}
 
-	totalLen := len(payload)
-
-	var nalType byte
+func (da *ScrcpyDriver) videoFrame(payload []byte, header ScrcpyFrameHeader) sdriver.AVBox {
 	da.cacheMutex.Lock()
 	defer da.cacheMutex.Unlock()
-	for pos < totalLen {
-		// 1. 查找下一个起始码的位置 (使用汇编优化的 bytes.Index)
-		// 注意：搜索范围是 payload[pos:]，返回的是相对偏移量
-		nextStartRelative := bytes.Index(payload[pos:], startCode)
 
-		var end int
-		if nextStartRelative == -1 {
-			// 后面没有起始码了，说明当前 NALU 一直到包尾
-			end = totalLen
+	frame := sdriver.AVBox{PTS: header.PTS, NoDuration: header.IsConfig}
+	hevc := da.mediaMeta.VideoCodec == "h265"
+	for nal := range annexB(payload) {
+		var slot int
+		if hevc {
+			typ := nal[0] >> 1 & 63
+			if header.IsKeyFrame && (typ == 35 || typ == 39 || typ == 40) {
+				continue // HEVC AUD / SEI
+			}
+			slot = int(typ) - 32
+			frame.KeyFrame = frame.KeyFrame || typ >= 16 && typ <= 21
 		} else {
-			// 当前 NALU 结束位置 = 当前起始位置 + 相对偏移量
-			end = pos + nextStartRelative
+			typ := nal[0] & 31
+			if header.IsKeyFrame && (typ == 6 || typ == 9) {
+				continue // AVC SEI / AUD
+			}
+			slot = -1
+			if typ == 7 || typ == 8 {
+				slot = int(typ) - 6 // AVC SPS and PPS occupy slots 1 and 2.
+			}
+			frame.KeyFrame = frame.KeyFrame || typ == 5
 		}
 
-		// 2. 获取 Raw NALU (不含起始码，零拷贝切片)
-		nal := payload[pos:end]
-
-		// 更新游标到下一个 NALU 的数据开始处 (跳过 4 字节起始码)
-		pos = end + 4
-
-		if len(nal) == 0 {
+		if slot >= 0 && slot < len(da.cache.params) {
+			if !bytes.Equal(da.cache.params[slot], nal) {
+				da.cache.params[slot] = bytes.Clone(nal)
+				da.cache.key = sdriver.AVBox{}
+				if slot == 1 {
+					da.updateVideoMetaFromSPS(nal, da.mediaMeta.VideoCodec)
+				}
+			}
 			continue
 		}
-
-		switch codec {
-		case "h265":
-			nalType = (nal[0] >> 1) & 0x3F
-		case "h264":
-			nalType = nal[0] & 0x1F
-		default:
-			log.Println("Unknown codec type for NALU parsing:", codec)
-			return
+		frame.Data = append(frame.Data, startCode...)
+		frame.Data = append(frame.Data, nal...)
+	}
+	frame.NoDuration = frame.NoDuration || len(frame.Data) == 0
+	if frame.KeyFrame || frame.NoDuration {
+		var params []byte
+		for _, nal := range da.cache.params {
+			if len(nal) > 0 {
+				params = append(params, startCode...)
+				params = append(params, nal...)
+			}
 		}
-		switch nalType {
-		case 32: // VPS
-			da.LastVPS = createCopy(nal, "LastVPS")
-		case 7, 33: // SPS
-			da.updateVideoMetaFromSPS(nal, codec)
-			da.LastSPS = createCopy(nal, "LastSPS")
-		case 8, 34: // PPS
-			da.LastPPS = createCopy(nal, "LastPPS")
-		case 5, 19, 20, 21: // IDR
-			da.LastIDR = createCopy(nal, "LastIDR")
-		default:
-			// 其他类型暂不处理
-		}
+		frame.Data = append(params, frame.Data...)
 	}
+	if frame.KeyFrame {
+		frame.NoDuration = false
+		da.cache.key = frame
+	}
+	return frame
 }
 
-func (da *ScrcpyDriver) sendCachedKeyFrame() {
+func (da *ScrcpyDriver) CachedKeyFrame() sdriver.AVBox {
 	da.cacheMutex.RLock()
-	log.Printf("Sending cached key frame with VPS/SPS/PPS: VPS=%d bytes, SPS=%d bytes, PPS=%d bytes, IDR=%d bytes\n", len(da.LastVPS), len(da.LastSPS), len(da.LastPPS), len(da.LastIDR))
-	cachedVPS := createCopy(da.LastVPS, "sendCachedKeyFrame VPS")
-	cachedSPS := createCopy(da.LastSPS, "sendCachedKeyFrame SPS")
-	cachedPPS := createCopy(da.LastPPS, "sendCachedKeyFrame PPS")
-	cachedIDR := createCopy(da.LastIDR, "sendCachedKeyFrame IDR")
-	lastPTS := da.LastPTS
-	da.cacheMutex.RUnlock()
-
-	var merged_data []byte
-	if len(cachedVPS) > 0 {
-		merged_data = append(merged_data, startCode...)
-		merged_data = append(merged_data, cachedVPS...)
-	}
-	merged_data = append(merged_data, startCode...)
-	merged_data = append(merged_data, cachedSPS...)
-	merged_data = append(merged_data, startCode...)
-	merged_data = append(merged_data, cachedPPS...)
-	merged_data = append(merged_data, startCode...)
-	merged_data = append(merged_data, cachedIDR...)
-	log.Println("⚡ Sending cached key frame and parameter sets")
-	da.VideoChan <- sdriver.AVBox{Data: merged_data, PTS: lastPTS, NoDuration: true}
-}
-
-func (da *ScrcpyDriver) sendWithCachedConfigFrame(PTS uint64, IDRFrame []byte) {
-	da.cacheMutex.RLock()
-	cachedSPS := createCopy(da.LastSPS, "sendWithCachedConfigFrame SPS")
-	cachedPPS := createCopy(da.LastPPS, "sendWithCachedConfigFrame PPS")
-	da.cacheMutex.RUnlock()
-
-	var merged_data []byte
-	if len(da.LastVPS) > 0 {
-		cachedVPS := createCopy(da.LastVPS, "sendWithCachedConfigFrame VPS")
-		merged_data = append(merged_data, startCode...)
-		merged_data = append(merged_data, cachedVPS...)
-	}
-	merged_data = append(merged_data, startCode...)
-	merged_data = append(merged_data, cachedSPS...)
-	merged_data = append(merged_data, startCode...)
-	merged_data = append(merged_data, cachedPPS...)
-	merged_data = append(merged_data, IDRFrame...)
-
-	da.VideoChan <- sdriver.AVBox{Data: merged_data, PTS: PTS, NoDuration: false}
-}
-
-func (sd *ScrcpyDriver) RequestIDR(firstFrame bool) {
-	if len(sd.LastSPS) == 0 && len(sd.LastPPS) == 0 && len(sd.LastVPS) == 0 && len(sd.LastIDR) == 0 {
-		sd.KeyFrameRequest()
-		return
-	}
-
-	if firstFrame {
-		log.Println("First frame IDR request, sending cached key frame")
-		sd.sendCachedKeyFrame()
-		sd.KeyFrameRequest()
-		return
-	} else if time.Since(sd.LastIDRRequestTime) < 2*time.Second {
-		sd.sendCachedKeyFrame()
-		return
-	}
-
-	sd.KeyFrameRequest()
-
+	defer da.cacheMutex.RUnlock()
+	return da.cache.key
 }

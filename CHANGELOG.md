@@ -2,6 +2,9 @@
 
 ## 1.5.0 — Local device (development)
 
+- Compress the native server inside the APK and name all new CI and release artifacts WebScrcpy.
+- Connect the local scrcpy sockets directly and share parameter sets and key frames through a single capture cache.
+- Share browser input framing and trim Android root, address, and log refresh work.
 - Replace the multi-device console with one local Android card, a single capture session and shared browser connections.
 - Bundle the browser UI assets and return to the main page immediately after PIN unlock.
 - Use the Go standard HTTP server with Gorilla WebSocket and consolidate Android readiness checks in the service.

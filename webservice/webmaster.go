@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"webscreen/sdriver/scrcpy"
-	sagent "webscreen/streamAgent"
+	"webscrcpy/sdriver/scrcpy"
+	sagent "webscrcpy/streamAgent"
 )
 
 type WebMaster struct {

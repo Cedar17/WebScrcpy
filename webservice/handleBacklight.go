@@ -22,7 +22,7 @@ import (
 // 原值不可用时退回 max_brightness。
 const backlightOffScript = `
 set -e
-prev=/data/local/tmp/webscreen_backlight_prev
+prev=/data/local/tmp/webscrcpy_backlight_prev
 : > "$prev"
 for d in /sys/class/backlight/*/; do
   f="${d}brightness"
@@ -33,12 +33,12 @@ for d in /sys/class/backlight/*/; do
   echo "$d $cur $max" >> "$prev"
   echo 0 > "$f"
 done
-echo WEBSREEN_BACKLIGHT_OK
+echo WEBSCRCPY_BACKLIGHT_OK
 `
 
 const backlightOnScript = `
 set -e
-prev=/data/local/tmp/webscreen_backlight_prev
+prev=/data/local/tmp/webscrcpy_backlight_prev
 if [ -s "$prev" ]; then
   # 每行格式： <目录> <原亮度> <最大亮度>；优先写回原亮度，缺失才用最大值。
   # 注意用 set -- 显式取字段，避免 read 在字段数不符时把值错位。
@@ -66,7 +66,7 @@ else
     [ "$max" -gt 0 ] 2>/dev/null && echo "$max" > "$f"
   done
 fi
-echo WEBSREEN_BACKLIGHT_OK
+echo WEBSCRCPY_BACKLIGHT_OK
 `
 
 type backlightRequest struct {
@@ -97,7 +97,7 @@ func (wm *WebMaster) handleBacklight(w http.ResponseWriter, r *http.Request) {
 
 	out, err := runDeviceShell(script)
 	trimmed := strings.TrimSpace(out)
-	if err != nil || !strings.Contains(trimmed, "WEBSREEN_BACKLIGHT_OK") {
+	if err != nil || !strings.Contains(trimmed, "WEBSCRCPY_BACKLIGHT_OK") {
 		msg := trimmed
 		if err != nil {
 			msg = trimmed + " " + err.Error()

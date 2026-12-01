@@ -1,7 +1,6 @@
 package scrcpy
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -13,8 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"webscreen/sdriver"
-	"webscreen/sdriver/comm"
+	"webscrcpy/sdriver"
+	"webscrcpy/sdriver/comm"
 )
 
 type ScrcpyDriver struct {
@@ -26,8 +25,7 @@ type ScrcpyDriver struct {
 	videoBuffer *comm.LinearBuffer
 	audioBuffer *comm.LinearBuffer
 
-	mediaMeta  sdriver.MediaMeta
-	deviceName string
+	mediaMeta sdriver.MediaMeta
 
 	videoConn   net.Conn
 	audioConn   net.Conn
@@ -35,9 +33,9 @@ type ScrcpyDriver struct {
 
 	capabilities sdriver.DriverCaps
 
-	ctx       context.Context
-	cancel    context.CancelFunc
-	scid      string
+	ctx    context.Context
+	cancel context.CancelFunc
+	scid   string
 
 	// handle of the locally started scrcpy server
 	localServerCmd *exec.Cmd
@@ -46,13 +44,8 @@ type ScrcpyDriver struct {
 	// session rebuilds the pipeline instead of reusing a dead one.
 	dead atomic.Bool
 
-	cacheMutex         sync.RWMutex
-	LastVPS            []byte
-	LastSPS            []byte
-	LastPPS            []byte
-	LastIDR            []byte
-	LastPTS            uint64
-	LastIDRRequestTime time.Time
+	cacheMutex sync.RWMutex
+	cache      videoCache
 }
 
 // 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
@@ -67,10 +60,6 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		audioBuffer: comm.NewLinearBuffer(4 * 1024 * 1024), // 4MB 音频缓冲区
 
 		scid: "00000000",
-
-		capabilities: sdriver.DriverCaps{
-			IsAndroid: true,
-		},
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
 
@@ -78,9 +67,6 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	// entirely for a device that was never configured, which would leave the
 	// server waiting for stream sockets that we never open, so apply the same
 	// defaults here and always pass every flag explicitly.
-	if config["video"] == "" {
-		config["video"] = "true"
-	}
 	if config["audio"] == "" {
 		config["audio"] = "true"
 	}
@@ -92,35 +78,21 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	}
 
 	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
-	if err != nil { return nil, err }
+	if err != nil {
+		da.cancel()
+		return nil, err
+	}
 	if !LocalSupportsOpusAudio() {
 		config["audio"] = "false"
 		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
 		da.ControlChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] Device does not support Opus audio encoding, disabling audio."}
 	}
 
-	streams := 1
-	if config["audio"] == "true" { streams++ }
-	if config["control"] == "true" { streams++ }
-	listener := newAbstractListener(fmt.Sprintf("scrcpy_%s", da.scid), LOCAL_CONNECT_TIMEOUT, streams)
-	// 失败时必须收尾：listener 不关会让 tcp 端口 / 抽象 socket 一直被占，
-	// reverse 隧道与已建立的连接也会残留下来，下一次会话就会撞端口或连到残留的
-	// server，在读取设备元数据时再次拿到 EOF —— 这正是用户偶尔看到的
-	// "服务器错误: failed to ensure agent: EOF" 的来源。
-	// 注意 New() 原有的失败分支只处理了 Accept 失败；readDeviceMeta 失败那条
-	// 路径此前是直接 return 的，漏掉了全部清理。
 	setupOK := false
 	defer func() {
-		if setupOK {
-			return
+		if !setupOK {
+			da.Stop()
 		}
-		listener.Close()
-		for _, c := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
-			if c != nil {
-				c.Close()
-			}
-		}
-		da.stopLocalServer()
 	}()
 
 	log.Printf("[scrcpy] driver config: %v", config)
@@ -161,14 +133,14 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		"scid":                da.scid,
 		"max_size":            strconv.Itoa(max_size),
 		"max_fps":             strconv.Itoa(max_fps),
-		"video":               config["video"],
+		"video":               "true",
 		"video_bit_rate":      strconv.Itoa(video_bit_rate),
 		"video_codec":         config["video_codec"],
 		"video_codec_options": video_codec_options, // bitrate-mode=2 to enable CBR
 		"audio":               config["audio"],
-		"control":   config["control"],
-		"cleanup":   "true",
-		"log_level": "info",
+		"control":             config["control"],
+		"cleanup":             "true",
+		"log_level":           "info",
 
 		"video_encoder": config["video_encoder"],
 	}
@@ -189,45 +161,60 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	if err := da.startLocalScrcpyServer(options); err != nil {
 		return nil, err
 	}
-	log.Println("Connecting to local scrcpy sockets")
-
-	if options["video"] == "true" {
-		conn, err := listener.Accept()
-		if err != nil {
-			log.Printf("[scrcpy] Accept failed (可能是 scrcpy-server 启动失败): %v", err)
-			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
+	ctx, cancel := context.WithTimeout(da.ctx, LOCAL_CONNECT_TIMEOUT)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	name := "scrcpy_" + da.scid
+	for _, stream := range []struct {
+		on     bool
+		socket *net.Conn
+	}{
+		{true, &da.videoConn},
+		{options["audio"] == "true", &da.audioConn},
+		{options["control"] == "true", &da.controlConn},
+	} {
+		if !stream.on {
+			continue
 		}
-		err = da.readDeviceMeta(conn)
+		conn, err := dialLocal(ctx, name)
 		if err != nil {
-			log.Println("Failed to read device metadata:", err)
 			return nil, err
 		}
-		log.Printf("[scrcpy] Connected Device: %s", da.deviceName)
-
-		da.assignConn(conn)
-	}
-	if options["audio"] == "true" {
-		conn, err := listener.Accept()
-		if err != nil {
-			log.Printf("[scrcpy] Accept failed (可能是 scrcpy-server 启动失败): %v", err)
-			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
-		}
-		da.assignConn(conn)
-	}
-	if options["control"] == "true" {
-		conn, err := listener.Accept()
-		if err != nil {
-			log.Printf("[scrcpy] Accept failed (可能是 scrcpy-server 启动失败): %v", err)
-			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
-		}
-		da.controlConn = conn
-		da.capabilities.CanControl = true
-		da.capabilities.CanUHID = true
-		da.capabilities.CanClipboard = true
-		log.Println("Scrcpy Control Connection Established")
+		*stream.socket = conn
+		conn.SetReadDeadline(deadline)
 	}
 
-	listener.Close()
+	var deviceName [64]byte
+	if _, err := io.ReadFull(da.videoConn, deviceName[:]); err != nil {
+		return nil, fmt.Errorf("reading scrcpy device metadata: %w", err)
+	}
+	codec, err := readCodecID(da.videoConn)
+	if err != nil {
+		return nil, fmt.Errorf("reading video codec: %w", err)
+	}
+	if codec != "h264" && codec != "h265" {
+		return nil, fmt.Errorf("unexpected video codec %q", codec)
+	}
+	da.mediaMeta.VideoCodec = codec
+	if da.audioConn != nil {
+		codec, err := readCodecID(da.audioConn)
+		if err != nil {
+			return nil, fmt.Errorf("reading audio codec: %w", err)
+		}
+		if codec == "opus" || codec == "aac " {
+			da.mediaMeta.AudioCodec = codec
+			da.capabilities.CanAudio = true
+		} else {
+			da.audioConn.Close()
+			da.audioConn = nil
+		}
+	}
+	da.capabilities.CanControl = da.controlConn != nil
+	for _, conn := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
+		if conn != nil {
+			conn.SetReadDeadline(time.Time{})
+		}
+	}
 
 	setupOK = true
 	return da, nil
@@ -245,6 +232,7 @@ func (da *ScrcpyDriver) Alive() bool {
 func (da *ScrcpyDriver) markDead(reason string) {
 	if da.dead.CompareAndSwap(false, true) {
 		log.Printf("[scrcpy] session is dead: %s", reason)
+		da.cancel()
 		// Non blocking: tell the connected browsers why the stream stopped.
 		select {
 		case da.ControlChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] " + reason + "，请重新连接"}:
@@ -253,39 +241,7 @@ func (da *ScrcpyDriver) markDead(reason string) {
 	}
 }
 
-// Please Ensure the input conn is not Control conn
-func (da *ScrcpyDriver) assignConn(conn net.Conn) {
-	codecID := readCodecID(conn)
-	switch codecID {
-	case "h264", "h265", "av1":
-		da.videoConn = conn
-		da.mediaMeta.VideoCodec = codecID
-		da.capabilities.CanVideo = true
-		log.Println("Scrcpy Video Connection Established")
-	case "aac ", "opus":
-		da.audioConn = conn
-		da.mediaMeta.AudioCodec = codecID
-		da.capabilities.CanAudio = true
-		log.Println("Audio Connection Established")
-	}
-}
-
-func (da *ScrcpyDriver) readDeviceMeta(conn net.Conn) error {
-	// 1. Device Name (64 bytes)
-	nameBuf := make([]byte, 64)
-	_, err := io.ReadFull(conn, nameBuf)
-	if err != nil {
-		return err
-	}
-	log.Println("read nameBuf from scrcpy: ", string(nameBuf))
-	da.deviceName = string(nameBuf)
-	return nil
-}
-
 func (da *ScrcpyDriver) updateVideoMetaFromSPS(sps []byte, codec string) {
-	if da.LastSPS != nil && bytes.Equal(da.LastSPS, sps) {
-		return
-	}
 	var spsInfo comm.SPSInfo
 	var err error
 	switch codec {
@@ -305,10 +261,13 @@ func (da *ScrcpyDriver) updateVideoMetaFromSPS(sps []byte, codec string) {
 	da.updateSize(spsInfo.Width, spsInfo.Height)
 }
 
+// updateSize is called with cacheMutex held.
 func (da *ScrcpyDriver) updateSize(width, height uint32) {
-	da.mediaMeta.Width = width
-	da.mediaMeta.Height = height
-	log.Printf("[scrcpy] Updated Video Meta from session packet: Width=%d, Height=%d", da.mediaMeta.Width, da.mediaMeta.Height)
+	if da.mediaMeta.Width != width || da.mediaMeta.Height != height {
+		da.mediaMeta.Width = width
+		da.mediaMeta.Height = height
+		da.cache.key = sdriver.AVBox{}
+	}
 }
 
 func readScrcpyFrameHeader(headerBuf []byte, header *ScrcpyFrameHeader) {
@@ -316,36 +275,16 @@ func readScrcpyFrameHeader(headerBuf []byte, header *ScrcpyFrameHeader) {
 	ptsAndFlags := binary.BigEndian.Uint64(headerBuf[0:8])
 	packetSize := binary.BigEndian.Uint32(headerBuf[8:12])
 
-	// 提取标志位
-	isKeyFrame := (headerBuf[0] & 0x20) != 0
-
-	// 提取PTS (低61位)
-	pts := ptsAndFlags & 0x1FFFFFFFFFFFFFFF
-	header.IsKeyFrame = isKeyFrame
-	header.PTS = pts
+	header.IsConfig = headerBuf[0]&0x40 != 0
+	header.IsKeyFrame = headerBuf[0]&0x20 != 0
+	header.PTS = ptsAndFlags & 0x1FFFFFFFFFFFFFFF
 	header.Size = packetSize
 }
 
-func readCodecID(conn net.Conn) string {
-	// Codec ID (4 bytes)
-	codecBuf := make([]byte, 4)
-	if _, err := io.ReadFull(conn, codecBuf); err != nil {
-		log.Println("Failed to read codec ID:", err)
-		return ""
-	}
-
-	return string(codecBuf)
-}
-
-func createCopy(src []byte, context string) []byte {
-	if len(src) == 0 {
-		log.Printf("createCopy called with src length: %d, context: %s", len(src), context)
-		log.Println("createCopy called with empty src")
-		return nil
-	}
-	dst := make([]byte, len(src))
-	copy(dst, src)
-	return dst
+func readCodecID(conn net.Conn) (string, error) {
+	var codec [4]byte
+	_, err := io.ReadFull(conn, codec[:])
+	return string(codec[:]), err
 }
 
 func parseBitrate(bitrateStr string) (int, error) {
@@ -400,10 +339,15 @@ func (sd *ScrcpyDriver) Capabilities() sdriver.DriverCaps {
 }
 
 func (sd *ScrcpyDriver) MediaMeta() sdriver.MediaMeta {
+	sd.cacheMutex.RLock()
+	defer sd.cacheMutex.RUnlock()
 	return sd.mediaMeta
 }
 
+func (sd *ScrcpyDriver) Done() <-chan struct{} { return sd.ctx.Done() }
+
 func (sd *ScrcpyDriver) Stop() {
+	sd.markDead("会话已停止")
 	if sd.videoConn != nil {
 		sd.videoConn.Close()
 	}
@@ -414,6 +358,4 @@ func (sd *ScrcpyDriver) Stop() {
 		sd.controlConn.Close()
 	}
 	sd.stopLocalServer()
-	sd.cancel()
-	sd.markDead("会话已停止")
 }

@@ -19,7 +19,7 @@ const (
 	EVENT_TYPE_RECEIVE_CLIPBOARD EventType = 0x17
 
 	// Command
-	EVENT_TYPE_ROTATE      EventType = 0x0B
+	EVENT_TYPE_ROTATE EventType = 0x0B
 
 	// UHID Events
 	EVENT_TYPE_UHID_CREATE  EventType = 0x0C

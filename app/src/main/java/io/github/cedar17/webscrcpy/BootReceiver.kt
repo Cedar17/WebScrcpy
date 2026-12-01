@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 
-/** Optionally starts the webscreen server right after boot. */
+/** Optionally starts the webscrcpy server right after boot. */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -16,13 +16,13 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
         try {
-            WebScreenService.start(context)
+            WebScrcpyService.start(context)
         } catch (e: Exception) {
             Log.w(TAG, "could not start service on boot: ${e.message}")
         }
     }
 
     companion object {
-        private const val TAG = "webscreen-boot"
+        private const val TAG = "webscrcpy-boot"
     }
 }

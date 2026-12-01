@@ -30,13 +30,11 @@ WebScrcpy is an independently maintained fork focused exclusively on rooted Andr
 Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34:
 
 ```sh
-make ci
-mkdir -p app/src/main/jniLibs/arm64-v8a
-cp dist/webscreen-android-arm64 app/src/main/jniLibs/arm64-v8a/libwebscreen.so
+make prepare-apk
 ./gradlew assembleDebug
 ```
 
-Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop the v1.4 service and uninstall v1.4 before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
+Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
 
 The checked-in `public/static/ui.css` is generated with Tailwind CSS 3.4.17 from an input containing `@tailwind base;` and `@tailwind utilities;`. When changing utility classes, regenerate it with `npx tailwindcss@3.4.17 -i input.css --content './public/{console,unlock}.html,./public/static/{console,common}.js' --minify -o output.css` and retain the license header.
 
