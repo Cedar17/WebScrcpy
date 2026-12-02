@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WebScrcpy</string>
-    <string name="subtitle">在浏览器里看这台手机的屏幕</string>
+    <string name="subtitle">通过浏览器投屏并控制本机</string>
 
     <string name="label_root">Root 权限</string>
+    <string name="checking_root">正在检查 Root 权限…</string>
     <string name="root_granted">● 已获得 Root</string>
     <string name="need_root">需要 Root 权限才能运行 WebScrcpy</string>
 

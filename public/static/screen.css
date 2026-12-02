@@ -17,12 +17,12 @@ html, body {
 
 .video-container {
     flex: 1;
+    min-width: 0;
     display: flex;
     justify-content: center;
     align-items: center;
     background-color: #000;
     height: 100%;
-    /* padding: 10px; */
     box-sizing: border-box;
 }
 
@@ -35,12 +35,12 @@ html, body {
 }
 
 .controls-container {
-    width: 60px;
-    padding: 20px 10px;
+    flex: 0 0 60px;
+    padding: 12px 8px;
     display: flex;
     flex-direction: column;
-    gap: 15px;
-    background-color: #1e1e1e;
+    gap: 8px;
+    background-color: #1e1f20;
     border-left: 1px solid #333;
     box-sizing: border-box;
     align-items: center;
@@ -61,9 +61,11 @@ html, body {
 
 .control-btn {
     width: 100%;
-    height: 40px;
+    height: 44px;
+    flex: 0 0 44px;
+    box-sizing: border-box;
     border: none;
-    border-radius: 8px;
+    border-radius: 12px;
     background-color: #333;
     color: #fff;
     cursor: pointer;
@@ -89,21 +91,29 @@ html, body {
 }
 
 .control-btn.primary {
-    background-color: #007acc;
+    background-color: #a8c7fa;
+    color: #062e6f;
 }
 
 .control-btn.primary:hover {
-    background-color: #0062a3;
+    background-color: #c2d8fc;
 }
 
 .control-btn.active {
-    border: 2px solid #4caf50; /* Green border */
-    color: #4caf50;
+    background-color: #004a77;
+    color: #c2e7ff;
 }
 
 .separator {
     height: 1px;
+    flex: 0 0 1px;
     width: 100%;
     background-color: #333;
     margin: 5px 0;
+}
+.control-btn:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
+.control-btn:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+    .control-btn { transition: none; }
+    .control-btn:hover, .control-btn:active { transform: none; }
 }

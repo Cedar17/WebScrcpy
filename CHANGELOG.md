@@ -2,6 +2,7 @@
 
 ## 1.5.0 — Local device (development)
 
+- Refine player toolbar, manual reconnect, shared privacy-control feedback, and native button/log presentation.
 - Polish PIN entry, localized lockout countdown, device-loading/retry controls, and expired-session recovery while retaining the existing UI layout.
 
 - Compress the native server inside the APK and name all new CI and release artifacts WebScrcpy.

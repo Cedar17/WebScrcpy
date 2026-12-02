@@ -8,43 +8,21 @@
     const btn = document.getElementById('backlightToggleBtn');
     if (!btn) return;
 
-    const TITLE_OFF = '黑屏（隐私保护：屏幕不显示，串流与触控照常）';
-    const TITLE_ON = '屏幕已黑（点击恢复显示）';
-
     let screenOff = false;
-    let busy = false;
 
-    function flashError() {
-        btn.classList.add('ctrl-error');
-        setTimeout(() => btn.classList.remove('ctrl-error'), 1200);
-    }
-
-    // 可见状态提示：不弹窗，页面顶部淡入一行文字，3 秒后淡出。
-    // 之前失败是完全静默的 —— 用户点了没反应就无法判断是"请求没发出"
-    // 还是"请求发出但失败"，排查只能靠猜。
-    function showStatus(text, isError) {
-        let el = document.getElementById('backlightStatus');
-        if (!el) {
-            el = document.createElement('div');
-            el.id = 'backlightStatus';
-            el.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);' +
-                'z-index:99999;padding:8px 16px;border-radius:8px;font-size:14px;' +
-                'background:rgba(20,22,28,0.92);color:#e8eaed;pointer-events:none;' +
-                'box-shadow:0 4px 16px rgba(0,0,0,0.4);opacity:0;transition:opacity 0.25s;';
-            (document.body || document.documentElement).appendChild(el);
-        }
-        el.textContent = text;
-        el.style.background = isError ? 'rgba(140,40,40,0.94)' : 'rgba(20,22,28,0.92)';
-        el.style.opacity = '1';
-        clearTimeout(el._hideTimer);
-        el._hideTimer = setTimeout(() => { el.style.opacity = '0'; }, 3000);
+    function updateButton() {
+        btn.classList.toggle('active', screenOff);
+        btn.setAttribute('aria-pressed', String(screenOff));
+        btn.dataset.i18nTitle = screenOff ? 'screen_restore' : 'screen_off';
+        const label = i18n.t(btn.dataset.i18nTitle);
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
     }
 
     async function setBacklight(off) {
-        if (busy) return;
-        busy = true;
-        btn.classList.add('busy');
-        showStatus(off ? '正在关闭屏幕…' : '正在恢复屏幕…', false);
+        if (btn.disabled) return;
+        btn.disabled = true;
+        showToast(i18n.t(off ? 'screen_turning_off' : 'screen_restoring'), 3000);
         try {
             const res = await fetch('/api/screen/backlight', {
                 method: 'POST',
@@ -56,20 +34,17 @@
                 throw new Error(data.message || ('HTTP ' + res.status));
             }
             screenOff = !!off;
-            btn.classList.toggle('active', screenOff);
-            btn.setAttribute('title', screenOff ? TITLE_ON : TITLE_OFF);
-            showStatus(screenOff ? '屏幕已关闭（不锁屏，串流与触控照常）' : '屏幕已恢复显示', false);
+            updateButton();
+            showToast(i18n.t(screenOff ? 'screen_off_done' : 'screen_on_done'), 3000);
         } catch (e) {
             console.error('[backlight] 切换失败:', e);
-            flashError();
-            showStatus('黑屏操作失败: ' + (e && e.message ? e.message : e), true);
+            showToast(i18n.t('screen_toggle_error', {message: e.message || String(e)}), 4000);
         } finally {
-            busy = false;
-            btn.classList.remove('busy');
+            btn.disabled = false;
         }
     }
 
-    btn.setAttribute('title', TITLE_OFF);
+    updateButton();
     btn.addEventListener('click', () => setBacklight(!screenOff));
 
     // 离开页面时恢复背光，避免把手机留在黑屏状态

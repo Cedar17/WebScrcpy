@@ -63,6 +63,15 @@ function tcpCodecSupported(codec) {
     if (codec === 'h265') return ['hvc1.1.6.L93.B0','hev1.1.6.L93.B0','hvc1.1.6.L153.B0'].some(c => MediaSource.isTypeSupported('video/mp4; codecs="'+c+'"'));
     return ['avc1.640033','avc1.42E01E','avc1.4D401E'].some(c => MediaSource.isTypeSupported('video/mp4; codecs="'+c+'"'));
 }
+function reconnect() {
+    if (tcpStopped) return;
+    clearTimeout(tcpReconnect);
+    tcpReconnect = null;
+    tcpRetry = 0;
+    tcpClose();
+    start();
+}
+
 async function start() {
     if (tcpStopped || tcpCurrent) return;
     if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {

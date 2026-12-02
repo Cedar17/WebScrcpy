@@ -19,8 +19,7 @@
 
     <style name="CardLabel">
         <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textSize">13sp</item>
         <item name="android:layout_marginBottom">6dp</item>
     </style>
 

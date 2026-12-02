@@ -29,12 +29,9 @@ html {
 /* Material Design 3 Elevation & Shapes */
 .card {
     background-color: var(--md-sys-color-surface-container);
-    transition: transform 0.2s cubic-bezier(0.2, 0.0, 0, 1.0), box-shadow 0.2s;
 }
 
-.card:active {
-    transform: scale(0.98);
-}
+.device-card { max-width: 440px; }
 
 /* Inputs */
 .md-input {
@@ -176,13 +173,14 @@ dialog[open] .dialog-panel {
 }
 
 /* Keep ordinary browser navigation and keyboard focus usable. */
-body.console button:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+body.console button:disabled { opacity: .45; cursor: not-allowed; }
 body.console button:focus-visible, .md-switch:focus-visible, #lock-screen button:focus-visible {
     outline: 2px solid var(--md-sys-color-primary);
     outline-offset: 3px;
 }
 #configError { text-align: left; text-decoration: underline; }
 .language-picker { flex-shrink: 0; }
+.language-picker button { min-height: 40px; padding-inline: 4px; }
 #lock-screen { overflow-y: auto; gap: 24px; }
 #lock-screen > div:not(#block-overlay) { flex-shrink: 0; }
 #block-overlay[hidden] { display: none; }

@@ -189,8 +189,9 @@ class MainActivity : Activity() {
     private fun renderLog() {
         val (revision, lines) = ServerState.logSince(logRevision) ?: return
         logRevision = revision
+        val followTail = !logScroll.canScrollVertically(1)
         logView.text = if (lines.isEmpty()) getString(R.string.log_empty) else lines.joinToString("\n")
-        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        if (followTail) logScroll.post { logScroll.scrollTo(0, logView.height) }
     }
 
     // ------------------------------------------------------------------ misc

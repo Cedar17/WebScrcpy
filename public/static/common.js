@@ -38,7 +38,13 @@ const translations = {
         set_clipboard: "Set Clipboard (Browser -> Device)",
         uhid_mouse: "UHID Mouse",
         uhid_keyboard: "UHID Keyboard",
-        screen_off: "Screen OFF (privacy)",
+        screen_off: "Turn screen off (privacy)",
+        screen_restore: "Restore screen",
+        screen_turning_off: "Turning screen off…",
+        screen_restoring: "Restoring screen…",
+        screen_off_done: "Screen off. Streaming and touch remain available.",
+        screen_on_done: "Screen restored.",
+        screen_toggle_error: "Screen control failed: {message}",
         uhid_gamepad: "UHID Gamepad",
         video: "Video",
         display: "Display (Experimental)",
@@ -100,6 +106,12 @@ const translations = {
         uhid_mouse: "UHID鼠标",
         uhid_keyboard: "UHID键盘",
         screen_off: "黑屏（隐私保护）",
+        screen_restore: "恢复屏幕显示",
+        screen_turning_off: "正在关闭屏幕…",
+        screen_restoring: "正在恢复屏幕…",
+        screen_off_done: "屏幕已关闭，串流与触控照常。",
+        screen_on_done: "屏幕已恢复显示。",
+        screen_toggle_error: "屏幕控制失败：{message}",
         uhid_gamepad: "UHID手柄",
         video: "视频",
         display: "显示 (实验性)",
@@ -159,6 +171,12 @@ const translations = {
         uhid_mouse: "UHIDマウスモード",
         uhid_keyboard: "UHIDキーボードモード",
         screen_off: "画面オフ（プライバシー）",
+        screen_restore: "画面を復元",
+        screen_turning_off: "画面をオフにしています…",
+        screen_restoring: "画面を復元しています…",
+        screen_off_done: "画面オフ。映像配信とタッチ操作は継続します。",
+        screen_on_done: "画面を復元しました。",
+        screen_toggle_error: "画面操作に失敗しました：{message}",
         uhid_gamepad: "UHIDゲームパッドモード",
         video: "ビデオ",
         display: "ディスプレイ (実験的)",
@@ -220,7 +238,7 @@ class I18n {
         document.querySelectorAll('[data-i18n-title]').forEach(el => {
             const key = el.getAttribute('data-i18n-title');
             el.setAttribute('title', this.t(key));
-            if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', this.t(key));
+            el.setAttribute('aria-label', this.t(key));
         });
 
         // Update active state of language buttons if they exist
@@ -273,6 +291,7 @@ function showToast(message, duration = 1000) {
     if (!toast) {
         toast = document.createElement('div');
         toast.id = 'webscrcpy-toast';
+        toast.setAttribute('role', 'status');
 
         // 注入样式
         Object.assign(toast.style, {
@@ -291,13 +310,10 @@ function showToast(message, duration = 1000) {
             pointerEvents: 'none',
             transition: 'top 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease',
             opacity: '0',
-            whiteSpace: 'nowrap',
-            maxWidth: '90%',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
+            boxSizing: 'border-box',
+            maxWidth: 'calc(100% - 32px)',
+            overflowWrap: 'anywhere',
+            textAlign: 'center'
         });
 
         document.body.appendChild(toast);

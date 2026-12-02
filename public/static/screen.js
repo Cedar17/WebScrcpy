@@ -25,7 +25,7 @@ function fullscreenPlayer() {
                               target.msRequestFullscreen;
 
         if (requestMethod) {
-            requestMethod.call(target).catch(err => {
+            Promise.resolve(requestMethod.call(target)).catch(err => {
                 console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
             });
         }
