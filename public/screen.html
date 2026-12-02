@@ -140,44 +140,7 @@
         </nav>
     </div>
     <script>
-        window.MANNUAL_ROTATE = false
-
-        // Debounce/Throttle check
-        let checkTimeout;
-        function triggerCheck() {
-            clearTimeout(checkTimeout);
-            checkTimeout = setTimeout(checkOrientation, 1000);
-        }
-
-        window.addEventListener('resize', triggerCheck);
-
-        function checkOrientation() {
-            if (window.MANNUAL_ROTATE) {
-                // console.log("Manual rotate detected, skipping auto-rotate.");
-                return;
-            }
-            const video = document.getElementById('remoteVideo');
-            if (!video.videoWidth || !video.videoHeight) return;
-
-            const isPagePortrait = window.innerHeight > window.innerWidth;
-            const isVideoLandscape = video.videoWidth > video.videoHeight;
-
-            const isPageLandscape = window.innerWidth > window.innerHeight;
-            const isVideoPortrait = video.videoHeight > video.videoWidth;
-
-            if (isPagePortrait && isVideoLandscape) {
-                // console.log("Auto-rotating: Page Portrait, Video Landscape");
-                p = createRotatePacket();
-                sendButtonEvent(p);
-            } else if (isPageLandscape && isVideoPortrait) {
-                // console.log("Auto-rotating: Page Landscape, Video Portrait");
-                p = createRotatePacket();
-                sendButtonEvent(p);
-            }
-        }
-        window.onload = () => {
-            start()
-        }
+        window.addEventListener('load', start);
     </script>
 
 

@@ -234,7 +234,7 @@ window.addEventListener('pageshow',event=>{
 document.addEventListener('DOMContentLoaded',()=>{
     const video=document.getElementById('remoteVideo');
     if(video) {
-        const resize=()=>{if(typeof updateVideoCache==='function') updateVideoCache();if(typeof triggerCheck==='function') triggerCheck();};
+        const resize=()=>{if(typeof updateVideoCache==='function') updateVideoCache();};
         video.addEventListener('loadedmetadata',resize);
         video.addEventListener('resize',resize);
     }

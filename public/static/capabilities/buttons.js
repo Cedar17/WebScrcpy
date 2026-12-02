@@ -64,7 +64,6 @@
     function rotateButton() {
         let p = createRotatePacket();
         sendControlMessage(p);
-        window.MANNUAL_ROTATE = true;
         setTimeout(() => {
             updateVideoCache();
         }, 500);

@@ -2,6 +2,7 @@
 
 ## 1.5.0 — Local device (development)
 
+- Remove the nonfunctional automatic rotation path; keep explicit device rotation.
 - Refine player toolbar, manual reconnect, shared privacy-control feedback, and native button/log presentation.
 - Polish PIN entry, localized lockout countdown, device-loading/retry controls, and expired-session recovery while retaining the existing UI layout.
 
