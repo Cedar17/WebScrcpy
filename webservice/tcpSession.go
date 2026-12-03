@@ -166,13 +166,18 @@ func (wm *WebMaster) reserve(s *tcpSession, takeover bool) (*tcpSession, error) 
 }
 
 func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
+	authorized := wm.authorized(r)
+	if !authorized && !websocket.IsWebSocketUpgrade(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
 	conn, err := tcpUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
 	defer conn.Close()
 	conn.SetReadLimit(1024 * 1024)
-	if !wm.authorized(r) {
+	if !authorized {
 		deadline := time.Now().Add(time.Second)
 		if err := conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(
 			unlockCloseCode, "PIN required"), deadline); err != nil {
