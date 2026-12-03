@@ -75,7 +75,10 @@ dialog::backdrop { background: #0009; }
 .setting-row { display: grid; gap: 5px; }
 .setting-label { font-weight: 500; }
 .md-input { width: 100%; border: 1px solid var(--outline); background: var(--card); border-radius: 8px; padding: 8px 12px; }
-.md-switch { accent-color: var(--primary); width: 22px; height: 22px; margin: 0; }
+.md-switch { appearance: none; position: relative; width: 48px; height: 28px; border-radius: 999px; border: 2px solid var(--outline); background: var(--card); cursor: pointer; margin: 0; flex-shrink: 0; }
+.md-switch::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); top: 4px; left: 4px; }
+.md-switch:checked { background: var(--primary); border-color: var(--primary); }
+.md-switch:checked::after { left: 24px; background: var(--on-primary); }
 .unlock { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
 .lock-panel { width: min(100%, 340px); text-align: center; display: grid; gap: 20px; }
 .lock-icon { width: 64px; height: 64px; margin: auto; }

@@ -2,6 +2,9 @@
 
 ## 1.5.0 — Local device (development)
 
+- Normalize capture defaults before session matching, align the displayed default bitrate with the actual 4 Mbps, and remove the redundant codec-options disable switch (leave the options field empty instead).
+- Use Android 12+ system dynamic colors without adding a UI dependency.
+
 - Remove the intermediate streamAgent package; use the concrete scrcpy driver from the TCP session, retain capture retry and feedback, and reject malformed clipboard packets.
 
 - Replace generated Tailwind styles and custom PIN keypad with native CSS, system light/dark mode and a numeric PIN field; remove the redundant console route.

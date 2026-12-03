@@ -2,6 +2,7 @@ package scrcpy
 
 import (
 	_ "embed"
+	"strconv"
 	"webscrcpy/sdriver"
 )
 
@@ -12,6 +13,9 @@ const (
 	// 直接拒绝启动 —— 表现为所有串流全部失败。换 jar 时务必同步修改此处与
 	// 下面的 //go:embed 路径。
 	SCRCPY_VERSION = "5.0.1"
+	defaultBitrate = "4M"
+	defaultMaxSize = 3840
+	defaultMaxFPS  = 120
 )
 
 //go:embed bin/scrcpy-server-v5.0.1
@@ -58,7 +62,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "video_bit_rate",
 			Type:        "string",
 			Required:    true,
-			Default:     "8M",
+			Default:     defaultBitrate,
 			Badge:       true,
 			Description: "video bit rate in bits per second, e.g. 20M for 20,000,000 bps",
 		},
@@ -72,12 +76,14 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "max_size",
 			Type:        "integer",
 			Required:    false,
+			Default:     defaultMaxSize,
 			Description: "maximum video dimension (width or height) in pixels, e.g. 1920",
 		},
 		{
 			Name:        "max_fps",
 			Type:        "integer",
 			Required:    false,
+			Default:     defaultMaxFPS,
 			Description: "maximum video frames per second, e.g. 60",
 		},
 
@@ -94,12 +100,23 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Required:    false,
 			Description: "new display resolution, e.g. 1920x1080",
 		},
-		{
-			Name:        "no_video_codec_options",
-			Type:        "boolean",
-			Required:    false,
-			Default:     false,
-			Description: "If you face issues with video streaming, you can try to enable this to remove video_codec_options options",
-		},
 	}
+}
+
+// NormalizeConfig gives omitted and explicitly selected defaults the same session identity.
+func NormalizeConfig(config map[string]string) map[string]string {
+	result := map[string]string{
+		"audio": "true", "control": "true", "video_codec": "h264",
+		"video_bit_rate": defaultBitrate, "max_size": strconv.Itoa(defaultMaxSize),
+		"max_fps": strconv.Itoa(defaultMaxFPS), "new_display": "false",
+	}
+	for _, key := range []string{"audio", "control", "video_codec", "video_bit_rate", "max_size", "max_fps", "new_display", "resolution", "video_encoder", "video_codec_options"} {
+		if value := config[key]; value != "" {
+			result[key] = value
+		}
+	}
+	if result["new_display"] != "true" {
+		delete(result, "resolution")
+	}
+	return result
 }

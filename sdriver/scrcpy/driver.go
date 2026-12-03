@@ -63,19 +63,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
 
-	// scrcpy defaults video/audio/control to true. The web UI omits them
-	// entirely for a device that was never configured, which would leave the
-	// server waiting for stream sockets that we never open, so apply the same
-	// defaults here and always pass every flag explicitly.
-	if config["audio"] == "" {
-		config["audio"] = "true"
-	}
-	if config["control"] == "" {
-		config["control"] = "true"
-	}
-	if config["video_codec"] == "" {
-		config["video_codec"] = "h264"
-	}
+	config = NormalizeConfig(config)
 
 	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
 	if err != nil {
@@ -98,17 +86,13 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	log.Printf("[scrcpy] driver config: %v", config)
 	max_size, err := strconv.Atoi(config["max_size"])
 	if err != nil {
-		max_size = 3840
+		max_size = defaultMaxSize
 	}
 	max_fps, err := strconv.Atoi(config["max_fps"])
 	if err != nil {
-		max_fps = 120
+		max_fps = defaultMaxFPS
 	}
-	video_bit_rate_str, ok := config["video_bit_rate"]
-	if !ok || video_bit_rate_str == "" {
-		video_bit_rate_str = "4M"
-		config["video_bit_rate"] = "4M" // 默认 4 Mbps
-	}
+	video_bit_rate_str := config["video_bit_rate"]
 	video_bit_rate, err := parseBitrate(video_bit_rate_str)
 	if err != nil {
 		return nil, fmt.Errorf("invalid video bit rate: %v", err)
@@ -119,7 +103,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		// device was never configured), so fall back to a sane default.
 		log.Printf("[scrcpy] invalid video bit rate %q, falling back to 4M", video_bit_rate_str)
 		video_bit_rate = 4_000_000
-		config["video_bit_rate"] = "4M"
+		config["video_bit_rate"] = defaultBitrate
 	}
 	// TCP has no SDP negotiation; retain explicitly selected encoder options.
 	video_codec_options := config["video_codec_options"]
@@ -146,10 +130,6 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	}
 	if config["video_encoder"] != "" {
 		log.Printf("Using user-specified video encoder: %s", config["video_encoder"])
-	}
-	if config["no_video_codec_options"] == "true" {
-		delete(options, "video_codec_options")
-		log.Println("User requested to disable video codec options, ignoring all codec options.")
 	}
 	if config["new_display"] == "true" {
 		options["new_display"] = fmt.Sprintf("%s/%d", config["resolution"], max_fps)

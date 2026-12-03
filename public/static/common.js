@@ -12,7 +12,6 @@ const translations = {
         control: "Control",
         video_encoder: "Video Encoder",
         video_bit_rate: "Video Bitrate",
-        no_video_codec_options: "Disable video codec options",
         av_sync: "AV Sync",
         use_local_timestamp: "Use Local Timestamp",
         max_fps: "Max FPS",
@@ -63,7 +62,6 @@ const translations = {
         unlock_forgot_password: "Forgot PIN?",
         unlock_reset_pin: "Stop WebScrcpy on your phone, change the PIN, then start it again.",
         unlock_retry_seconds: "Try again in {seconds}s",
-        unlock_delete: "Delete digit",
         unlock_network_error: "Network error, please try again",
 
     },
@@ -88,7 +86,6 @@ const translations = {
         h265: "H.265",
         video_encoder: "视频编码器",
         video_bit_rate: "视频比特率",
-        no_video_codec_options: "禁用视频编解码器选项",
         new_display: "新显示器",
         backend: "后端",
         save_settings: "保存设置",
@@ -131,7 +128,6 @@ const translations = {
         unlock_forgot_password: "忘记密码?",
         unlock_reset_pin: "请在手机上停止 WebScrcpy，修改 PIN 后重新启动。",
         unlock_retry_seconds: "{seconds} 秒后重试",
-        unlock_delete: "删除一位数字",
         unlock_network_error: "网络错误，请重试",
 
     },
@@ -154,7 +150,6 @@ const translations = {
         h265: "H.265",
         video_encoder: "ビデオエンコーダ",
         video_bit_rate: "ビデオビットレート",
-        no_video_codec_options: "ビデオコーデックオプションを無効化",
         new_display: "新しいディスプレイ",
         backend: "バックエンド",
         save_settings: "設定を保存",
@@ -197,7 +192,6 @@ const translations = {
         unlock_forgot_password: "PINを忘れた方",
         unlock_reset_pin: "スマートフォンで WebScrcpy を停止し、PIN を変更して再起動してください。",
         unlock_retry_seconds: "{seconds} 秒後に再試行",
-        unlock_delete: "1 桁削除",
         unlock_network_error: "ネットワークエラー。もう一度お試しください",
 
     }
@@ -247,7 +241,6 @@ class I18n {
         // Update active state of language buttons if they exist
         document.querySelectorAll('.lang-btn').forEach(btn => {
             btn.setAttribute('aria-pressed', String(btn.dataset.lang === this.lang));
-
         });
     }
 }

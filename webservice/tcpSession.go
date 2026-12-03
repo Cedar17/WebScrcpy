@@ -262,14 +262,8 @@ func (s *tcpSession) finish() {
 }
 
 func (wm *WebMaster) joinTCP(config streamConfig, c *tcpClient) (*tcpSession, error) {
-	if config.DriverConfig == nil {
-		config.DriverConfig = map[string]string{}
-	}
+	config.DriverConfig = scrcpy.NormalizeConfig(config.DriverConfig)
 	codec := config.DriverConfig["video_codec"]
-	if codec == "" {
-		codec = "h264"
-		config.DriverConfig["video_codec"] = codec
-	}
 	if codec != "h264" && codec != "h265" {
 		return nil, fmt.Errorf("unsupported TCP video codec %q", codec)
 	}
