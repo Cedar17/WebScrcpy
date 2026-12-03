@@ -1,15 +1,6 @@
 (function() {
 const TYPE_TOUCH = 0x02; // touch event
-// All Big Endian
-// Touch Packet Structure:
-// 偏移,    长度,         类型,       字段名,      说明
-// 0,       1,          uint8,      Type,       固定 0x01 (Touch)
-// 1,       1,          uint8,      Action,     "0: Down, 1: Up, 2: Move"
-// 2,       1,          uint8,      PtrId,      手指 ID (0~9)，用于多点触控
-// 3,       2,          uint16,     X,          "归一化 X (0 = 最左, 65535 = 最右)"
-// 5,       2,          uint16,     Y,          "归一化 Y (0 = 最上, 65535 = 最下)"
-// 7,       2,          uint16,     Pressure,   压力值 (通常 0 或 65535)
-// 9,       1,          uint8,      Buttons,    "鼠标按键 (1:主键, 2:右键)"
+// Native scrcpy touch packet; coordinates are decoded video pixels.
 const TOUCH_ACTION_DOWN = 0;
 const TOUCH_ACTION_UP = 1;
 const TOUCH_ACTION_MOVE = 2;
@@ -188,15 +179,18 @@ function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
 
 
 function createTouchPacket(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-    const buffer = new ArrayBuffer(10);
+    const buffer = new ArrayBuffer(32);
     const view = new DataView(buffer);
     view.setUint8(0, TYPE_TOUCH);
     view.setUint8(1, action);
-    view.setUint8(2, ptrId);
-    view.setUint16(3, x);
-    view.setUint16(5, y);
-    view.setUint16(7, pressure);
-    view.setUint8(9, buttons);
+    view.setBigUint64(2, BigInt(ptrId));
+    view.setUint32(10, x);
+    view.setUint32(14, y);
+    view.setUint16(18, remoteVideo.videoWidth);
+    view.setUint16(20, remoteVideo.videoHeight);
+    view.setUint16(22, pressure);
+    view.setUint32(24, buttons);
+    view.setUint32(28, buttons);
     return buffer;
 }
 

@@ -98,36 +98,47 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 }
 
 func (da *ScrcpyDriver) transferControlMsg() {
-	header := make([]byte, 5) // Type (1) + Length (4)
+	defer da.markDead("控制通道中断")
 	for {
-		_, err := io.ReadFull(da.controlConn, header)
-		if err != nil {
-			log.Println("Control connection read error:", err)
-			da.markDead("控制通道中断")
+		var kind [1]byte
+		if _, err := io.ReadFull(da.controlConn, kind[:]); err != nil {
 			return
 		}
-
-		msgType := header[0]
-		length := binary.BigEndian.Uint32(header[1:])
-
-		switch msgType {
-		case DEVICE_MSG_TYPE_CLIPBOARD:
-			content := make([]byte, length)
-			_, err := io.ReadFull(da.controlConn, content)
-			if err != nil {
-				log.Println("Control connection read content error:", err)
+		switch kind[0] {
+		case 0: // clipboard: uint32 length, UTF-8 text
+			var size [4]byte
+			if _, err := io.ReadFull(da.controlConn, size[:]); err != nil {
+				return
+			}
+			length := binary.BigEndian.Uint32(size[:])
+			if length > 1024*1024 {
+				return
+			}
+			content := make([]byte, int(length)+1)
+			content[0] = 0x17 // browser clipboard feedback
+			if _, err := io.ReadFull(da.controlConn, content[1:]); err != nil {
 				return
 			}
 			select {
-			case da.ControlChan <- sdriver.ReceiveClipboardEvent{Content: content}:
+			case da.ControlChan <- content:
 			case <-da.Done():
 				return
 			}
-		default:
-			// Skip unknown message
-			if length > 0 {
-				io.CopyN(io.Discard, da.controlConn, int64(length))
+		case 1: // clipboard acknowledgement: uint64 sequence
+			if _, err := io.CopyN(io.Discard, da.controlConn, 8); err != nil {
+				return
 			}
+		case 2: // UHID output: uint16 id, uint16 length, bytes
+			var header [4]byte
+			if _, err := io.ReadFull(da.controlConn, header[:]); err != nil {
+				return
+			}
+			if _, err := io.CopyN(io.Discard, da.controlConn, int64(binary.BigEndian.Uint16(header[2:]))); err != nil {
+				return
+			}
+		default:
+			log.Printf("Unknown scrcpy device message: %d", kind[0])
+			return
 		}
 	}
 }

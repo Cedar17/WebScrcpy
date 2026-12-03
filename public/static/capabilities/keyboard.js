@@ -1,5 +1,4 @@
 (function() {
-const TYPE_KEY   = 0x00; // key event
 // Key Packet Structure:
 // 偏移,长度,类型,字段名,说明
 // 0,1,uint8,Type,固定 0x02 (KeyEvent)
@@ -121,12 +120,4 @@ function sendKeyboardEvent(action, keyCode) {
     sendControlMessage(packet);
 }
 
-function createKeyPacket(action, keyCode) {
-    const buffer = new ArrayBuffer(4);
-    const view = new DataView(buffer);
-    view.setUint8(0, TYPE_KEY);
-    view.setUint8(1, action);
-    view.setUint16(2, keyCode);
-    return buffer;
-}
 })();

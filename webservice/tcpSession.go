@@ -17,7 +17,7 @@ import (
 
 // The screen protocol is carried exclusively by a same-origin WebSocket.
 // Server messages: JSON metadata/errors; binary [kind, flags, uint64 PTS us, payload].
-// Client binary messages are the existing browser control packets, unmodified.
+// Client binary messages are the validated native scrcpy control packets.
 const (
 	tcpVideo      byte = 1
 	tcpAudio      byte = 2
@@ -190,17 +190,8 @@ func (s *tcpSession) start() {
 				return
 			case <-c.done:
 				return
-			case event := <-d.ControlChan:
-				var content []byte
-				switch e := event.(type) {
-				case sdriver.ReceiveClipboardEvent:
-					content = e.Content
-				case sdriver.TextMsgEvent:
-					content = []byte(e.Msg)
-				default:
-					continue
-				}
-				c.enqueue(tcpMedia(tcpFeedback, sdriver.AVBox{Data: append([]byte{byte(event.Type())}, content...)}))
+			case data := <-d.ControlChan:
+				c.enqueue(tcpMedia(tcpFeedback, sdriver.AVBox{Data: data}))
 			}
 		}
 	}()
@@ -287,9 +278,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		if typ != websocket.BinaryMessage || len(data) == 0 {
 			continue
 		}
-		if data[0] == 0x63 {
-			s.driver.KeyFrameRequest()
-		} else if err := s.driver.HandleEvent(data); err != nil {
+		if err := s.driver.HandleEvent(data); err != nil {
 			log.Printf("[tcp] control event rejected: %v", err)
 		}
 	}

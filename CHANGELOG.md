@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Use native scrcpy control packets directly, validate allowed message types and exact lengths, remove intermediate event objects, and correctly handle clipboard acknowledgements and UHID output framing.
+
 - Replace shared streaming with one active browser session; a new connection takes over, the old browser stops automatic reconnect, and each session starts fresh capture.
 - Drop UHID gamepad support and cached replay frames; use on-demand video scratch storage and independently owned audio packets instead of fixed 24 MiB ring buffers.
 

@@ -44,7 +44,7 @@ function tcpClose() {
     if (s.audio) s.audio.destroy();
 }
 function tcpRequestKey(s) {
-    if (s.socket.readyState === WebSocket.OPEN) s.socket.send(Uint8Array.of(0x63,0));
+    if (s.socket.readyState === WebSocket.OPEN) s.socket.send(Uint8Array.of(17));
 }
 function tcpScheduleRetry() {
     if (tcpStopped || tcpReconnect !== null) return;
@@ -256,7 +256,7 @@ function setControlAvailable(available) {
 }
 
 function uhidCreate(id, name, descriptor, vendor = 0x18d1, product = 1) {
-    const encoded = new TextEncoder().encode(name).subarray(0, 255);
+    const encoded = new TextEncoder().encode('WebScrcpy ' + name).subarray(0, 255);
     const packet = new Uint8Array(10 + encoded.length + descriptor.length);
     const view = new DataView(packet.buffer);
     packet[0] = 12;
@@ -282,4 +282,13 @@ function uhidInput(id, report) {
 
 function uhidDestroy(id) {
     return Uint8Array.of(14, id >> 8, id);
+}
+
+// Native scrcpy inject-keycode packet (repeat and metastate default to zero).
+function createKeyPacket(action, keyCode) {
+    const packet = new Uint8Array(14);
+    const view = new DataView(packet.buffer);
+    packet[1] = action;
+    view.setUint32(2, keyCode);
+    return packet;
 }

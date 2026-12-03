@@ -1,5 +1,4 @@
 (function () {
-    const TYPE_KEY = 0x00; // key event
     const TYPE_KEY_ACTION_DOWN = 0;
     const TYPE_KEY_ACTION_UP = 1;
     function homeButton() {
@@ -74,14 +73,6 @@
         const buffer = new ArrayBuffer(1);
         const view = new DataView(buffer);
         view.setUint8(0, TYPE_ROTATE);
-        return buffer;
-    }
-    function createKeyPacket(action, keyCode) {
-        const buffer = new ArrayBuffer(4);
-        const view = new DataView(buffer);
-        view.setUint8(0, TYPE_KEY);
-        view.setUint8(1, action);
-        view.setUint16(2, keyCode);
         return buffer;
     }
 

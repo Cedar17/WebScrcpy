@@ -20,13 +20,14 @@ import (
 type ScrcpyDriver struct {
 	VideoChan   chan sdriver.AVBox
 	AudioChan   chan sdriver.AVBox
-	ControlChan chan sdriver.Event
+	ControlChan chan []byte
 
 	mediaMeta sdriver.MediaMeta
 
 	videoConn   net.Conn
 	audioConn   net.Conn
 	controlConn net.Conn
+	controlMu sync.Mutex
 
 	capabilities sdriver.DriverCaps
 
@@ -52,7 +53,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	da := &ScrcpyDriver{
 		VideoChan:   make(chan sdriver.AVBox, 10),
 		AudioChan:   make(chan sdriver.AVBox, 10),
-		ControlChan: make(chan sdriver.Event, 10),
+		ControlChan: make(chan []byte, 10),
 
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
@@ -73,7 +74,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	if !LocalSupportsOpusAudio() {
 		config["audio"] = "false"
 		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
-		da.ControlChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] Device does not support Opus audio encoding, disabling audio."}
+		da.ControlChan <- append([]byte{0x64}, "[scrcpy] Device does not support Opus audio encoding, disabling audio."...)
 	}
 
 	setupOK := false
@@ -208,7 +209,7 @@ func (da *ScrcpyDriver) markDead(reason string) {
 		da.cancel()
 		// Non blocking: tell the connected browsers why the stream stopped.
 		select {
-		case da.ControlChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] " + reason + "，请重新连接"}:
+		case da.ControlChan <- append([]byte{0x64}, ("[scrcpy] " + reason + "，请重新连接")...):
 		default:
 		}
 	}
