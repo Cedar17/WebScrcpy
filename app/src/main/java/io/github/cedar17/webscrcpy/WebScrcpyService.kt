@@ -35,39 +35,38 @@ class WebScrcpyService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                val current = ServerState.status
-                val revision = if (current.phase == ServerState.Phase.STOPPING) current.revision
-                    else ServerState.requestStop()
-                if (revision != null && queuedRevision != revision) {
-                    queuedRevision = revision
-                    worker.execute {
-                        stopServer(revision)
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelfResult(startId)
-                    }
-                }
+        val action = intent?.action ?: return START_NOT_STICKY
+        val current = ServerState.status
+        val revision = when (action) {
+            ACTION_START -> if (current.phase == ServerState.Phase.STARTING) current.revision
+                else ServerState.requestStart()
+            ACTION_STOP -> if (current.phase == ServerState.Phase.STOPPING) current.revision
+                else ServerState.requestStop()
+            else -> null
+        } ?: return START_NOT_STICKY
+        if (queuedRevision == revision) return START_NOT_STICKY
+        queuedRevision = revision
+
+        if (action == ACTION_STOP) {
+            worker.execute {
+                stopServer(revision)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelfResult(startId)
             }
-            else -> {
-                val current = ServerState.status
-                val revision = if (current.phase == ServerState.Phase.STARTING) current.revision
-                    else ServerState.requestStart()
-                if (revision == null || queuedRevision == revision) return START_NOT_STICKY
-                queuedRevision = revision
-                // Some Android 15+ ROMs kill this foreground service after promotion.
-                // The detached Go server can continue even if the ordinary service is reclaimed.
-                if (Build.VERSION.SDK_INT < 35 || intent?.getBooleanExtra(EXTRA_FOREGROUND, false) == true) {
-                    startForegroundCompat()
-                }
-                worker.execute {
-                    try {
-                        startServer(revision)
-                    } catch (t: Throwable) {
-                        fail(revision, "启动失败: ${t.javaClass.simpleName}: ${t.message}")
-                        Log.e(TAG, "startServer failed", t)
-                    }
-                }
+            return START_NOT_STICKY
+        }
+
+        // On Android 15+ the detached Go process can outlive the ordinary service.
+        // Promote when the caller had to use startForegroundService.
+        if (Build.VERSION.SDK_INT < 35 || intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
+            startForegroundCompat()
+        }
+        worker.execute {
+            try {
+                startServer(revision)
+            } catch (e: Exception) {
+                fail(revision, "启动失败: ${e.javaClass.simpleName}: ${e.message}")
+                Log.e(TAG, "startServer failed", e)
             }
         }
         return START_NOT_STICKY
@@ -75,13 +74,8 @@ class WebScrcpyService : Service() {
 
     private fun startServer(revision: Long) {
         if (ServerState.status.revision != revision) return
-        val prefs = Prefs(this)
         // An already-running instance can outlive the Android Service.
-        if (isReady()) {
-            ServerState.transition(revision, ServerState.Phase.RUNNING)
-            updateNotification()
-            return
-        }
+        if (publishReady(revision)) return
 
         val binary = RootShell.packagedBinary(this)
         if (!binary.isFile) {
@@ -96,7 +90,7 @@ class WebScrcpyService : Service() {
         if (ServerState.status.revision != revision) return
 
         val remote = RootShell.REMOTE_BINARY
-        val pin = prefs.pin
+        val pin = Prefs(this).pin
         if (!validPin(pin)) {
             fail(revision, getString(R.string.invalid_pin))
             return
@@ -126,10 +120,7 @@ class WebScrcpyService : Service() {
     private fun awaitReady(revision: Long, timeoutMs: Long, started: Process? = null) {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline && ServerState.status.revision == revision) {
-            if (isReady()) {
-                if (ServerState.transition(revision, ServerState.Phase.RUNNING)) updateNotification()
-                return
-            }
+            if (publishReady(revision)) return
             if (started != null && !started.isAlive && !detectRunning()) {
                 fail(revision, "服务进程提前退出 (exit=${started.exitValue()})")
                 return
@@ -155,13 +146,16 @@ class WebScrcpyService : Service() {
         }
     }
 
+    private fun publishReady(revision: Long): Boolean {
+        if (!isReady()) return false
+        if (ServerState.transition(revision, ServerState.Phase.RUNNING)) updateNotification()
+        return true
+    }
+
     private fun fail(revision: Long, message: String) {
         val observed = ServerState.status
         if (observed.revision != revision) return
-        if (observed.phase == ServerState.Phase.STARTING && isReady()) {
-            if (ServerState.transition(revision, ServerState.Phase.RUNNING)) updateNotification()
-            return
-        }
+        if (observed.phase == ServerState.Phase.STARTING && publishReady(revision)) return
         if (ServerState.transition(revision, ServerState.Phase.ERROR, message)) {
             ServerState.append("[app] $message")
         }
