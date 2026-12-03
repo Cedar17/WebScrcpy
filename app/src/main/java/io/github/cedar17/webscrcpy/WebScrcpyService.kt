@@ -24,8 +24,8 @@ import android.os.SystemClock
  */
 class WebScrcpyService : Service() {
 
-    private var queuedStartRevision: Long? = null
-    private var queuedStopRevision: Long? = null
+    // Both operations share the same monotonically increasing ServerState revision.
+    private var queuedRevision: Long? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,8 +40,8 @@ class WebScrcpyService : Service() {
                 val current = ServerState.status
                 val revision = if (current.phase == ServerState.Phase.STOPPING) current.revision
                     else ServerState.requestStop()
-                if (revision != null && queuedStopRevision != revision) {
-                    queuedStopRevision = revision
+                if (revision != null && queuedRevision != revision) {
+                    queuedRevision = revision
                     worker.execute {
                         stopServer(revision)
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -53,8 +53,8 @@ class WebScrcpyService : Service() {
                 val current = ServerState.status
                 val revision = if (current.phase == ServerState.Phase.STARTING) current.revision
                     else ServerState.requestStart()
-                if (revision == null || queuedStartRevision == revision) return START_NOT_STICKY
-                queuedStartRevision = revision
+                if (revision == null || queuedRevision == revision) return START_NOT_STICKY
+                queuedRevision = revision
                 // Some Android 15+ ROMs kill this foreground service after promotion.
                 // The detached Go server can continue even if the ordinary service is reclaimed.
                 if (Build.VERSION.SDK_INT < 35 || intent?.getBooleanExtra(EXTRA_FOREGROUND, false) == true) {

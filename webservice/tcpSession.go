@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
-	"net/http"
 
 	"webscrcpy/scrcpy"
 )
@@ -121,9 +121,17 @@ func (c *tcpClient) write(m tcpMessage) error {
 		return c.conn.WriteMessage(m.typ, m.data)
 	}
 	w, err := c.conn.NextWriter(m.typ)
-	if err != nil { return err }
-	if _, err = w.Write(m.header[:]); err != nil { _ = w.Close(); return err }
-	if _, err = w.Write(m.data); err != nil { _ = w.Close(); return err }
+	if err != nil {
+		return err
+	}
+	if _, err = w.Write(m.header[:]); err != nil {
+		_ = w.Close()
+		return err
+	}
+	if _, err = w.Write(m.data); err != nil {
+		_ = w.Close()
+		return err
+	}
 	return w.Close()
 }
 
@@ -221,6 +229,7 @@ func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeov
 	s := &tcpSession{id: wm.sessionID, browser: browser, capture: capture, client: c}
 	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": capture.Capabilities(), "media_meta": capture.MediaMeta()}))
 	wm.session = s
+	go c.writer()
 	s.start()
 	return s, nil
 }
@@ -253,7 +262,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := newTCPClient(conn)
-	// Start the writer only after joining; metadata is queued before media.
+	// joinTCP queues metadata before starting the writer and media readers.
 	s, err := wm.joinTCP(request.CaptureConfig, request.Browser, request.Takeover, c)
 	if err != nil {
 		_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
@@ -261,7 +270,6 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer wm.leaveTCP(s)
-	go c.writer()
 	_ = s.capture.KeyFrameRequest()
 	_ = conn.SetReadDeadline(time.Now().Add(tcpPongWait))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(tcpPongWait)) })

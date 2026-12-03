@@ -1,12 +1,5 @@
 (function() {
-// Key Packet Structure:
-// 偏移,长度,类型,字段名,说明
-// 0,1,uint8,Type,固定 0x02 (KeyEvent)
-// 1,1,uint8,Action,"0: Down, 1: Up"
-// 2,2,uint16,KeyCode,Android KeyCode (如 Power=26)
-const TYPE_KEY_ACTION_DOWN = 0;
-const TYPE_KEY_ACTION_UP = 1;
-
+// Native scrcpy keycodes; UHID handles physical keyboard mode.
 const ANDROID_KEYCODES = {
     "Enter": 66,
     "Backspace": 67,
@@ -59,65 +52,17 @@ for (let i = 0; i < 10; i++) {
     ANDROID_KEYCODES[code] = 7 + i; // AKEYCODE_0 starts at 7
 }
 
-// if not UHID, don't map F1-F12
-// Map F1-F12
-// for (let i = 1; i <= 12; i++) {
-//     const code = "F" + i;
-//     ANDROID_KEYCODES[code] = 130 + i; // AKEYCODE_F1 starts at 131
-// }
-
-function getAndroidKeyCode(e) {
-    if (ANDROID_KEYCODES[e.code]) {
-        return ANDROID_KEYCODES[e.code];
+function handleKey(event) {
+    if (!controlReady() || window.uhidKeyboardEnabled) return;
+    if (['INPUT', 'TEXTAREA'].includes(event.target.tagName)) return;
+    const code = ANDROID_KEYCODES[event.code];
+    if (code === undefined) return;
+    if (event.type === 'keydown' && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backspace"].includes(event.code)) {
+        event.preventDefault();
     }
-    // Fallback for some keys that might not match e.code exactly or need special handling
-    return null;
+    sendControlMessage(createKeyPacket(event.type === 'keydown' ? 0 : 1, code));
 }
 
-document.addEventListener('keydown', (e) => {
-    if (!controlReady()) return;
-    // Check if UHID keyboard is enabled
-    if (typeof uhidKeyboardEnabled !== 'undefined' && uhidKeyboardEnabled) {
-        return;
-    }
-
-    // Ignore if typing in an input field (if we had any)
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-        return;
-    }
-
-    const keyCode = getAndroidKeyCode(e);
-    if (keyCode !== null) {
-        // Prevent default behavior for some keys to avoid browser scrolling/shortcuts
-        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backspace"].includes(e.code)) {
-            e.preventDefault();
-        }
-        // Repeat handling? Scrcpy protocol has repeat field but we are sending down/up.
-        // If we hold a key, browser sends multiple keydowns.
-        // We can just forward them.
-        sendKeyboardEvent(TYPE_KEY_ACTION_DOWN, keyCode);
-    }
-});
-
-document.addEventListener('keyup', (e) => {
-    if (!controlReady()) return;
-    // Check if UHID keyboard is enabled
-    if (typeof uhidKeyboardEnabled !== 'undefined' && uhidKeyboardEnabled) {
-        return;
-    }
-
-    const keyCode = getAndroidKeyCode(e);
-    if (keyCode !== null) {
-        sendKeyboardEvent(TYPE_KEY_ACTION_UP, keyCode);
-    }
-});
-
-function sendKeyboardEvent(action, keyCode) {
-    if (typeof window.uhidKeyboardEnabled !== 'undefined' && window.uhidKeyboardEnabled) {
-        return;
-    }
-    const packet = createKeyPacket(action, keyCode);
-    sendControlMessage(packet);
-}
-
+document.addEventListener('keydown', handleKey);
+document.addEventListener('keyup', handleKey);
 })();

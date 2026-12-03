@@ -1,173 +1,66 @@
 const remoteVideo = document.getElementById('remoteVideo');
-// 获取视频容器，全屏容器而不是视频元素本身，可以避免显示浏览器默认的视频控件
 const videoContainer = document.querySelector('.video-container');
 
-// 阻止点击视频时的默认行为（如暂停/播放）
-remoteVideo.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-});
-
-// 阻止双击默认行为
-remoteVideo.addEventListener('dblclick', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-});
+for (const event of ['click', 'dblclick']) {
+    remoteVideo.addEventListener(event, e => {
+        e.preventDefault();
+        e.stopPropagation();
+    });
+}
 
 function fullscreenPlayer() {
-    // 对容器进行全屏
-    const target = videoContainer || remoteVideo;
-
-    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-        const requestMethod = target.requestFullscreen || 
-                              target.webkitRequestFullscreen;
-
-        if (requestMethod) {
-            Promise.resolve(requestMethod.call(target)).catch(err => {
-                console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
-            });
-        }
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        exit?.call(document);
     } else {
-        const exitMethod = document.exitFullscreen || 
-                           document.webkitExitFullscreen;
-
-        if (exitMethod) {
-            exitMethod.call(document);
-        }
+        const request = videoContainer.requestFullscreen || videoContainer.webkitRequestFullscreen;
+        Promise.resolve(request?.call(videoContainer)).catch(console.error);
     }
 }
 
 function handleFullscreenChange() {
-    const isFullscreen = !!document.fullscreenElement || 
-                         !!document.webkitFullscreenElement || 
-                         !!document.mozFullScreenElement || 
-                         !!document.msFullscreenElement;
-
-    videoContainer.classList.toggle('fullscreen', isFullscreen);
-    // 触发一次 resize 事件以更新触摸坐标计算缓存
-    window.dispatchEvent(new Event('resize'));
+    videoContainer.classList.toggle('fullscreen', !!(document.fullscreenElement || document.webkitFullscreenElement));
+    updateVideoCache();
 }
-
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
 window.isUHIDMouseEnabled = false;
-// 缓存视频元素的位置和尺寸，避免频繁调用 getBoundingClientRect
-window.cachedRect = {
-    VideoRect: null,
-    ContentRect: { left: 0, top: 0, width: 0, height: 0 }
-}
-// 更新缓存的视频尺寸和位置
+let videoRect = null;
+
 function updateVideoCache() {
-    if (remoteVideo.videoWidth && remoteVideo.videoHeight) {
-        window.cachedRect.VideoRect = remoteVideo.getBoundingClientRect();
-        
-        const elWidth = window.cachedRect.VideoRect.width;
-        const elHeight = window.cachedRect.VideoRect.height;
-        const vidWidth = remoteVideo.videoWidth;
-        const vidHeight = remoteVideo.videoHeight;
-        
-        if (elWidth === 0 || elHeight === 0) return false;
-
-        const vidRatio = vidWidth / vidHeight;
-        const elRatio = elWidth / elHeight;
-
-        let drawWidth, drawHeight, startX, startY;
-
-        if (elRatio > vidRatio) {
-            // 元素比视频宽 (Pillarbox: 左右黑边)
-            drawHeight = elHeight;
-            drawWidth = drawHeight * vidRatio;
-            startY = 0;
-            startX = (elWidth - drawWidth) / 2;
-        } else {
-            // 元素比视频高 (Letterbox: 上下黑边)
-            drawWidth = elWidth;
-            drawHeight = drawWidth / vidRatio;
-            startX = 0;
-            startY = (elHeight - drawHeight) / 2;
-        }
-        
-        window.cachedRect.ContentRect = {
-            left: startX,
-            top: startY,
-            width: drawWidth,
-            height: drawHeight
-        };
-        return true;
-    }
-    return false;
+    const {videoWidth: width, videoHeight: height} = remoteVideo;
+    const rect = remoteVideo.getBoundingClientRect();
+    videoRect = null;
+    if (!width || !height || !rect.width || !rect.height) return false;
+    const scale = Math.min(rect.width / width, rect.height / height);
+    videoRect = {
+        left: rect.left + (rect.width - width * scale) / 2,
+        top: rect.top + (rect.height - height * scale) / 2,
+        scale
+    };
+    return true;
 }
 
-/**
- * 自动监听视频元素尺寸变化
- * 代替 window.resize，能捕捉 CSS 旋转、缩放等引起的尺寸改变
- */
-function initVideoObserver() {
-    const remoteVideo = document.getElementById('remoteVideo');
-    if (!remoteVideo) return;
+new ResizeObserver(updateVideoCache).observe(remoteVideo);
+remoteVideo.addEventListener('loadedmetadata', updateVideoCache);
+remoteVideo.addEventListener('resize', updateVideoCache);
+window.addEventListener('resize', updateVideoCache);
 
-    const observer = new ResizeObserver(entries => {
-        for (let entry of entries) {
-            // 使用防抖，防止短时间内频繁触发
-            if (window.updateCacheTimer) clearTimeout(window.updateCacheTimer);
-            
-            window.updateCacheTimer = setTimeout(() => {
-                console.log("Detected video size change, updating cache...");
-                if (typeof updateVideoCache === 'function') {
-                    updateVideoCache();
-                }
-            }, 100);
-        }
-    });
-
-    // 开始观察视频元素
-    observer.observe(remoteVideo);
-}
-initVideoObserver();
-
-// 指针锁定 API (Pointer Lock) - 用于更好的鼠标控制
 function requestPointerLock() {
-
-    const requestMethod = remoteVideo.requestPointerLock ||
-        remoteVideo.webkitRequestPointerLock;
-
-    if (requestMethod) {
-        requestMethod.call(remoteVideo);
-    }
+    const request = remoteVideo.requestPointerLock || remoteVideo.webkitRequestPointerLock;
+    Promise.resolve(request?.call(remoteVideo)).catch(console.error);
 }
 
 function exitPointerLock() {
-    const exitMethod = document.exitPointerLock ||
-        document.webkitExitPointerLock;
-
-    if (exitMethod) {
-        exitMethod.call(document);
-    }
+    const exit = document.exitPointerLock || document.webkitExitPointerLock;
+    exit?.call(document);
 }
 
 function getScreenCoordinates(clientX, clientY) {
-    // 使用缓存的矩形和缩放比例
-    if (!window.cachedRect?.VideoRect) {
-        if (!updateVideoCache()) {
-            return null;
-        }
-    }
-
-    const offsetX = clientX - window.cachedRect.VideoRect.left;
-    const offsetY = clientY - window.cachedRect.VideoRect.top;
-
-    // 相对于视频内容区域的坐标
-    const contentX = offsetX - window.cachedRect.ContentRect.left;
-    const contentY = offsetY - window.cachedRect.ContentRect.top;
-
-    // 映射到视频源分辨率
-    const x = (contentX / window.cachedRect.ContentRect.width) * remoteVideo.videoWidth;
-    const y = (contentY / window.cachedRect.ContentRect.height) * remoteVideo.videoHeight;
-
-    // Clamp coordinates to be within video bounds
-    const clampedX = Math.max(0, Math.min(Math.round(x), remoteVideo.videoWidth));
-    const clampedY = Math.max(0, Math.min(Math.round(y), remoteVideo.videoHeight));
-
-    return { x: clampedX, y: clampedY };
+    if (!videoRect && !updateVideoCache()) return null;
+    return {
+        x: Math.max(0, Math.min(Math.round((clientX - videoRect.left) / videoRect.scale), remoteVideo.videoWidth)),
+        y: Math.max(0, Math.min(Math.round((clientY - videoRect.top) / videoRect.scale), remoteVideo.videoHeight))
+    };
 }

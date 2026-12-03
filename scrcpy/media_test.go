@@ -3,7 +3,6 @@ package scrcpy
 import (
 	"bytes"
 	"testing"
-
 )
 
 func TestKeyFrameCarriesParameters(t *testing.T) {

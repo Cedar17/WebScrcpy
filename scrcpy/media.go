@@ -1,10 +1,19 @@
 package scrcpy
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"log"
 )
+
+// Frame owns its media payload; the consumer may retain it.
+type Frame struct {
+	Data []byte
+	PTS uint64
+	KeyFrame bool
+	NoDuration bool
+}
 
 type ScrcpyFrameHeader struct {
 	IsConfig   bool
@@ -89,46 +98,100 @@ func (da *Session) convertAudioFrame(send func(Frame) bool) {
 	}
 }
 
-func (da *Session) transferControlMsg(clipboard func(string) bool) {
-	defer da.markDead("控制通道中断")
-	for {
-		var kind [1]byte
-		if _, err := io.ReadFull(da.controlConn, kind[:]); err != nil {
-			return
-		}
-		switch kind[0] {
-		case 0: // clipboard: uint32 length, UTF-8 text
-			var size [4]byte
-			if _, err := io.ReadFull(da.controlConn, size[:]); err != nil {
+func readScrcpyFrameHeader(headerBuf []byte, header *ScrcpyFrameHeader) {
+
+	ptsAndFlags := binary.BigEndian.Uint64(headerBuf[0:8])
+	packetSize := binary.BigEndian.Uint32(headerBuf[8:12])
+
+	header.IsConfig = headerBuf[0]&0x40 != 0
+	header.IsKeyFrame = headerBuf[0]&0x20 != 0
+	header.PTS = ptsAndFlags & 0x1FFFFFFFFFFFFFFF
+	header.Size = packetSize
+}
+
+var startCode = []byte{0, 0, 0, 1}
+
+type videoCache struct {
+	params [3][]byte // VPS (HEVC only), SPS, PPS
+	pending bool
+}
+
+// annexB walks NAL units with either a three- or four-byte start code.
+func annexB(data []byte) func(func([]byte) bool) {
+	return func(yield func([]byte) bool) {
+		delimiter := []byte{0, 0, 1}
+		index := bytes.Index(data, delimiter)
+		for index >= 0 {
+			data = data[index+3:]
+			index = bytes.Index(data, delimiter)
+			end := len(data)
+			if index >= 0 {
+				end = index
+				if end > 0 && data[end-1] == 0 {
+					end--
+				}
+			}
+			if end > 0 && !yield(data[:end]) {
 				return
 			}
-			length := binary.BigEndian.Uint32(size[:])
-			if length > 1024*1024 {
-				return
-			}
-			content := make([]byte, int(length))
-			if _, err := io.ReadFull(da.controlConn, content); err != nil {
-				return
-			}
-			if !clipboard(string(content)) {
-				return
-			}
-		case 1: // clipboard acknowledgement: uint64 sequence
-			if _, err := io.CopyN(io.Discard, da.controlConn, 8); err != nil {
-				return
-			}
-		case 2: // UHID output: uint16 id, uint16 length, bytes
-			var header [4]byte
-			if _, err := io.ReadFull(da.controlConn, header[:]); err != nil {
-				return
-			}
-			if _, err := io.CopyN(io.Discard, da.controlConn, int64(binary.BigEndian.Uint16(header[2:]))); err != nil {
-				return
-			}
-		default:
-			log.Printf("Unknown scrcpy device message: %d", kind[0])
-			return
 		}
 	}
+}
+
+func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
+	frame := Frame{PTS: header.PTS, NoDuration: header.IsConfig}
+	hevc := da.mediaMeta.VideoCodec == "h265"
+	for nal := range annexB(payload) {
+		var slot int
+		if hevc {
+			typ := nal[0] >> 1 & 63
+			if header.IsKeyFrame && (typ == 35 || typ == 39 || typ == 40) {
+				continue // HEVC AUD / SEI
+			}
+			slot = int(typ) - 32
+			frame.KeyFrame = frame.KeyFrame || typ >= 16 && typ <= 21
+		} else {
+			typ := nal[0] & 31
+			if header.IsKeyFrame && (typ == 6 || typ == 9) {
+				continue // AVC SEI / AUD
+			}
+			slot = -1
+			if typ == 7 || typ == 8 {
+				slot = int(typ) - 6 // AVC SPS and PPS occupy slots 1 and 2.
+			}
+			frame.KeyFrame = frame.KeyFrame || typ == 5
+		}
+
+		if slot >= 0 && slot < len(da.cache.params) {
+			if !bytes.Equal(da.cache.params[slot], nal) {
+				da.cache.params[slot] = bytes.Clone(nal)
+				da.cache.pending = true
+			}
+			continue
+		}
+		frame.Data = append(frame.Data, startCode...)
+		frame.Data = append(frame.Data, nal...)
+	}
+	frame.NoDuration = frame.NoDuration || len(frame.Data) == 0
+	if frame.NoDuration {
+		da.cache.pending = true
+	}
+	if frame.KeyFrame || da.cache.pending {
+		var params []byte
+		for _, nal := range da.cache.params {
+			if len(nal) > 0 {
+				params = append(params, startCode...)
+				params = append(params, nal...)
+			}
+		}
+		frame.Data = append(params, frame.Data...)
+	}
+	if frame.KeyFrame {
+		frame.NoDuration = false
+	}
+	if !frame.NoDuration {
+		da.cache.pending = false
+	}
+	return frame
 }
 

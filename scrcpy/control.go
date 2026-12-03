@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"log"
 	"time"
 )
 
@@ -45,6 +46,7 @@ func validateControl(p []byte) error {
 	return nil
 }
 
+// WriteControl has exactly one caller at a time: the active WebSocket reader.
 func (d *Session) WriteControl(p []byte) error {
 	if err := validateControl(p); err != nil {
 		return err
@@ -52,8 +54,6 @@ func (d *Session) WriteControl(p []byte) error {
 	if d.controlConn == nil {
 		return fmt.Errorf("control disabled")
 	}
-	d.controlMu.Lock()
-	defer d.controlMu.Unlock()
 	_ = d.controlConn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 	n, err := d.controlConn.Write(p)
 	if err == nil && n != len(p) {
@@ -71,3 +71,47 @@ func (d *Session) KeyFrameRequest() error {
 	}
 	return d.WriteControl([]byte{17})
 }
+
+func (da *Session) transferControlMsg(clipboard func(string) bool) {
+	defer da.markDead("控制通道中断")
+	for {
+		var kind [1]byte
+		if _, err := io.ReadFull(da.controlConn, kind[:]); err != nil {
+			return
+		}
+		switch kind[0] {
+		case 0: // clipboard: uint32 length, UTF-8 text
+			var size [4]byte
+			if _, err := io.ReadFull(da.controlConn, size[:]); err != nil {
+				return
+			}
+			length := binary.BigEndian.Uint32(size[:])
+			if length > 1024*1024 {
+				return
+			}
+			content := make([]byte, int(length))
+			if _, err := io.ReadFull(da.controlConn, content); err != nil {
+				return
+			}
+			if !clipboard(string(content)) {
+				return
+			}
+		case 1: // clipboard acknowledgement: uint64 sequence
+			if _, err := io.CopyN(io.Discard, da.controlConn, 8); err != nil {
+				return
+			}
+		case 2: // UHID output: uint16 id, uint16 length, bytes
+			var header [4]byte
+			if _, err := io.ReadFull(da.controlConn, header[:]); err != nil {
+				return
+			}
+			if _, err := io.CopyN(io.Discard, da.controlConn, int64(binary.BigEndian.Uint16(header[2:]))); err != nil {
+				return
+			}
+		default:
+			log.Printf("Unknown scrcpy device message: %d", kind[0])
+			return
+		}
+	}
+}
+

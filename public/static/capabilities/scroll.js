@@ -1,73 +1,37 @@
-(function() {
-const TYPE_SCROLL = 0x03; // scroll event
-const SCROLL_SCALE = 30; // 调整此值以改变滚动灵敏度
+(function () {
+    const scale = 30;
+    let pending = null, raf = 0;
+    const clamp = n => Math.max(-32768, Math.min(32767, n));
 
-// 使用 requestAnimationFrame 批量处理滚动事件
-let pendingScroll = { x: 0, y: 0, hScroll: 0, vScroll: 0 };
-let scrollRafScheduled = false;
-let lastScrollCoords = null;
-
-function sendPendingScroll() {
-    if (pendingScroll.hScroll !== 0 || pendingScroll.vScroll !== 0) {
-        const packet = createScrollPacket(
-            pendingScroll.x, 
-            pendingScroll.y, 
-            pendingScroll.hScroll, 
-            pendingScroll.vScroll
-        );
-        
-        // }
-        sendControlMessage(packet);
-        
-        // 重置累积的滚动量
-        pendingScroll.hScroll = 0;
-        pendingScroll.vScroll = 0;
-    }
-}
-
-
-
-const handleWheel = (event) => {
-    // 阻止默认的页面滚动行为
-    event.preventDefault();
-
-    const coords = getScreenCoordinates(event.clientX, event.clientY);
-    if (!coords) return;
-
-    // 缓存坐标位置，用于后续批量发送
-    lastScrollCoords = coords;
-    
-    // 增加滚动敏感度
-
-    // 累积滚动量
-    pendingScroll.x = coords.x;
-    pendingScroll.y = coords.y;
-    pendingScroll.hScroll += Math.round(event.deltaX * SCROLL_SCALE);
-    pendingScroll.vScroll += -Math.round(event.deltaY * SCROLL_SCALE);
-
-    // 使用 requestAnimationFrame 批量发送，减少消息数量
-    if (!scrollRafScheduled) {
-        scrollRafScheduled = true;
-        requestAnimationFrame(() => {
-            scrollRafScheduled = false;
-            sendPendingScroll();
+    remoteVideo.addEventListener('wheel', event => {
+        if (!controlReady() || window.isUHIDMouseEnabled) return;
+        event.preventDefault();
+        const coords = getScreenCoordinates(event.clientX, event.clientY);
+        if (!coords) return;
+        pending = {...coords,
+            h: (pending?.h || 0) + Math.round(event.deltaX * scale),
+            v: (pending?.v || 0) - Math.round(event.deltaY * scale)};
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+            raf = 0;
+            const p = pending;
+            pending = null;
+            if (!p || !controlReady() || window.isUHIDMouseEnabled || !(p.h || p.v)) return;
+            const packet = new DataView(new ArrayBuffer(21));
+            packet.setUint8(0, 3);
+            packet.setUint32(1, p.x);
+            packet.setUint32(5, p.y);
+            packet.setUint16(9, remoteVideo.videoWidth);
+            packet.setUint16(11, remoteVideo.videoHeight);
+            packet.setInt16(13, clamp(p.h));
+            packet.setInt16(15, clamp(p.v));
+            sendControlMessage(packet.buffer);
         });
-    }
-};
+    }, {passive: false});
 
-remoteVideo.addEventListener('wheel', handleWheel, { passive: false });
-
-
-function createScrollPacket(x, y, hScroll, vScroll) {
-    const buffer = new ArrayBuffer(21);
-    const view = new DataView(buffer);
-    view.setUint8(0, TYPE_SCROLL);
-    view.setUint32(1, x);
-    view.setUint32(5, y);
-    view.setUint16(9, remoteVideo.videoWidth);
-    view.setUint16(11, remoteVideo.videoHeight);
-    view.setInt16(13, hScroll);
-    view.setInt16(15, vScroll);
-    return buffer;
-}
+    window.addEventListener('webscrcpy-control-closed', () => {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        pending = null;
+    });
 })();

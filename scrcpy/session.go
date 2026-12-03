@@ -9,18 +9,9 @@ import (
 	"log"
 	"net"
 	"os/exec"
-	"sync"
 	"sync/atomic"
 	"time"
 )
-
-// Frame owns its media payload; the consumer may retain it.
-type Frame struct {
-	Data []byte
-	PTS uint64
-	KeyFrame bool
-	NoDuration bool
-}
 
 type MediaMeta struct {
 	VideoCodec string `json:"video_codec"`
@@ -41,13 +32,11 @@ type Session struct {
 	videoConn   net.Conn
 	audioConn   net.Conn
 	controlConn net.Conn
-	controlMu sync.Mutex
 
 	capabilities Capabilities
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	scid   string
 
 	// handle of the locally started scrcpy server
 	localServerCmd *exec.Cmd
@@ -68,7 +57,7 @@ func New(config CaptureConfig) (*Session, error) {
 		da.cancel()
 		return nil, err
 	}
-	da.scid = fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:]) & 0x7fffffff)
+	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:]) & 0x7fffffff)
 
 	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
 	if err != nil {
@@ -88,7 +77,7 @@ func New(config CaptureConfig) (*Session, error) {
 		}
 	}()
 
-	args, err := config.Args(da.scid)
+	args, err := config.Args(scid)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +87,7 @@ func New(config CaptureConfig) (*Session, error) {
 	ctx, cancel := context.WithTimeout(da.ctx, LOCAL_CONNECT_TIMEOUT)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
-	name := "scrcpy_" + da.scid
+	name := "scrcpy_" + scid
 	for _, stream := range []struct {
 		on     bool
 		socket *net.Conn
@@ -160,19 +149,7 @@ func (da *Session) markDead(reason string) {
 	if da.dead.CompareAndSwap(false, true) {
 		log.Printf("[scrcpy] session is dead: %s", reason)
 		da.cancel()
-
 	}
-}
-
-func readScrcpyFrameHeader(headerBuf []byte, header *ScrcpyFrameHeader) {
-
-	ptsAndFlags := binary.BigEndian.Uint64(headerBuf[0:8])
-	packetSize := binary.BigEndian.Uint32(headerBuf[8:12])
-
-	header.IsConfig = headerBuf[0]&0x40 != 0
-	header.IsKeyFrame = headerBuf[0]&0x20 != 0
-	header.PTS = ptsAndFlags & 0x1FFFFFFFFFFFFFFF
-	header.Size = packetSize
 }
 
 func readCodecID(conn net.Conn) (string, error) {

@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Unify absolute input with Pointer Events and pointer capture; preserve distinct touch IDs and discard stale motion after release. Consolidate video geometry and Android command deduplication. Test pointer ordering and WebSocket framing without adding dependencies.
+
 - Route owned media directly into the single bounded WebSocket queue; write headers and payloads separately, remove three relay channels, consolidate parameter-set handling in Go, and use JSON clipboard feedback. Use the native WebSocket for browser control and track UHID devices per session.
 
 - Collapse the generic driver hierarchy into one `scrcpy` package and session. Remove redundant H.264/H.265 SPS dimension parsers; use decoded video dimensions in the browser. Replace runtime-generated capture settings with a fixed HTML form backed by typed defaults and the device encoder list.

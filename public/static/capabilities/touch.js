@@ -1,202 +1,83 @@
-(function() {
-const TYPE_TOUCH = 0x02; // touch event
-// Native scrcpy touch packet; coordinates are decoded video pixels.
-const TOUCH_ACTION_DOWN = 0;
-const TOUCH_ACTION_UP = 1;
-const TOUCH_ACTION_MOVE = 2;
+(function () {
+    // Pointer Events cover absolute mouse, touch and pen; relative UHID mouse is separate.
+    const active = new Map();
+    const pending = new Map();
+    let raf = 0;
 
+    function point(event) {
+        const coords = getScreenCoordinates(event.clientX, event.clientY);
+        if (!coords) return null;
+        const pressure = event.pointerType === 'mouse' ? 1 : event.pressure;
+        return {...coords, pressure: Math.round(Math.max(0, Math.min(1, pressure || 1)) * 65535)};
+    }
 
-// 使用 requestAnimationFrame 批量处理移动事件，减少延迟
-let pendingMoveEvents = new Map(); // pointerId -> {x, y}
-let rafScheduled = false;
+    function send(action, id, p) {
+        const packet = new DataView(new ArrayBuffer(32));
+        packet.setUint8(0, 2);
+        packet.setUint8(1, action);
+        packet.setBigUint64(2, BigInt(id));
+        packet.setUint32(10, p.x);
+        packet.setUint32(14, p.y);
+        packet.setUint16(18, remoteVideo.videoWidth);
+        packet.setUint16(20, remoteVideo.videoHeight);
+        packet.setUint16(22, action === 1 ? 0 : p.pressure);
+        packet.setUint32(24, 1);
+        packet.setUint32(28, action === 1 ? 0 : 1);
+        return sendControlMessage(packet.buffer);
+    }
 
-function scheduleMoveSend() {
-    if (!rafScheduled && pendingMoveEvents.size > 0) {
-        rafScheduled = true;
-        requestAnimationFrame(() => {
-            rafScheduled = false;
-            // 批量发送所有待发送的移动事件
-            pendingMoveEvents.forEach((data, pointerId) => {
-                sendTouchEvent(TOUCH_ACTION_MOVE, pointerId, data.x, data.y, data.pressure);
-            });
-            pendingMoveEvents.clear();
+    remoteVideo.addEventListener('pointerdown', event => {
+        if (!controlReady() || active.size >= 10 || active.has(event.pointerId)) return;
+        if (event.pointerType === 'mouse' && (event.button !== 0 || window.isUHIDMouseEnabled ||
+            document.pointerLockElement === remoteVideo)) return;
+        updateVideoCache();
+        const p = point(event);
+        if (!p || !send(0, event.pointerId, p)) return;
+        event.preventDefault();
+        active.set(event.pointerId, p);
+        try { remoteVideo.setPointerCapture(event.pointerId); } catch (_) {}
+    });
+
+    remoteVideo.addEventListener('pointermove', event => {
+        if (!controlReady() || !active.has(event.pointerId)) return;
+        if (event.pointerType === 'mouse' && !(event.buttons & 1)) {
+            finish(event);
+            return;
+        }
+        const p = point(event);
+        if (!p) return;
+        active.set(event.pointerId, p);
+        pending.set(event.pointerId, p);
+        if (!raf) raf = requestAnimationFrame(() => {
+            raf = 0;
+            for (const [id, p] of pending) if (active.has(id)) send(2, id, p);
+            pending.clear();
         });
+    });
+
+    function finish(event) {
+        const id = event.pointerId;
+        const last = active.get(id);
+        if (!last) return;
+        active.delete(id);
+        pending.delete(id); // never send a queued MOVE after UP
+        const p = event.type === 'pointerup' ? point(event) || last : last;
+        send(1, id, p);
+        try {
+            if (remoteVideo.hasPointerCapture(id)) remoteVideo.releasePointerCapture(id);
+        } catch (_) {}
     }
-}
 
-
-
-// 获取触摸压力值
-function getTouchPressure(touch) {
-    // touch.force: 0.0 (无压力) 到 1.0 (最大压力)
-    // 转换为 uint16: 0 到 65535
-    // 某些设备不支持 force 属性，默认返回 1.0 (完全按下)
-    const force = typeof touch.force !== 'undefined' ? touch.force : 1.0;
-
-    // 映射到 0-65535 范围
-    // 注意：很多设备即使支持 force，也只会返回 0 或 1，而不是连续值
-    // iOS 设备(支持 3D Touch/Haptic Touch) 会返回 0.0 - 1.0 之间的浮点数
-    const pressure = Math.round(force * 65535);
-
-    return Math.max(0, Math.min(65535, pressure));
-}
-
-// ========== 鼠标事件处理 (单点) ==========
-let activeMousePointer = null;
-
-remoteVideo.addEventListener('mousedown', (event) => {
-    if (!controlReady()) return;
-    // console.log("Mouse down event:", event);
-    if (document.pointerLockElement === remoteVideo) return;
-    if (event.button !== 0 || window.isUHIDMouseEnabled) return; // Only Left Click
-    activeMousePointer = 0; // 使用 pointerId 0 表示鼠标
-    const coords = getScreenCoordinates(event.clientX, event.clientY);
-    if (coords) {
-        sendTouchEvent(TOUCH_ACTION_DOWN, 0, coords.x, coords.y);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        remoteVideo.addEventListener(type, finish);
     }
-});
-
-remoteVideo.addEventListener('mouseup', (event) => {
-    if (!controlReady()) return;
-    if (document.pointerLockElement === remoteVideo) return;
-    if (window.isUHIDMouseEnabled) return;
-    if (activeMousePointer !== null) {
-        const coords = getScreenCoordinates(event.clientX, event.clientY);
-        if (coords) {
-            sendTouchEvent(TOUCH_ACTION_UP, 0, coords.x, coords.y);
+    window.addEventListener('webscrcpy-control-closed', () => {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        for (const id of active.keys()) {
+            try { remoteVideo.releasePointerCapture(id); } catch (_) {}
         }
-        activeMousePointer = null;
-    }
-});
-
-remoteVideo.addEventListener('mousemove', (event) => {
-    if (!controlReady()) return;
-    if (document.pointerLockElement === remoteVideo) return;
-    if (window.isUHIDMouseEnabled) return;
-    if (activeMousePointer !== null && event.buttons === 1) {
-        // console.log("Mouse move event:", event);
-        const coords = getScreenCoordinates(event.clientX, event.clientY);
-        if (coords) {
-            pendingMoveEvents.set(0, { ...coords, pressure: 65535 });
-            scheduleMoveSend();
-        }
-    }
-});
-
-// 处理鼠标移出视频区域后释放的情况
-remoteVideo.addEventListener('mouseleave', (event) => {
-    if (!controlReady()) return;
-    if (document.pointerLockElement === remoteVideo) return;
-    if (activeMousePointer !== null && event.buttons !== 1) {
-        const coords = getScreenCoordinates(event.clientX, event.clientY);
-        if (coords) {
-            sendTouchEvent(TOUCH_ACTION_UP, 0, coords.x, coords.y);
-        }
-        activeMousePointer = null;
-    }
-});
-
-// ========== 触摸事件处理 (多点触控) ==========
-const activeTouches = new Map(); // touchIdentifier -> pointerId
-
-remoteVideo.addEventListener('touchstart', (event) => {
-    if (!controlReady()) return;
-    event.preventDefault();
-    updateVideoCache(); // 触摸开始时更新缓存
-
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = touch.identifier % 10; // 限制在 0-9 范围内
-        activeTouches.set(touch.identifier, pointerId);
-
-        const coords = getScreenCoordinates(touch.clientX, touch.clientY);
-        if (coords) {
-            const pressure = getTouchPressure(touch);
-            sendTouchEvent(TOUCH_ACTION_DOWN, pointerId, coords.x, coords.y, pressure);
-        }
-    }
-}, { passive: false });
-
-remoteVideo.addEventListener('touchend', (event) => {
-    if (!controlReady()) return;
-    event.preventDefault();
-
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = activeTouches.get(touch.identifier);
-
-        if (pointerId !== undefined) {
-            const coords = getScreenCoordinates(touch.clientX, touch.clientY);
-            if (coords) {
-                sendTouchEvent(TOUCH_ACTION_UP, pointerId, coords.x, coords.y);
-            }
-            activeTouches.delete(touch.identifier);
-        }
-    }
-}, { passive: false });
-
-remoteVideo.addEventListener('touchmove', (event) => {
-    if (!controlReady()) return;
-    event.preventDefault();
-
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = activeTouches.get(touch.identifier);
-
-        if (pointerId !== undefined) {
-            const coords = getScreenCoordinates(touch.clientX, touch.clientY);
-            if (coords) {
-                const pressure = getTouchPressure(touch);
-                pendingMoveEvents.set(pointerId, { ...coords, pressure });
-            }
-        }
-    }
-    scheduleMoveSend();
-}, { passive: false });
-
-remoteVideo.addEventListener('touchcancel', (event) => {
-    if (!controlReady()) return;
-    event.preventDefault();
-
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = activeTouches.get(touch.identifier);
-
-        if (pointerId !== undefined) {
-            const coords = getScreenCoordinates(touch.clientX, touch.clientY);
-            if (coords) {
-                sendTouchEvent(TOUCH_ACTION_UP, pointerId, coords.x, coords.y);
-            }
-            activeTouches.delete(touch.identifier);
-        }
-    }
-}, { passive: false });
-
-function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-    const p = createTouchPacket(action, ptrId, x, y, pressure, buttons);
-    sendControlMessage(p);
-}
-
-
-function createTouchPacket(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-    const buffer = new ArrayBuffer(32);
-    const view = new DataView(buffer);
-    view.setUint8(0, TYPE_TOUCH);
-    view.setUint8(1, action);
-    view.setBigUint64(2, BigInt(ptrId));
-    view.setUint32(10, x);
-    view.setUint32(14, y);
-    view.setUint16(18, remoteVideo.videoWidth);
-    view.setUint16(20, remoteVideo.videoHeight);
-    view.setUint16(22, pressure);
-    view.setUint32(24, buttons);
-    view.setUint32(28, buttons);
-    return buffer;
-}
-
-window.addEventListener('webscrcpy-control-closed', () => {
-    pendingMoveEvents.clear();
-    activeTouches.clear();
-    activeMousePointer = null;
-});
+        active.clear();
+        pending.clear();
+    });
 })();

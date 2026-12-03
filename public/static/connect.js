@@ -219,15 +219,6 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',event=>{
     if(event.persisted){tcpStopped=false;start();}
 });
-document.addEventListener('DOMContentLoaded',()=>{
-    const video=document.getElementById('remoteVideo');
-    if(video) {
-        const resize=()=>{if(typeof updateVideoCache==='function') updateVideoCache();};
-        video.addEventListener('loadedmetadata',resize);
-        video.addEventListener('resize',resize);
-    }
-});
-
 function controlReady() {
     return controlSocket() !== null;
 }
