@@ -11,18 +11,21 @@ func TestCaptureConfig(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"audio":false,"video_codec":"h265","max_fps":30}`), &config); err != nil {
 		t.Fatal(err)
 	}
-	args, err := config.Args("12345678")
+	plan, err := config.Prepare()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, arg := range []string{"audio=false", "control=true", "video_codec=h265", "video_bit_rate=4000000", "max_fps=30", "scid=12345678"} {
-		if !slices.Contains(args, arg) {
-			t.Fatalf("missing %s in %v", arg, args)
+	if plan.audio || len(plan.scid) != 8 {
+		t.Fatalf("unexpected capture plan: %+v", plan)
+	}
+	for _, arg := range []string{"control=true", "video_codec=h265", "video_bit_rate=4000000", "max_fps=30", "scid=" + plan.scid} {
+		if !slices.Contains(plan.args, arg) {
+			t.Fatalf("missing %s in %v", arg, plan.args)
 		}
 	}
 	for _, value := range []string{"-1", "0", "999999999999999999G", "abc", "3.5M"} {
 		config.VideoBitrate = value
-		if _, err := config.Args("12345678"); err == nil {
+		if _, err := config.Prepare(); err == nil {
 			t.Fatalf("accepted invalid bitrate %q", value)
 		}
 	}

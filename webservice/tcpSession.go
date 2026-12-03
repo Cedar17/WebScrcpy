@@ -136,22 +136,10 @@ func tcpJSON(v any) tcpMessage {
 	return tcpMessage{typ: websocket.TextMessage, data: data}
 }
 
-func startCapture(ctx context.Context, config scrcpy.CaptureConfig) (*scrcpy.Session, error) {
-	var err error
-	for range 3 {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		var capture *scrcpy.Session
-		capture, err = scrcpy.New(ctx, config)
-		if err == nil {
-			return capture, nil
-		}
-	}
-	return nil, err
-}
-
-const replacedCloseCode = 4001
+const (
+	replacedCloseCode = 4001
+	unlockCloseCode   = 4401
+)
 
 // Automatic retries may resume the same browser, but cannot steal a new session.
 func canTakeover(current, incoming string, explicit bool) bool {
@@ -184,6 +172,20 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 	conn.SetReadLimit(1024 * 1024)
+	if !wm.authorized(r) {
+		deadline := time.Now().Add(time.Second)
+		if err := conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(
+			unlockCloseCode, "PIN required"), deadline); err != nil {
+			return
+		}
+		// Let the peer acknowledge the close, including when it already sent settings.
+		_ = conn.SetReadDeadline(deadline)
+		for {
+			if _, _, err := conn.NextReader(); err != nil {
+				return
+			}
+		}
+	}
 	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
 	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 	request := struct {
@@ -195,7 +197,8 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		_ = conn.WriteJSON(map[string]string{"error": "Invalid capture configuration"})
 		return
 	}
-	if _, err := request.Args("00000000"); err != nil {
+	plan, err := request.Prepare()
+	if err != nil {
 		_ = conn.WriteJSON(map[string]string{"error": err.Error()})
 		return
 	}
@@ -253,7 +256,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	if previous != nil {
 		<-previous.released
 	}
-	capture, err = startCapture(ctx, request.CaptureConfig)
+	capture, err = plan.Start(ctx)
 	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 	if err != nil {
 		if ctx.Err() == nil {
@@ -264,7 +267,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	_ = capture.KeyFrameRequest()
 	ready <- capture
 	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
-	if conn.WriteJSON(map[string]any{"capabilities": capture.Capabilities(), "media_meta": capture.MediaMeta()}) != nil {
+	if conn.WriteJSON(capture.Info()) != nil {
 		return
 	}
 	capture.Start(
@@ -298,7 +301,7 @@ func (wm *WebMaster) readControl(s *tcpSession, ready <-chan *scrcpy.Session) {
 			var req struct {
 				Backlight *bool `json:"backlight_off"`
 			}
-			if json.Unmarshal(data, &req) != nil || req.Backlight == nil || !capture.Capabilities().CanControl {
+			if json.Unmarshal(data, &req) != nil || req.Backlight == nil || !capture.Info().Control {
 				continue
 			}
 			off := *req.Backlight

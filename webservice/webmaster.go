@@ -43,7 +43,7 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 	})
 	mux.HandleFunc("GET /{$}", wm.requireAuth(page("console.html"), true))
 	mux.HandleFunc("GET /screen", wm.requireAuth(page("screen.html"), true))
-	mux.HandleFunc("GET /screen/ws", wm.requireAuth(wm.handleScreenTCP, false))
+	mux.HandleFunc("GET /screen/ws", wm.handleScreenTCP)
 	mux.HandleFunc("GET /api/local", wm.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":     scrcpy.LocalDeviceName(),

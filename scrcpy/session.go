@@ -2,37 +2,30 @@ package scrcpy
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/binary"
 	"fmt"
 	"io"
 	"log"
 	"net"
+	"strconv"
 	"sync/atomic"
 	"time"
 )
 
-type MediaMeta struct {
+type StreamInfo struct {
 	VideoCodec string `json:"video_codec"`
 	FPS        uint32 `json:"fps"`
-	AudioCodec string `json:"audio_codec"`
+	AudioCodec string `json:"audio_codec,omitempty"`
+	Control    bool   `json:"control"`
 	Warning    string `json:"warning,omitempty"`
-}
-
-type Capabilities struct {
-	CanAudio   bool `json:"can_audio"`
-	CanControl bool `json:"can_control"`
 }
 
 // Session owns one local scrcpy process and its sockets.
 type Session struct {
-	mediaMeta MediaMeta
+	info StreamInfo
 
 	videoConn   net.Conn
 	audioConn   net.Conn
 	controlConn net.Conn
-
-	capabilities Capabilities
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -47,7 +40,10 @@ type Session struct {
 }
 
 // 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func New(parent context.Context, config CaptureConfig) (*Session, error) {
+func (plan CapturePlan) Start(parent context.Context) (*Session, error) {
+	if err := parent.Err(); err != nil {
+		return nil, err
+	}
 	da := &Session{}
 	da.ctx, da.cancel = context.WithCancel(parent)
 	setupOK := false
@@ -56,37 +52,28 @@ func New(parent context.Context, config CaptureConfig) (*Session, error) {
 			da.Stop()
 		}
 	}()
-	var id [4]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return nil, err
-	}
-	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
-
-	if config.Audio {
+	audio := plan.audio
+	if audio {
 		if encoders := localEncoders(); encoders.known && !encoders.opus {
-			config.Audio = false
-			da.mediaMeta.Warning = "Device does not support Opus audio encoding; audio disabled."
+			audio = false
+			da.info.Warning = "Device does not support Opus audio encoding; audio disabled."
 		}
 	}
-
-	args, err := config.Args(scid)
-	if err != nil {
-		return nil, err
-	}
+	args := append([]string{"audio=" + strconv.FormatBool(audio)}, plan.args...)
 	if err := da.startLocalScrcpyServer(args); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(da.ctx, LOCAL_CONNECT_TIMEOUT)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
-	name := "scrcpy_" + scid
+	name := "scrcpy_" + plan.scid
 	for _, stream := range []struct {
 		on     bool
 		socket *net.Conn
 	}{
 		{true, &da.videoConn},
-		{config.Audio, &da.audioConn},
-		{config.Control, &da.controlConn},
+		{audio, &da.audioConn},
+		{plan.control, &da.controlConn},
 	} {
 		if !stream.on {
 			continue
@@ -120,16 +107,15 @@ func New(parent context.Context, config CaptureConfig) (*Session, error) {
 	if codec != "h264" && codec != "h265" {
 		return nil, fmt.Errorf("unexpected video codec %q", codec)
 	}
-	da.mediaMeta.VideoCodec = codec
-	da.mediaMeta.FPS = uint32(config.MaxFPS)
+	da.info.VideoCodec = codec
+	da.info.FPS = plan.fps
 	if da.audioConn != nil {
 		codec, err := readCodecID(da.audioConn)
 		if err != nil {
 			return nil, fmt.Errorf("reading audio codec: %w", err)
 		}
 		if codec == "opus" || codec == "aac " {
-			da.mediaMeta.AudioCodec = codec
-			da.capabilities.CanAudio = true
+			da.info.AudioCodec = codec
 		} else {
 			da.audioConn.Close()
 			da.audioConn = nil
@@ -139,7 +125,7 @@ func New(parent context.Context, config CaptureConfig) (*Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	da.capabilities.CanControl = da.controlConn != nil
+	da.info.Control = da.controlConn != nil
 	for _, conn := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
 		if conn != nil {
 			conn.SetReadDeadline(time.Time{})
@@ -176,13 +162,7 @@ func (sd *Session) Start(video, audio func(Frame) bool, clipboard func(string) b
 	}
 }
 
-func (sd *Session) Capabilities() Capabilities {
-	return sd.capabilities
-}
-
-func (sd *Session) MediaMeta() MediaMeta {
-	return sd.mediaMeta
-}
+func (sd *Session) Info() StreamInfo { return sd.info }
 
 func (sd *Session) Done() <-chan struct{} { return sd.ctx.Done() }
 

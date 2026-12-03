@@ -85,3 +85,36 @@ func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
 		t.Fatal("the third reservation did not inherit the second release barrier", err)
 	}
 }
+
+func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
+	wm := &WebMaster{sessions: map[string]time.Time{"valid": time.Now().Add(time.Minute)}}
+	server := httptest.NewServer(http.HandlerFunc(wm.handleScreenTCP))
+	defer server.Close()
+	url := "ws" + strings.TrimPrefix(server.URL, "http")
+
+	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.WriteJSON(map[string]string{"browser": strings.Repeat("a", 32)})
+	_, _, err = conn.ReadMessage()
+	var closeErr *websocket.CloseError
+	if !errors.As(err, &closeErr) || closeErr.Code != unlockCloseCode {
+		t.Fatalf("expected unlock close code, got %v", err)
+	}
+
+	headers := http.Header{"Cookie": {"auth_token=valid"}}
+	authorized, _, err := websocket.DefaultDialer.Dial(url, headers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer authorized.Close()
+	if err := authorized.WriteJSON(map[string]string{"video_codec": "unsupported", "browser": strings.Repeat("a", 32)}); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]string
+	if err := authorized.ReadJSON(&response); err != nil || !strings.Contains(response["error"], "unsupported video codec") {
+		t.Fatalf("expected authenticated request to reach config validation: %v, %v", response, err)
+	}
+}

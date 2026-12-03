@@ -99,29 +99,21 @@ export function start(takeover = true) {
     socket.binaryType = 'arraybuffer';
     const s = {socket,muxer:null,audio:null,ready:false,lastPTS:null,lastArrival:null,queue:[],queueBytes:0,opened:Date.now(),watchdog:null,firstFrame:false,uhid:new Set()};
     tcpCurrent = s;
-    let connected = false;
     socket.onopen = () => {
-        connected = true;
         socket.send(JSON.stringify({...config.capture, browser: browserID, takeover}));
     };
     socket.onerror = () => console.warn('[tcp] websocket error');
-    socket.onclose = async event => {
+    socket.onclose = event => {
         if (tcpCurrent !== s) return;
         if (event.code === 4001) {
             tcpFail(s, i18n.t('session_replaced'), false);
             return;
         }
-        // A rejected WebSocket handshake does not expose the HTTP status.
-        if (!connected) {
-            try {
-                const response = await fetch('/api/local', {signal: AbortSignal.timeout(3000)});
-                if (tcpCurrent === s && response.status === 401) {
-                    tcpStopped = true;
-                    tcpClose();
-                    location.replace('/unlock');
-                    return;
-                }
-            } catch (_) {}
+        if (event.code === 4401) {
+            tcpStopped = true;
+            tcpClose();
+            location.replace('/unlock');
+            return;
         }
         tcpFail(s, i18n.t('connection_disconnected'));
     };
@@ -154,19 +146,17 @@ export function start(takeover = true) {
         if (tcpCurrent!==s) return;
         try {
             if (typeof event.data==='string') {
-                const msg=JSON.parse(event.data);
-                if (typeof msg.clipboard === 'string') { copyDeviceClipboard(msg.clipboard); return; }
-                if (msg.error) { tcpFail(s, msg.error, false); return; }
-                if ('backlight_off' in msg || 'backlight_error' in msg) {
-                    window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: msg}));
+                const meta = JSON.parse(event.data);
+                if (typeof meta.clipboard === 'string') { copyDeviceClipboard(meta.clipboard); return; }
+                if (meta.error) { tcpFail(s, meta.error, false); return; }
+                if ('backlight_off' in meta || 'backlight_error' in meta) {
+                    window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: meta}));
                     return;
                 }
-                if (!msg.media_meta || s.muxer) return;
-                const caps=msg.capabilities||{};
-                s.canControl = !!caps.can_control;
-                const meta=msg.media_meta||{};
+                if (!meta.video_codec || s.muxer) return;
+                s.canControl = meta.control;
                 if (meta.warning) showToast(meta.warning, 3000);
-                const codec=(meta.video_codec||config.capture.video_codec||'h264').toLowerCase();
+                const codec=meta.video_codec.toLowerCase();
                 if (!tcpCodecSupported(codec)) { tcpFail(s,'Unsupported stream codec: '+codec,false); return; }
                 s.muxer=new JMuxer({
                     node:video,mode:'video',videoCodec:codec==='h265'?'H265':'H264',
@@ -183,8 +173,8 @@ export function start(takeover = true) {
                     onUnsupportedCodec: codec => tcpFail(s,'Unsupported video codec: '+codec,false),
                     onError: e => {console.warn('[tcp video]',e);tcpRequestKey(s);}
                 });
-                if(caps.can_audio) {
-                    if(TCPAudio.supported() && String(meta.audio_codec||'opus').trim()==='opus') {
+                if (meta.audio_codec) {
+                    if(TCPAudio.supported() && meta.audio_codec === 'opus') {
                         s.audio=new TCPAudio(config.av_sync,video);
                     } else showToast('Audio codec is not supported by this browser.',3000);
                 }
@@ -201,8 +191,8 @@ export function start(takeover = true) {
     const latency = tcpLatency(config.av_sync);
     s.watchdog=setInterval(()=>{
         if(tcpCurrent!==s) return;
-        // Allow all three backend startup attempts (up to 15s each plus backoff).
-        if ((!s.firstFrame || !s.ready) && Date.now() - s.opened > 50000) {
+        // Allow takeover cleanup, codec discovery, socket startup and first frame.
+        if ((!s.firstFrame || !s.ready) && Date.now() - s.opened > 35000) {
             tcpFail(s, 'Video player did not start');
             return;
         }

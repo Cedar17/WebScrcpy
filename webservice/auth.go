@@ -17,16 +17,21 @@ type unlockAttempt struct {
 	until time.Time
 }
 
+func (wm *WebMaster) authorized(r *http.Request) bool {
+	cookie, err := r.Cookie("auth_token")
+	if err != nil {
+		return false
+	}
+	wm.authMu.Lock()
+	defer wm.authMu.Unlock()
+	return time.Now().Before(wm.sessions[cookie.Value])
+}
+
 func (wm *WebMaster) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if cookie, err := r.Cookie("auth_token"); err == nil {
-			wm.authMu.Lock()
-			valid := time.Now().Before(wm.sessions[cookie.Value])
-			wm.authMu.Unlock()
-			if valid {
-				next(w, r)
-				return
-			}
+		if wm.authorized(r) {
+			next(w, r)
+			return
 		}
 		if page {
 			http.Redirect(w, r, "/unlock", http.StatusSeeOther)

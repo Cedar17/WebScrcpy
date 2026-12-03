@@ -1,7 +1,9 @@
 package scrcpy
 
 import (
+	"crypto/rand"
 	_ "embed"
+	"encoding/binary"
 	"fmt"
 	"strconv"
 	"strings"
@@ -23,16 +25,16 @@ const (
 var scrcpyServerData []byte
 
 type CaptureConfig struct {
-	Audio bool `json:"audio"`
-	Control bool `json:"control"`
-	VideoCodec string `json:"video_codec"`
-	VideoEncoder string `json:"video_encoder"`
-	VideoBitrate string `json:"video_bit_rate"`
+	Audio             bool   `json:"audio"`
+	Control           bool   `json:"control"`
+	VideoCodec        string `json:"video_codec"`
+	VideoEncoder      string `json:"video_encoder"`
+	VideoBitrate      string `json:"video_bit_rate"`
 	VideoCodecOptions string `json:"video_codec_options"`
-	MaxSize int `json:"max_size"`
-	MaxFPS int `json:"max_fps"`
-	NewDisplay bool `json:"new_display"`
-	Resolution string `json:"resolution"`
+	MaxSize           int    `json:"max_size"`
+	MaxFPS            int    `json:"max_fps"`
+	NewDisplay        bool   `json:"new_display"`
+	Resolution        string `json:"resolution"`
 }
 
 func DefaultCaptureConfig() CaptureConfig {
@@ -64,32 +66,45 @@ func parseBitrate(value string) (int64, error) {
 	return n * multiplier, nil
 }
 
-func (c CaptureConfig) Args(scid string) ([]string, error) {
+type CapturePlan struct {
+	scid    string
+	args    []string
+	audio   bool
+	control bool
+	fps     uint32
+}
+
+func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	if c.VideoCodec != "h264" && c.VideoCodec != "h265" {
-		return nil, fmt.Errorf("unsupported video codec %q", c.VideoCodec)
+		return CapturePlan{}, fmt.Errorf("unsupported video codec %q", c.VideoCodec)
 	}
 	if c.MaxSize < 0 || c.MaxFPS < 0 {
-		return nil, fmt.Errorf("max size and FPS must not be negative")
+		return CapturePlan{}, fmt.Errorf("max size and FPS must not be negative")
 	}
 	bitrate, err := parseBitrate(c.VideoBitrate)
 	if err != nil {
-		return nil, err
+		return CapturePlan{}, err
 	}
+	var id [4]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return CapturePlan{}, err
+	}
+	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
 	args := []string{
 		"scid=" + scid, "video=true", "cleanup=true", "log_level=info",
 		"tunnel_forward=true", "send_dummy_byte=false",
-		"audio=" + strconv.FormatBool(c.Audio), "control=" + strconv.FormatBool(c.Control),
+		"control=" + strconv.FormatBool(c.Control),
 		"video_codec=" + c.VideoCodec, "video_bit_rate=" + strconv.FormatInt(bitrate, 10),
 		"max_size=" + strconv.Itoa(c.MaxSize), "max_fps=" + strconv.Itoa(c.MaxFPS),
 	}
 	if c.VideoEncoder != "" {
-		args = append(args, "video_encoder=" + c.VideoEncoder)
+		args = append(args, "video_encoder="+c.VideoEncoder)
 	}
 	if c.VideoCodecOptions != "" {
-		args = append(args, "video_codec_options=" + c.VideoCodecOptions)
+		args = append(args, "video_codec_options="+c.VideoCodecOptions)
 	}
 	if c.NewDisplay {
 		args = append(args, fmt.Sprintf("new_display=%s/%d", c.Resolution, c.MaxFPS))
 	}
-	return args, nil
+	return CapturePlan{scid: scid, args: args, audio: c.Audio, control: c.Control, fps: uint32(c.MaxFPS)}, nil
 }

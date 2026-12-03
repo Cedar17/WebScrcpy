@@ -16,7 +16,7 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 		{"h265", []byte{0, 0, 0, 1, 0x40, 1, 0x12, 0, 0, 1, 0x44, 1, 0x23}, []byte{0, 0, 1, 0x26, 1, 0x34}},
 	} {
 		t.Run(test.codec, func(t *testing.T) {
-			driver := &Session{mediaMeta: MediaMeta{VideoCodec: test.codec}}
+			driver := &Session{info: StreamInfo{VideoCodec: test.codec}}
 			config := driver.videoFrame(test.params, ScrcpyFrameHeader{IsConfig: true})
 			if !config.NoDuration || config.KeyFrame {
 				t.Fatal("parameter sets must not be treated as a key frame")
@@ -30,7 +30,7 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 }
 
 func TestParameterUpdatePrecedesNextFrame(t *testing.T) {
-	d := &Session{mediaMeta: MediaMeta{VideoCodec: "h264"}}
+	d := &Session{info: StreamInfo{VideoCodec: "h264"}}
 	d.videoFrame([]byte{0, 0, 1, 0x68, 0xce}, ScrcpyFrameHeader{IsConfig: true})
 	picture := []byte{0, 0, 0, 1, 0x41, 0x22}
 	frame := d.videoFrame(picture, ScrcpyFrameHeader{PTS: 10})
@@ -56,7 +56,7 @@ func TestReadMediaPacketSkipsVideoSessionHeader(t *testing.T) {
 }
 
 func TestVideoRetainsMixedAnnexBStartCodesInOwnedFrame(t *testing.T) {
-	session := &Session{mediaMeta: MediaMeta{VideoCodec: "h264"}}
+	session := &Session{info: StreamInfo{VideoCodec: "h264"}}
 	payload := []byte{0, 0, 1, 0x41, 1, 0, 0, 0, 1, 0x41, 2}
 	want := bytes.Clone(payload)
 	frame := session.videoFrame(payload, ScrcpyFrameHeader{})

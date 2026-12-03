@@ -124,7 +124,7 @@ func annexB(data []byte) func(func([]byte, []byte) bool) {
 
 func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 	frame := Frame{Data: payload[:0], PTS: header.PTS, NoDuration: header.IsConfig}
-	hevc := da.mediaMeta.VideoCodec == "h265"
+	hevc := da.info.VideoCodec == "h265"
 	for unit, nal := range annexB(payload) {
 		var slot int
 		if hevc {
