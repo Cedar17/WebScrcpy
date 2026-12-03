@@ -34,9 +34,9 @@ var tcpUpgrader = websocket.Upgrader{
 }
 
 type tcpMessage struct {
-	typ int
+	typ    int
 	header [tcpHeaderSize]byte
-	data []byte
+	data   []byte
 }
 
 func (m tcpMessage) size() int {
@@ -46,69 +46,73 @@ func (m tcpMessage) size() int {
 	return len(m.data)
 }
 
-type tcpClient struct {
-	conn   *websocket.Conn
-	queue  chan tcpMessage
-	done   chan struct{}
-	mu     sync.Mutex
-	bytes  int
-	closed bool
+type tcpSession struct {
+	id      uint64
+	browser string
+	capture *scrcpy.Session
+	conn    *websocket.Conn
+
+	queue chan tcpMessage
+	done  chan struct{}
+	mu    sync.Mutex
+	bytes int
 }
 
-func newTCPClient(conn *websocket.Conn) *tcpClient {
-	return &tcpClient{conn: conn, queue: make(chan tcpMessage, tcpQueueSize), done: make(chan struct{})}
-}
-
-func (c *tcpClient) close() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.closed {
-		c.closed = true
-		close(c.done)
-		_ = c.conn.Close()
+func (s *tcpSession) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-s.done:
+	default:
+		close(s.done)
+		_ = s.conn.Close()
 	}
 }
 
 // Do not let a slow browser stall the encoder. Do
 // not drop dependent interframes: close the slow connection and let it rejoin.
-func (c *tcpClient) enqueue(m tcpMessage) bool {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
+func (s *tcpSession) enqueue(m tcpMessage) bool {
+	s.mu.Lock()
+	select {
+	case <-s.done:
+		s.mu.Unlock()
 		return false
+	default:
 	}
-	if c.bytes+m.size() <= tcpQueueBytes {
+	if s.bytes+m.size() <= tcpQueueBytes {
 		select {
-		case c.queue <- m:
-			c.bytes += m.size()
-			c.mu.Unlock()
+		case s.queue <- m:
+			s.bytes += m.size()
+			s.mu.Unlock()
 			return true
 		default:
 		}
 	}
-	c.mu.Unlock()
-	c.close()
+	s.mu.Unlock()
+	s.close()
 	return false
 }
 
-func (c *tcpClient) writer() {
-	defer c.close()
+func (s *tcpSession) writer() {
+	defer s.close()
 	ticker := time.NewTicker(tcpPingPeriod)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-c.done:
+		case <-s.done:
 			return
-		case m := <-c.queue:
-			c.mu.Lock()
-			c.bytes -= m.size()
-			c.mu.Unlock()
-			_ = c.conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
-			if err := c.write(m); err != nil {
+		case <-s.capture.Done():
+			return
+		case m := <-s.queue:
+			s.mu.Lock()
+			s.bytes -= m.size()
+			s.mu.Unlock()
+			_ = s.conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
+			if err := s.write(m); err != nil {
 				return
 			}
 		case <-ticker.C:
-			if err := c.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(tcpWriteWait)); err != nil {
+			if err := s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(tcpWriteWait)); err != nil {
 				return
 			}
 		}
@@ -116,11 +120,11 @@ func (c *tcpClient) writer() {
 }
 
 // Write the header and owned payload directly without assembling a second copy.
-func (c *tcpClient) write(m tcpMessage) error {
+func (s *tcpSession) write(m tcpMessage) error {
 	if m.typ != websocket.BinaryMessage {
-		return c.conn.WriteMessage(m.typ, m.data)
+		return s.conn.WriteMessage(m.typ, m.data)
 	}
-	w, err := c.conn.NextWriter(m.typ)
+	w, err := s.conn.NextWriter(m.typ)
 	if err != nil {
 		return err
 	}
@@ -166,24 +170,13 @@ func startCapture(config scrcpy.CaptureConfig) (*scrcpy.Session, error) {
 	return nil, lastErr
 }
 
-type tcpSession struct {
-	id uint64
-	browser string
-	capture *scrcpy.Session
-	client *tcpClient
-}
-
 func (s *tcpSession) start() {
-	d, c := s.capture, s.client
-	d.Start(
-		func(frame scrcpy.Frame) bool { return c.enqueue(tcpMedia(tcpVideo, frame)) },
-		func(frame scrcpy.Frame) bool { return c.enqueue(tcpMedia(tcpAudio, frame)) },
-		func(text string) bool { return c.enqueue(tcpJSON(map[string]string{"clipboard": text})) },
+	go s.writer()
+	s.capture.Start(
+		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpVideo, frame)) },
+		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpAudio, frame)) },
+		func(text string) bool { return s.enqueue(tcpJSON(map[string]string{"clipboard": text})) },
 	)
-	go func() {
-		<-d.Done()
-		c.close()
-	}()
 }
 
 const replacedCloseCode = 4001
@@ -197,14 +190,14 @@ func (s *tcpSession) stop(replaced bool) {
 	if replaced {
 		// WriteControl is safe concurrently with the writer. The old browser
 		// must not reconnect automatically and steal the session back.
-		_ = s.client.conn.WriteControl(websocket.CloseMessage,
+		_ = s.conn.WriteControl(websocket.CloseMessage,
 			websocket.FormatCloseMessage(replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
 	}
-	s.client.close()
+	s.close()
 	s.capture.Stop()
 }
 
-func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeover bool, c *tcpClient) (*tcpSession, error) {
+func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeover bool, conn *websocket.Conn) (*tcpSession, error) {
 	if _, err := config.Args("00000000"); err != nil {
 		return nil, err
 	}
@@ -217,19 +210,20 @@ func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeov
 		if !canTakeover(old.browser, browser, takeover) {
 			return nil, fmt.Errorf("another browser owns the active session; reconnect manually to take over")
 		}
-		old.stop(true)
-		wm.session = nil
-		wm.restoreBacklight()
+		wm.stopTCP(true)
 	}
 	capture, err := startCapture(config)
 	if err != nil {
 		return nil, err
 	}
 	wm.sessionID++
-	s := &tcpSession{id: wm.sessionID, browser: browser, capture: capture, client: c}
-	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": capture.Capabilities(), "media_meta": capture.MediaMeta()}))
+	// Queue metadata before starting the writer and the media readers.
+	s := &tcpSession{
+		id: wm.sessionID, browser: browser, capture: capture, conn: conn,
+		queue: make(chan tcpMessage, tcpQueueSize), done: make(chan struct{}),
+	}
+	s.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": capture.Capabilities(), "media_meta": capture.MediaMeta()}))
 	wm.session = s
-	go c.writer()
 	s.start()
 	return s, nil
 }
@@ -238,10 +232,17 @@ func (wm *WebMaster) leaveTCP(s *tcpSession) {
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
 	if wm.session == s {
-		s.stop(false)
-		wm.session = nil
-		wm.restoreBacklight()
+		wm.stopTCP(false)
 	}
+}
+
+// Caller holds tcpMu.
+func (wm *WebMaster) stopTCP(replaced bool) {
+	if s := wm.session; s != nil {
+		s.stop(replaced)
+		wm.session = nil
+	}
+	wm.restoreBacklight()
 }
 
 func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
@@ -254,16 +255,14 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
 	request := struct {
 		scrcpy.CaptureConfig
-		Browser string `json:"browser"`
-		Takeover bool `json:"takeover"`
+		Browser  string `json:"browser"`
+		Takeover bool   `json:"takeover"`
 	}{CaptureConfig: scrcpy.DefaultCaptureConfig()}
 	if err := conn.ReadJSON(&request); err != nil || len(request.Browser) != 32 {
 		_ = conn.WriteJSON(map[string]any{"status": "error", "message": "Invalid capture configuration"})
 		return
 	}
-	c := newTCPClient(conn)
-	// joinTCP queues metadata before starting the writer and media readers.
-	s, err := wm.joinTCP(request.CaptureConfig, request.Browser, request.Takeover, c)
+	s, err := wm.joinTCP(request.CaptureConfig, request.Browser, request.Takeover, conn)
 	if err != nil {
 		_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 		_ = conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "tcp_init"})

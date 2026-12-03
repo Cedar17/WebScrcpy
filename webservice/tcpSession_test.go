@@ -16,7 +16,7 @@ import (
 func TestTakeoverPolicy(t *testing.T) {
 	for _, tc := range []struct {
 		current, incoming string
-		explicit, want bool
+		explicit, want    bool
 	}{
 		{"a", "b", false, false},
 		{"a", "b", true, true},
@@ -37,18 +37,24 @@ func TestMediaWireAndOwnership(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := tcpUpgrader.Upgrade(w, r, nil)
-		if err != nil { return }
+		if err != nil {
+			return
+		}
 		defer conn.Close()
-		_ = conn.SetWriteDeadline(time.Now().Add(2*time.Second))
-		_ = (&tcpClient{conn: conn}).write(message)
+		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		_ = (&tcpSession{conn: conn}).write(message)
 	}))
 	defer server.Close()
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer conn.Close()
-	_ = conn.SetReadDeadline(time.Now().Add(2*time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	kind, data, err := conn.ReadMessage()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if kind != websocket.BinaryMessage || len(data) != message.size() ||
 		data[0] != tcpAudio || data[1] != 1 ||
 		binary.BigEndian.Uint64(data[2:10]) != frame.PTS ||

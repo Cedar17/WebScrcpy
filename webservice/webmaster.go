@@ -13,15 +13,15 @@ import (
 
 type WebMaster struct {
 	http.Handler
-	closing  bool
-	tcpMu    sync.Mutex
-	session  *tcpSession
+	closing   bool
+	tcpMu     sync.Mutex
+	session   *tcpSession
 	sessionID uint64
 	backlight backlightState
-	pin      string
-	authMu   sync.Mutex
-	sessions map[string]time.Time
-	attempts map[string]unlockAttempt
+	pin       string
+	authMu    sync.Mutex
+	sessions  map[string]time.Time
+	attempts  map[string]unlockAttempt
 }
 
 func New(staticFS fs.FS, pin string) *WebMaster {
@@ -47,7 +47,7 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 	mux.HandleFunc("GET /screen/ws", wm.requireAuth(wm.handleScreenTCP, false))
 	mux.HandleFunc("GET /api/local", wm.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"name": scrcpy.LocalDeviceName(),
+			"name":     scrcpy.LocalDeviceName(),
 			"encoders": scrcpy.LocalVideoEncoderList(),
 			"defaults": scrcpy.DefaultCaptureConfig(),
 		})
@@ -64,11 +64,7 @@ func (wm *WebMaster) Close() {
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
 	wm.closing = true
-	if s := wm.session; s != nil {
-		s.stop(false)
-		wm.session = nil
-	}
-	wm.restoreBacklight()
+	wm.stopTCP(false)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
