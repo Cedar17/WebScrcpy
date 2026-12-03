@@ -10,12 +10,14 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.util.Log
+import android.os.SystemClock
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.Proxy
 import java.util.concurrent.Executors
-import android.os.SystemClock
+import java.util.concurrent.TimeUnit
+import io.github.cedar17.webscrcpy.ServerState.Phase
+import io.github.cedar17.webscrcpy.ServerState.Status
 
 /**
  * Runs the webscrcpy server (the Go binary shipped as libwebscrcpy.so) as root
@@ -23,9 +25,6 @@ import android.os.SystemClock
  * turning the screen off does not stop the stream.
  */
 class WebScrcpyService : Service() {
-
-    // Both operations share the same monotonically increasing ServerState revision.
-    private var queuedRevision: Long? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -35,129 +34,77 @@ class WebScrcpyService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: return START_NOT_STICKY
-        val current = ServerState.status
-        val revision = when (action) {
-            ACTION_START -> if (current.phase == ServerState.Phase.STARTING) current.revision
-                else ServerState.requestStart()
-            ACTION_STOP -> if (current.phase == ServerState.Phase.STOPPING) current.revision
-                else ServerState.requestStop()
-            else -> null
-        } ?: return START_NOT_STICKY
-        if (queuedRevision == revision) return START_NOT_STICKY
-        queuedRevision = revision
-
-        if (action == ACTION_STOP) {
-            worker.execute {
-                stopServer(revision)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelfResult(startId)
+        when (intent?.action) {
+            ACTION_START -> {
+                // The detached Go process can outlive the service on Android 15+.
+                if (Build.VERSION.SDK_INT < 35 || intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
+                    startForegroundCompat()
+                } else {
+                    runCatching {
+                        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
+                    }
+                }
+                worker.execute(::startServer)
             }
-            return START_NOT_STICKY
-        }
-
-        // On Android 15+ the detached Go process can outlive the ordinary service.
-        // Promote when the caller had to use startForegroundService.
-        if (Build.VERSION.SDK_INT < 35 || intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
-            startForegroundCompat()
-        }
-        worker.execute {
-            try {
-                startServer(revision)
-            } catch (e: Exception) {
-                fail(revision, "启动失败: ${e.javaClass.simpleName}: ${e.message}")
-                Log.e(TAG, "startServer failed", e)
+            ACTION_STOP -> worker.execute {
+                stopServer()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+                stopSelfResult(startId)
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun startServer(revision: Long) {
-        if (ServerState.status.revision != revision) return
-        // An already-running instance can outlive the Android Service.
-        if (publishReady(revision)) return
-
-        val binary = RootShell.packagedBinary(this)
-        if (!binary.isFile) {
-            fail(revision, "APK 中缺少 WebScrcpy 二进制 (${binary.absolutePath})")
+    private fun startServer() {
+        if (ServerState.status.phase == Phase.STARTING) return
+        if (isReady()) {
+            publish(Status(Phase.RUNNING))
             return
         }
-
-        if (detectRunning()) {
-            awaitReady(revision, 5000)
-            return
-        }
-        if (ServerState.status.revision != revision) return
-
-        val remote = RootShell.REMOTE_BINARY
-        val pin = Prefs(this).pin
-        if (!validPin(pin)) {
-            fail(revision, getString(R.string.invalid_pin))
-            return
-        }
-        val command = "mkdir -p '${RootShell.WORK_DIR}' && " +
-            "cp -f '${binary.absolutePath}' '$remote' && chmod 755 '$remote' && " +
-            "exec '$remote' -host 0.0.0.0 -port $SERVER_PORT -pin $pin"
-
-        ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
-        val started = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
-            .redirectErrorStream(true).start()
-
-        Thread {
-            try {
-                started.inputStream.bufferedReader().forEachLine { ServerState.append(it) }
-            } catch (e: Exception) {
-                ServerState.append("[app] log reader stopped: ${e.message}")
+        ServerState.clearLog()
+        publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
+        try {
+            // The previous service instance may have left a Go process starting.
+            if (detectRunning()) return
+            val binary = RootShell.packagedBinary(this)
+            check(binary.isFile) { "APK 中缺少 WebScrcpy 二进制 (${binary.absolutePath})" }
+            val pin = Prefs(this).pin
+            check(validPin(pin)) { getString(R.string.invalid_pin) }
+            val remote = RootShell.REMOTE_BINARY
+            val command = "mkdir -p '${RootShell.WORK_DIR}' && " +
+                "cp -f '${binary.absolutePath}' '$remote' && chmod 755 '$remote' && " +
+                "exec '$remote' -port $SERVER_PORT -pin $pin"
+            ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
+            val process = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
+                .redirectErrorStream(true).start()
+            kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy log") {
+                try {
+                    process.inputStream.bufferedReader().useLines { it.forEach(ServerState::append) }
+                    ServerState.append("[app] WebScrcpy exited with code ${process.waitFor()}")
+                } catch (e: Exception) {
+                    ServerState.append("[app] log reader stopped: ${e.message}")
+                }
             }
-            val code = try { started.waitFor() } catch (e: InterruptedException) { -1 }
-            // The old process must never overwrite a later start/stop request.
-            ServerState.append("[app] WebScrcpy exited with code $code")
-        }.apply { isDaemon = true; start() }
-
-        awaitReady(revision, 20000, started)
+        } catch (e: Exception) {
+            publish(Status(Phase.ERROR, "启动失败: ${e.message}"))
+        }
     }
 
-    private fun awaitReady(revision: Long, timeoutMs: Long, started: Process? = null) {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (SystemClock.elapsedRealtime() < deadline && ServerState.status.revision == revision) {
-            if (publishReady(revision)) return
-            if (started != null && !started.isAlive && !detectRunning()) {
-                fail(revision, "服务进程提前退出 (exit=${started.exitValue()})")
-                return
-            }
-            Thread.sleep(200)
-        }
-        fail(revision, "WebScrcpy HTTP 未就绪，请确认端口 $SERVER_PORT 未被占用")
-    }
-
-    private fun stopServer(revision: Long) {
+    private fun stopServer() {
+        publish(Status(Phase.STOPPING))
         try {
             RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
             val deadline = SystemClock.elapsedRealtime() + 5000
-            while (detectRunning() && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
-            if (isReady() || detectRunning()) {
-                fail(revision, "服务仍在运行，请查看 Root 权限和日志")
-            } else {
-                ServerState.transition(revision, ServerState.Phase.STOPPED)
-                ServerState.append("[app] WebScrcpy stopped")
+            while (detectRunning()) {
+                check(SystemClock.elapsedRealtime() < deadline) { "服务仍在运行，请查看 Root 权限和日志" }
+                Thread.sleep(200)
             }
+            check(!isReady()) { "服务仍在运行，请查看 Root 权限和日志" }
+            publish(Status())
+            ServerState.append("[app] WebScrcpy stopped")
         } catch (e: Exception) {
-            fail(revision, "停止失败: ${e.message}")
-        }
-    }
-
-    private fun publishReady(revision: Long): Boolean {
-        if (!isReady()) return false
-        if (ServerState.transition(revision, ServerState.Phase.RUNNING)) updateNotification()
-        return true
-    }
-
-    private fun fail(revision: Long, message: String) {
-        val observed = ServerState.status
-        if (observed.revision != revision) return
-        if (observed.phase == ServerState.Phase.STARTING && publishReady(revision)) return
-        if (ServerState.transition(revision, ServerState.Phase.ERROR, message)) {
-            ServerState.append("[app] $message")
+            publish(Status(Phase.ERROR, "停止失败: ${e.message}"))
         }
     }
 
@@ -227,80 +174,58 @@ class WebScrcpyService : Service() {
         }
     }
 
-    private fun updateNotification() {
-        try {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.notify(NOTIFICATION_ID, buildNotification())
-        } catch (e: Exception) {
-            // ignore
-        }
-    }
-
     companion object {
-        const val TAG = "WebScrcpy"
         const val ACTION_START = "io.github.cedar17.webscrcpy.START"
         const val ACTION_STOP = "io.github.cedar17.webscrcpy.STOP"
         private const val EXTRA_FOREGROUND = "foreground"
         private const val CHANNEL_ID = "webscrcpy"
         private const val NOTIFICATION_ID = 4711
 
-        fun start(context: Context) {
-            val revision = ServerState.requestStart() ?: return
-            ServerState.clearLog()
-            val intent = Intent(context, WebScrcpyService::class.java).setAction(ACTION_START)
-            try {
-                context.startService(intent)
-            } catch (e: Exception) {
-                try {
-                    context.startForegroundService(intent.putExtra(EXTRA_FOREGROUND, true))
-                } catch (failure: Exception) {
-                    val message = "启动服务失败: ${failure.message}"
-                    ServerState.transition(revision, ServerState.Phase.ERROR, message)
-                    ServerState.append("[app] $message")
-                }
-            }
-        }
-
-        fun stop(context: Context) {
-            val revision = ServerState.requestStop() ?: return
-            val intent = Intent(context, WebScrcpyService::class.java).setAction(ACTION_STOP)
-            try {
-                context.startService(intent)
-            } catch (e: Exception) {
-                ServerState.transition(revision, ServerState.Phase.ERROR, "停止服务失败: ${e.message}")
-            }
-        }
-
-        private val worker = Executors.newSingleThreadExecutor()
+        private val worker = Executors.newSingleThreadScheduledExecutor()
         private var failedProbes = 0
-        private var nextProbeAt = 0L
-        private var probeQueued = false
 
-        // The UI only requests an observation. All HTTP reconciliation stays here,
-        // including when the Android service was reclaimed but Go is still serving.
-        @Synchronized
-        fun refresh() {
+        init {
+            worker.scheduleWithFixedDelay(::probe, 0, 2, TimeUnit.SECONDS)
+        }
+
+        private fun publish(status: Status) {
+            if (status == ServerState.status) return
+            ServerState.status = status
+            failedProbes = 0
+            status.error?.let { ServerState.append("[app] $it") }
+        }
+
+        private fun probe() {
             val observed = ServerState.status
-            val phase = observed.phase
-            val now = SystemClock.elapsedRealtime()
-            if (phase == ServerState.Phase.STOPPING || probeQueued || now < nextProbeAt) return
-            probeQueued = true
-            nextProbeAt = now + 2000
-            worker.execute {
+            val ready = isReady()
+            if (!ready && observed.phase == Phase.RUNNING && ++failedProbes < 3) return
+            failedProbes = 0
+            publish(observed.observe(ready, SystemClock.elapsedRealtime()))
+        }
+
+        fun start(context: Context) = send(context, ACTION_START)
+
+        fun stop(context: Context) = send(context, ACTION_STOP)
+
+        private fun send(context: Context, action: String) {
+            val intent = Intent(context, WebScrcpyService::class.java).setAction(action)
+            try {
                 try {
-                    if (ServerState.status == observed) {
-                        val ready = isReady()
-                        failedProbes = if (phase == ServerState.Phase.RUNNING && !ready) failedProbes + 1 else 0
-                        if (ready || phase != ServerState.Phase.RUNNING || failedProbes >= 3) {
-                            ServerState.reconcile(observed, ready)
-                            failedProbes = 0
-                        }
-                    }
-                } finally {
-                    synchronized(Companion) { probeQueued = false }
+                    context.startService(intent)
+                } catch (e: Exception) {
+                    if (action != ACTION_START) throw e
+                    context.startForegroundService(intent.putExtra(EXTRA_FOREGROUND, true))
+                }
+            } catch (e: Exception) {
+                worker.execute {
+                    if (!isReady()) publish(Status(Phase.ERROR, "操作失败: ${e.message}"))
                 }
             }
         }
+
+        // Accessing the companion starts health monitoring even if Android
+        // reclaimed the Service and the Go process is still alive.
+        fun observeServer() { worker.execute(::probe) }
 
         private fun isReady(): Boolean {
             val connection = URL("http://127.0.0.1:$SERVER_PORT/healthz")

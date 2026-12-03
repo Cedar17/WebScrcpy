@@ -76,7 +76,7 @@ class MainActivity : Activity() {
         super.onResume()
         checkRoot()
         nextAddressRefresh = 0
-        WebScrcpyService.refresh()
+        WebScrcpyService.observeServer()
         handler.post(tick)
     }
 
@@ -146,7 +146,6 @@ class MainActivity : Activity() {
                 addressView.text = NetUtils.address()
                 nextAddressRefresh = now + 5000
             }
-            WebScrcpyService.refresh()
             handler.postDelayed(this, 500)
         }
     }
