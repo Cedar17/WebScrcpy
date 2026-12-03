@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.Proxy
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import io.github.cedar17.webscrcpy.ServerState.Phase
 import io.github.cedar17.webscrcpy.ServerState.Status
@@ -185,22 +186,32 @@ class WebScrcpyService : Service() {
 
         private val worker = Executors.newSingleThreadScheduledExecutor()
         private var failedProbes = 0
-
-        init {
-            worker.scheduleWithFixedDelay(::probe, 0, 2, TimeUnit.SECONDS)
-        }
+        private var nextProbe: ScheduledFuture<*>? = null
 
         private fun publish(status: Status) {
-            if (status == ServerState.status) return
-            ServerState.status = status
-            failedProbes = 0
-            status.error?.let { ServerState.append("[app] $it") }
+            if (status != ServerState.status) {
+                ServerState.status = status
+                failedProbes = 0
+                status.error?.let { ServerState.append("[app] $it") }
+            }
+            if (status.phase != Phase.STARTING && status.phase != Phase.RUNNING) {
+                nextProbe?.cancel(false)
+                nextProbe = null
+            } else if (nextProbe == null) {
+                nextProbe = worker.schedule({
+                    nextProbe = null
+                    probe()
+                }, 2, TimeUnit.SECONDS)
+            }
         }
 
         private fun probe() {
             val observed = ServerState.status
             val ready = isReady()
-            if (!ready && observed.phase == Phase.RUNNING && ++failedProbes < 3) return
+            if (!ready && observed.phase == Phase.RUNNING && ++failedProbes < 3) {
+                publish(observed)
+                return
+            }
             failedProbes = 0
             publish(observed.observe(ready, SystemClock.elapsedRealtime()))
         }
@@ -225,9 +236,10 @@ class WebScrcpyService : Service() {
             }
         }
 
-        // Accessing the companion starts health monitoring even if Android
-        // reclaimed the Service and the Go process is still alive.
-        fun observeServer() { worker.execute(::probe) }
+        // The app may reopen while a detached Go process is still running.
+        fun observeServer() {
+            worker.execute { if (nextProbe == null) probe() }
+        }
 
         private fun isReady(): Boolean {
             val connection = URL("http://127.0.0.1:$SERVER_PORT/healthz")
