@@ -79,8 +79,8 @@ async function start() {
         return;
     }
     const config = loadStreamConfig();
-    if (config.driver_config.video_codec === 'h265' && !tcpCodecSupported('h265')) {
-        config.driver_config.video_codec = 'h264';
+    if (config.capture.video_codec === 'h265' && !tcpCodecSupported('h265')) {
+        config.capture.video_codec = 'h264';
         showToast('H.265 unavailable in this browser; using H.264.',3000);
     }
     const video = document.getElementById('remoteVideo');
@@ -104,7 +104,7 @@ async function start() {
     let connected = false;
     socket.onopen = () => {
         connected = true;
-        socket.send(JSON.stringify({driver_config: config.driver_config}));
+        socket.send(JSON.stringify(config.capture));
     };
     socket.onerror = () => console.warn('[tcp] websocket error');
     socket.onclose = async event => {
@@ -144,7 +144,7 @@ async function start() {
         }
         const arrival = performance.now();
         const stamp = config.use_local_timestamp ? arrival*1000 : pts;
-        const fps = Math.max(1,Number(config.driver_config.max_fps)||60);
+        const fps = Math.max(1,Number(config.capture.max_fps)||120);
         let duration = s.lastPTS===null ? 1000/fps : (stamp-s.lastPTS)/1000;
         s.lastPTS=stamp;
         // A static screen can have very large PTS gaps; do not create seconds of buffered video.
@@ -176,11 +176,11 @@ async function start() {
                 const caps=msg.capabilities||{};
                 s.canControl = !!caps.can_control;
                 const meta=msg.media_meta||{};
-                const codec=(meta.video_codec||config.driver_config.video_codec||'h264').toLowerCase();
+                const codec=(meta.video_codec||config.capture.video_codec||'h264').toLowerCase();
                 if (!tcpCodecSupported(codec)) { tcpFail(s,'Unsupported stream codec: '+codec,false); return; }
                 s.muxer=new JMuxer({
                     node:video,mode:'video',videoCodec:codec==='h265'?'H265':'H264',
-                    fps:Number(meta.fps)||Number(config.driver_config.max_fps)||60,
+                    fps:Number(meta.fps)||Number(config.capture.max_fps)||120,
                     flushingTime:0,maxDelay:60000,clearBuffer:true,
                     onReady:() => {
                         if (tcpCurrent!==s) return;

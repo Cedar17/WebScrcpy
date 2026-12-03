@@ -47,6 +47,7 @@ const (
 
 var (
 	localEncodersOnce sync.Once
+	localOpus bool
 	localEncoders     []string
 	localNameOnce     sync.Once
 	localName         string
@@ -80,13 +81,6 @@ func dialLocal(ctx context.Context, name string) (net.Conn, error) {
 	}
 }
 
-// toScrcpyArgv builds the argv used to start the scrcpy server locally.
-func toScrcpyArgv(options map[string]string) []string {
-	version := options["Version"]
-	args := []string{"/", "com.genymobile.scrcpy.Server", version}
-	return append(args, scrcpyParamsToArgs(options)...)
-}
-
 // appProcessPath returns the app_process binary of the current abi.
 func appProcessPath() string {
 	if _, err := os.Stat("/system/bin/app_process64"); err == nil {
@@ -106,9 +100,8 @@ func shellQuote(s string) string {
 // main class from the classpath environment prepared by the shell. Executing
 // app_process directly from the Go process makes ART abort with
 // ClassNotFoundException: com.genymobile.scrcpy.Server (verified on Android 16).
-func (da *ScrcpyDriver) startLocalScrcpyServer(options map[string]string) error {
-	classpath := options["CLASSPATH"]
-	argv := toScrcpyArgv(options)
+func (da *ScrcpyDriver) startLocalScrcpyServer(classpath string, args []string) error {
+	argv := append([]string{"/", "com.genymobile.scrcpy.Server", SCRCPY_VERSION}, args...)
 	for i, a := range argv {
 		argv[i] = shellQuote(a)
 	}
@@ -154,7 +147,7 @@ func (da *ScrcpyDriver) stopLocalServer() {
 		<-da.localServerDone
 	}
 	// Deliberately no blanket `pkill -f com.genymobile.scrcpy.Server` here: the
-	// agent may be rebuilt right away (dead pipeline or changed settings) and an
+	// next session may start immediately and an
 	// asynchronous pkill would kill the freshly started server as well.
 }
 
@@ -197,7 +190,8 @@ func readLocalCodecXML() string {
 
 // LocalSupportsOpusAudio reports whether the device exposes an opus encoder.
 func LocalSupportsOpusAudio() bool {
-	return strings.Contains(readLocalCodecXML(), "opus.encoder")
+	LocalVideoEncoderList()
+	return localOpus
 }
 
 // LocalVideoEncoderList parses the on-device media codec configuration files
@@ -205,6 +199,7 @@ func LocalSupportsOpusAudio() bool {
 func LocalVideoEncoderList() []string {
 	localEncodersOnce.Do(func() {
 		content := readLocalCodecXML()
+		localOpus = strings.Contains(content, "opus.encoder")
 		// Only <MediaCodec> entries whose name
 		// contains "encoder" and which are video codecs. This keeps non-encoder
 		// entries (e.g. <Feature name="max-video-encoder-input-buffers">) out of
@@ -253,17 +248,3 @@ func LocalDeviceName() string {
 	return localName
 }
 
-func scrcpyParamsToArgs(params map[string]string) []string {
-	var args []string
-	for k := range params {
-		//如果首字母大写，则跳过
-		if len(k) > 0 && k[0] >= 'A' && k[0] <= 'Z' {
-			continue
-		}
-
-		if v := params[k]; v != "" {
-			args = append(args, fmt.Sprintf("%s=%s", k, v))
-		}
-	}
-	return args
-}

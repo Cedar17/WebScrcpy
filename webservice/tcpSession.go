@@ -125,11 +125,7 @@ func tcpJSON(v any) tcpMessage {
 	return tcpMessage{websocket.TextMessage, data}
 }
 
-type streamConfig struct {
-	DriverConfig map[string]string `json:"driver_config"`
-}
-
-func startDriver(config map[string]string) (*scrcpy.ScrcpyDriver, error) {
+func startDriver(config scrcpy.CaptureConfig) (*scrcpy.ScrcpyDriver, error) {
 	var lastErr error
 	for attempt := 1; attempt <= 3; attempt++ {
 		driver, err := scrcpy.New(config)
@@ -211,11 +207,9 @@ func (s *tcpSession) stop(replaced bool) {
 	s.driver.Stop()
 }
 
-func (wm *WebMaster) joinTCP(config streamConfig, c *tcpClient) (*tcpSession, error) {
-	config.DriverConfig = scrcpy.NormalizeConfig(config.DriverConfig)
-	codec := config.DriverConfig["video_codec"]
-	if codec != "h264" && codec != "h265" {
-		return nil, fmt.Errorf("unsupported TCP video codec %q", codec)
+func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, c *tcpClient) (*tcpSession, error) {
+	if _, err := config.Args("00000000"); err != nil {
+		return nil, err
 	}
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
@@ -226,7 +220,7 @@ func (wm *WebMaster) joinTCP(config streamConfig, c *tcpClient) (*tcpSession, er
 		old.stop(true)
 		wm.session = nil
 	}
-	driver, err := startDriver(config.DriverConfig)
+	driver, err := startDriver(config)
 	if err != nil {
 		return nil, err
 	}
@@ -254,8 +248,9 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 	conn.SetReadLimit(1024 * 1024)
 	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
-	var config streamConfig
+	config := scrcpy.DefaultCaptureConfig()
 	if err := conn.ReadJSON(&config); err != nil {
+		_ = conn.WriteJSON(map[string]any{"status": "error", "message": "Invalid capture configuration"})
 		return
 	}
 	c := newTCPClient(conn)

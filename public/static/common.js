@@ -255,14 +255,14 @@ document.addEventListener('DOMContentLoaded', () => {
 // Each origin has one local device configuration.
 function loadStreamConfig() {
     try {
-        const saved = JSON.parse(localStorage.getItem('webscrcpy_config'));
+        const saved = JSON.parse(localStorage.getItem('webscrcpy_settings'));
         return {
             av_sync: saved?.av_sync ?? false,
             use_local_timestamp: saved?.use_local_timestamp ?? false,
-            driver_config: saved?.driver_config ?? {}
+            capture: saved?.capture ?? {}
         };
     } catch (_) {
-        return {driver_config: {}};
+        return {capture: {}};
     }
 }
 

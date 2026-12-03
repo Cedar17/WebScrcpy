@@ -15,7 +15,7 @@ let config;
 
 function renderBadges() {
     document.getElementById('badges').replaceChildren(...schema.driver.flatMap(field => {
-        const value = config.driver_config[field.name] ?? field.default;
+        const value = config.capture[field.name] ?? field.default;
         if (!field.badge || value === undefined || value === '') return [];
         const badge = document.createElement('span');
         badge.className = 'badge';
@@ -81,7 +81,7 @@ function renderSettings(fields, values, container, prefix) {
 }
 
 settings.addEventListener('click', () => {
-    renderSettings(schema.driver, config.driver_config, 'dynamicSettings', 'driver-');
+    renderSettings(schema.driver, config.capture, 'dynamicSettings', 'driver-');
     renderSettings(playbackFields, config, 'universalSettings', 'playback-');
     dialog.showModal();
 });
@@ -90,7 +90,8 @@ function readSettings(fields, prefix) {
     return Object.fromEntries(fields.flatMap(field => {
         const input = document.getElementById(prefix + field.name);
         if (field.type === 'boolean') return [[field.name, input.checked]];
-        return input.value.trim() ? [[field.name, input.value.trim()]] : [];
+        const value = input.value.trim();
+        return value ? [[field.name, field.type === 'integer' ? Number(value) : value]] : [];
     }));
 }
 
@@ -98,9 +99,9 @@ document.getElementById('saveSettings').addEventListener('click', () => {
     const driver = readSettings(schema.driver, 'driver-');
     config = {
         ...readSettings(playbackFields, 'playback-'),
-        driver_config: Object.fromEntries(Object.entries(driver).map(([key, value]) => [key, String(value)]))
+        capture: driver
     };
-    localStorage.setItem('webscrcpy_config', JSON.stringify(config));
+    localStorage.setItem('webscrcpy_settings', JSON.stringify(config));
     renderBadges();
     dialog.close();
 });

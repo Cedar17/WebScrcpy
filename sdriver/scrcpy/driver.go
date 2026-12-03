@@ -9,7 +9,6 @@ import (
 	"log"
 	"net"
 	"os/exec"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,8 +47,7 @@ type ScrcpyDriver struct {
 }
 
 // 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func New(config map[string]string) (*ScrcpyDriver, error) {
-	var err error
+func New(config CaptureConfig) (*ScrcpyDriver, error) {
 	da := &ScrcpyDriver{
 		VideoChan:   make(chan sdriver.AVBox, 10),
 		AudioChan:   make(chan sdriver.AVBox, 10),
@@ -64,15 +62,14 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	}
 	da.scid = fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:]) & 0x7fffffff)
 
-	config = NormalizeConfig(config)
 
 	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
 	if err != nil {
 		da.cancel()
 		return nil, err
 	}
-	if !LocalSupportsOpusAudio() {
-		config["audio"] = "false"
+	if config.Audio && !LocalSupportsOpusAudio() {
+		config.Audio = false
 		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
 		da.ControlChan <- append([]byte{0x64}, "[scrcpy] Device does not support Opus audio encoding, disabling audio."...)
 	}
@@ -84,62 +81,11 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		}
 	}()
 
-	log.Printf("[scrcpy] driver config: %v", config)
-	max_size, err := strconv.Atoi(config["max_size"])
+	args, err := config.Args(da.scid)
 	if err != nil {
-		max_size = defaultMaxSize
+		return nil, err
 	}
-	max_fps, err := strconv.Atoi(config["max_fps"])
-	if err != nil {
-		max_fps = defaultMaxFPS
-	}
-	video_bit_rate_str := config["video_bit_rate"]
-	video_bit_rate, err := parseBitrate(video_bit_rate_str)
-	if err != nil {
-		return nil, fmt.Errorf("invalid video bit rate: %v", err)
-	}
-	if video_bit_rate <= 0 {
-		// An empty/zero bit rate would be forwarded to scrcpy and the encoder
-		// would not produce any frame (this is what the web UI sends when the
-		// device was never configured), so fall back to a sane default.
-		log.Printf("[scrcpy] invalid video bit rate %q, falling back to 4M", video_bit_rate_str)
-		video_bit_rate = 4_000_000
-		config["video_bit_rate"] = defaultBitrate
-	}
-	// TCP has no SDP negotiation; retain explicitly selected encoder options.
-	video_codec_options := config["video_codec_options"]
-	if video_codec_options != "" {
-		log.Printf("Using user-provided video codec options: %s", video_codec_options)
-	}
-
-	options := map[string]string{
-		"CLASSPATH":           scrcpyServerPath,
-		"Version":             SCRCPY_VERSION,
-		"scid":                da.scid,
-		"max_size":            strconv.Itoa(max_size),
-		"max_fps":             strconv.Itoa(max_fps),
-		"video":               "true",
-		"video_bit_rate":      strconv.Itoa(video_bit_rate),
-		"video_codec":         config["video_codec"],
-		"video_codec_options": video_codec_options, // bitrate-mode=2 to enable CBR
-		"audio":               config["audio"],
-		"control":             config["control"],
-		"cleanup":             "true",
-		"log_level":           "info",
-
-		"video_encoder": config["video_encoder"],
-	}
-	if config["video_encoder"] != "" {
-		log.Printf("Using user-specified video encoder: %s", config["video_encoder"])
-	}
-	if config["new_display"] == "true" {
-		options["new_display"] = fmt.Sprintf("%s/%d", config["resolution"], max_fps)
-		log.Printf("Using new virtual display with resolution %s and max_fps %d", config["resolution"], max_fps)
-	}
-
-	options["tunnel_forward"] = "true"
-	options["send_dummy_byte"] = "false"
-	if err := da.startLocalScrcpyServer(options); err != nil {
+	if err := da.startLocalScrcpyServer(scrcpyServerPath, args); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(da.ctx, LOCAL_CONNECT_TIMEOUT)
@@ -151,8 +97,8 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		socket *net.Conn
 	}{
 		{true, &da.videoConn},
-		{options["audio"] == "true", &da.audioConn},
-		{options["control"] == "true", &da.controlConn},
+		{config.Audio, &da.audioConn},
+		{config.Control, &da.controlConn},
 	} {
 		if !stream.on {
 			continue
@@ -177,6 +123,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		return nil, fmt.Errorf("unexpected video codec %q", codec)
 	}
 	da.mediaMeta.VideoCodec = codec
+	da.mediaMeta.FPS = uint32(config.MaxFPS)
 	if da.audioConn != nil {
 		codec, err := readCodecID(da.audioConn)
 		if err != nil {
@@ -258,36 +205,6 @@ func readCodecID(conn net.Conn) (string, error) {
 	var codec [4]byte
 	_, err := io.ReadFull(conn, codec[:])
 	return string(codec[:]), err
-}
-
-func parseBitrate(bitrateStr string) (int, error) {
-	var bitrate int
-	var multiplier int = 1
-
-	if len(bitrateStr) == 0 {
-		return 0, nil
-	}
-
-	lastChar := bitrateStr[len(bitrateStr)-1]
-	switch lastChar {
-	case 'K', 'k':
-		multiplier = 1000
-		bitrateStr = bitrateStr[:len(bitrateStr)-1]
-	case 'M', 'm':
-		multiplier = 1000000
-		bitrateStr = bitrateStr[:len(bitrateStr)-1]
-	case 'G', 'g':
-		multiplier = 1000000000
-		bitrateStr = bitrateStr[:len(bitrateStr)-1]
-	}
-
-	var err error
-	bitrate, err = strconv.Atoi(bitrateStr)
-	if err != nil {
-		return 0, fmt.Errorf("invalid bitrate format: %s", bitrateStr)
-	}
-
-	return bitrate * multiplier, nil
 }
 
 func (sd *ScrcpyDriver) Start() {

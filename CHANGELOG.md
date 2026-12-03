@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Use a typed capture configuration and direct scrcpy argument list; cache Opus and video encoder probing together and align browser FPS defaults.
+
 - Use native scrcpy control packets directly, validate allowed message types and exact lengths, remove intermediate event objects, and correctly handle clipboard acknowledgements and UHID output framing.
 
 - Replace shared streaming with one active browser session; a new connection takes over, the old browser stops automatic reconnect, and each session starts fresh capture.

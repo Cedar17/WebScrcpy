@@ -2,7 +2,9 @@ package scrcpy
 
 import (
 	_ "embed"
+	"fmt"
 	"strconv"
+	"strings"
 	"webscrcpy/sdriver"
 )
 
@@ -22,6 +24,7 @@ const (
 var scrcpyServerData []byte
 
 func ConfigDescription() []sdriver.ConfigParamDescription {
+	defaults := DefaultCaptureConfig()
 	encoderList := LocalVideoEncoderList()
 
 	return []sdriver.ConfigParamDescription{
@@ -29,7 +32,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "audio",
 			Type:        "boolean",
 			Required:    true,
-			Default:     true,
+			Default:     defaults.Audio,
 			Badge:       true,
 			Description: "enable audio stream",
 		},
@@ -45,7 +48,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "video_codec",
 			Type:        "string",
 			Required:    true,
-			Default:     "h264",
+			Default:     defaults.VideoCodec,
 			Options:     []string{"h264", "h265"},
 			Badge:       true,
 			Description: "video codec to use",
@@ -62,7 +65,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "video_bit_rate",
 			Type:        "string",
 			Required:    true,
-			Default:     defaultBitrate,
+			Default:     defaults.VideoBitrate,
 			Badge:       true,
 			Description: "video bit rate in bits per second, e.g. 20M for 20,000,000 bps",
 		},
@@ -76,14 +79,14 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "max_size",
 			Type:        "integer",
 			Required:    false,
-			Default:     defaultMaxSize,
+			Default:     defaults.MaxSize,
 			Description: "maximum video dimension (width or height) in pixels, e.g. 1920",
 		},
 		{
 			Name:        "max_fps",
 			Type:        "integer",
 			Required:    false,
-			Default:     defaultMaxFPS,
+			Default:     defaults.MaxFPS,
 			Description: "maximum video frames per second, e.g. 60",
 		},
 
@@ -91,7 +94,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "new_display",
 			Type:        "boolean",
 			Required:    false,
-			Default:     false,
+			Default:     defaults.NewDisplay,
 			Description: "whether to create a new virtual display for the session (Android 10+)",
 		},
 		{
@@ -103,20 +106,74 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 	}
 }
 
-// NormalizeConfig gives omitted and explicitly selected defaults the same session identity.
-func NormalizeConfig(config map[string]string) map[string]string {
-	result := map[string]string{
-		"audio": "true", "control": "true", "video_codec": "h264",
-		"video_bit_rate": defaultBitrate, "max_size": strconv.Itoa(defaultMaxSize),
-		"max_fps": strconv.Itoa(defaultMaxFPS), "new_display": "false",
+type CaptureConfig struct {
+	Audio bool `json:"audio"`
+	Control bool `json:"control"`
+	VideoCodec string `json:"video_codec"`
+	VideoEncoder string `json:"video_encoder"`
+	VideoBitrate string `json:"video_bit_rate"`
+	VideoCodecOptions string `json:"video_codec_options"`
+	MaxSize int `json:"max_size"`
+	MaxFPS int `json:"max_fps"`
+	NewDisplay bool `json:"new_display"`
+	Resolution string `json:"resolution"`
+}
+
+func DefaultCaptureConfig() CaptureConfig {
+	return CaptureConfig{Audio: true, Control: true, VideoCodec: "h264", VideoBitrate: defaultBitrate, MaxSize: defaultMaxSize, MaxFPS: defaultMaxFPS}
+}
+
+func parseBitrate(value string) (int64, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		value = defaultBitrate
 	}
-	for _, key := range []string{"audio", "control", "video_codec", "video_bit_rate", "max_size", "max_fps", "new_display", "resolution", "video_encoder", "video_codec_options"} {
-		if value := config[key]; value != "" {
-			result[key] = value
-		}
+	multiplier := int64(1)
+	switch value[len(value)-1] {
+	case 'k', 'K':
+		multiplier = 1000
+	case 'm', 'M':
+		multiplier = 1000000
+	case 'g', 'G':
+		multiplier = 1000000000
 	}
-	if result["new_display"] != "true" {
-		delete(result, "resolution")
+	number := value
+	if multiplier != 1 {
+		number = value[:len(value)-1]
 	}
-	return result
+	n, err := strconv.ParseInt(number, 10, 64)
+	if err != nil || n <= 0 || n > 2147483647/multiplier {
+		return 0, fmt.Errorf("invalid video bitrate %q", value)
+	}
+	return n * multiplier, nil
+}
+
+func (c CaptureConfig) Args(scid string) ([]string, error) {
+	if c.VideoCodec != "h264" && c.VideoCodec != "h265" {
+		return nil, fmt.Errorf("unsupported video codec %q", c.VideoCodec)
+	}
+	if c.MaxSize < 0 || c.MaxFPS < 0 {
+		return nil, fmt.Errorf("max size and FPS must not be negative")
+	}
+	bitrate, err := parseBitrate(c.VideoBitrate)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{
+		"scid=" + scid, "video=true", "cleanup=true", "log_level=info",
+		"tunnel_forward=true", "send_dummy_byte=false",
+		"audio=" + strconv.FormatBool(c.Audio), "control=" + strconv.FormatBool(c.Control),
+		"video_codec=" + c.VideoCodec, "video_bit_rate=" + strconv.FormatInt(bitrate, 10),
+		"max_size=" + strconv.Itoa(c.MaxSize), "max_fps=" + strconv.Itoa(c.MaxFPS),
+	}
+	if c.VideoEncoder != "" {
+		args = append(args, "video_encoder=" + c.VideoEncoder)
+	}
+	if c.VideoCodecOptions != "" {
+		args = append(args, "video_codec_options=" + c.VideoCodecOptions)
+	}
+	if c.NewDisplay {
+		args = append(args, fmt.Sprintf("new_display=%s/%d", c.Resolution, c.MaxFPS))
+	}
+	return args, nil
 }
