@@ -1,8 +1,7 @@
 (function () {
 
     // UHID 鼠标状态
-    let uhidMouseEnabled = false;
-    let uhidMouseInitialized = false;
+
 
 
     let mouseButtons = 0; // bit 0=左键, bit 1=右键, bit 2=中键
@@ -16,43 +15,23 @@
     const UHID_DEVICE_ID = 2;
     const UHID_DEVICE_NAME = "Virtual Mouse";
 
-    function initUHIDMouse() {
-        if (uhidMouseInitialized) {
-            window.isUHIDMouseEnabled = true;
-            console.log("UHID Mouse already initialized");
-            return true;
-        }
-        if (!createUHIDDevice(UHID_DEVICE_ID, UHID_DEVICE_NAME, MOUSE_REPORT_DESCRIPTOR)) return false;
-        uhidMouseInitialized = true;
-        window.isUHIDMouseEnabled = true;
-        console.log("UHID Mouse device created");
-        return true;
-    }
-
     function destroyUHIDMouse() {
-        if (!uhidMouseInitialized) {
-            return;
-        }
-
-        const packet = uhidDestroy(UHID_DEVICE_ID);
-        sendControlMessage(packet);
-        uhidMouseInitialized = false;
-        uhidMouseEnabled = false;
+        destroyUHIDDevice(UHID_DEVICE_ID);
         window.isUHIDMouseEnabled = false;
-        console.log("UHID Mouse device destroyed");
+        mouseButtons = 0;
+        pendingMouseMove = {deltaX: 0, deltaY: 0, wheel: 0};
     }
 
     function toggleUHIDMouse() {
         const btn = document.getElementById('uhidToggleBtn');
-        if (!uhidMouseEnabled) {
-            if (!initUHIDMouse()) return;
-            uhidMouseEnabled = true;
+        if (!window.isUHIDMouseEnabled) {
+            if (!createUHIDDevice(UHID_DEVICE_ID, UHID_DEVICE_NAME, MOUSE_REPORT_DESCRIPTOR)) return;
+            window.isUHIDMouseEnabled = true;
             console.log("UHID Mouse enabled - relative mouse mode");
             requestPointerLock();
             if (btn) btn.classList.add('active');
         } else {
             destroyUHIDMouse();
-            uhidMouseEnabled = false;
             console.log("UHID Mouse disabled - touch mode");
             exitPointerLock();
             if (btn) btn.classList.remove('active');
@@ -61,7 +40,7 @@
     document.querySelector('#uhidToggleBtn').addEventListener('click', toggleUHIDMouse);
 
     function sendMouseMove() {
-        if (!uhidMouseEnabled || !uhidMouseInitialized) return;
+        if (!window.isUHIDMouseEnabled) return;
 
         if (pendingMouseMove.deltaX !== 0 || pendingMouseMove.deltaY !== 0 || pendingMouseMove.wheel !== 0) {
             const packet = createUHIDInputPacket(
@@ -93,7 +72,7 @@
     // ========== UHID 鼠标事件处理 ==========
 
     remoteVideo.addEventListener('mousedown', (event) => {
-        if (!uhidMouseEnabled) return;
+        if (!window.isUHIDMouseEnabled) return;
 
         // 如果未锁定，点击时自动请求锁定
         if (document.pointerLockElement !== remoteVideo &&
@@ -116,7 +95,7 @@
     });
 
     remoteVideo.addEventListener('mouseup', (event) => {
-        if (!uhidMouseEnabled) return;
+        if (!window.isUHIDMouseEnabled) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -132,7 +111,7 @@
     });
 
     remoteVideo.addEventListener('mousemove', (event) => {
-        if (!uhidMouseEnabled) return;
+        if (!window.isUHIDMouseEnabled) return;
 
         // 锁定模式下只信赖 movementX/Y
         let dx = event.movementX;
@@ -150,7 +129,7 @@
 
     // 右键菜单拦截（在 UHID 模式下）
     remoteVideo.addEventListener('contextmenu', (event) => {
-        if (uhidMouseEnabled) {
+        if (window.isUHIDMouseEnabled) {
             event.preventDefault();
             event.stopPropagation();
         }
@@ -159,7 +138,7 @@
     // 滚轮事件已经在 scroll.js 中处理，但我们也可以在 UHID 模式下捕获
     // 注意：需要根据模式选择使用哪种滚轮处理方式
     remoteVideo.addEventListener('wheel', (event) => {
-        if (!uhidMouseEnabled) return; // 让 scroll.js 处理
+        if (!window.isUHIDMouseEnabled) return; // 让 scroll.js 处理
 
         event.preventDefault();
         event.stopPropagation();
@@ -276,8 +255,6 @@
     window.addEventListener('webscrcpy-control-closed', () => {
         destroyUHIDMouse();
         exitPointerLock();
-        mouseButtons = 0;
-        pendingMouseMove = {deltaX: 0, deltaY: 0, wheel: 0};
         document.querySelector('#uhidToggleBtn').classList.remove('active');
     });
 })();

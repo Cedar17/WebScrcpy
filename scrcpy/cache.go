@@ -1,14 +1,12 @@
 package scrcpy
 
-import (
-	"bytes"
-
-)
+import "bytes"
 
 var startCode = []byte{0, 0, 0, 1}
 
 type videoCache struct {
 	params [3][]byte // VPS (HEVC only), SPS, PPS
+	pending bool
 }
 
 // annexB walks NAL units with either a three- or four-byte start code.
@@ -60,6 +58,7 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 		if slot >= 0 && slot < len(da.cache.params) {
 			if !bytes.Equal(da.cache.params[slot], nal) {
 				da.cache.params[slot] = bytes.Clone(nal)
+				da.cache.pending = true
 			}
 			continue
 		}
@@ -67,7 +66,10 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 		frame.Data = append(frame.Data, nal...)
 	}
 	frame.NoDuration = frame.NoDuration || len(frame.Data) == 0
-	if frame.KeyFrame || frame.NoDuration {
+	if frame.NoDuration {
+		da.cache.pending = true
+	}
+	if frame.KeyFrame || da.cache.pending {
 		var params []byte
 		for _, nal := range da.cache.params {
 			if len(nal) > 0 {
@@ -79,6 +81,9 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 	}
 	if frame.KeyFrame {
 		frame.NoDuration = false
+	}
+	if !frame.NoDuration {
+		da.cache.pending = false
 	}
 	return frame
 }

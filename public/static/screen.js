@@ -20,9 +20,7 @@ function fullscreenPlayer() {
 
     if (!document.fullscreenElement && !document.webkitFullscreenElement) {
         const requestMethod = target.requestFullscreen || 
-                              target.webkitRequestFullscreen || 
-                              target.mozRequestFullScreen || 
-                              target.msRequestFullscreen;
+                              target.webkitRequestFullscreen;
 
         if (requestMethod) {
             Promise.resolve(requestMethod.call(target)).catch(err => {
@@ -31,9 +29,7 @@ function fullscreenPlayer() {
         }
     } else {
         const exitMethod = document.exitFullscreen || 
-                           document.webkitExitFullscreen || 
-                           document.mozCancelFullScreen || 
-                           document.msExitFullscreen;
+                           document.webkitExitFullscreen;
 
         if (exitMethod) {
             exitMethod.call(document);
@@ -54,8 +50,6 @@ function handleFullscreenChange() {
 
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-document.addEventListener('mozfullscreenchange', handleFullscreenChange);
-document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
 window.isUHIDMouseEnabled = false;
 // 缓存视频元素的位置和尺寸，避免频繁调用 getBoundingClientRect
@@ -136,7 +130,6 @@ initVideoObserver();
 function requestPointerLock() {
 
     const requestMethod = remoteVideo.requestPointerLock ||
-        remoteVideo.mozRequestPointerLock ||
         remoteVideo.webkitRequestPointerLock;
 
     if (requestMethod) {
@@ -146,7 +139,6 @@ function requestPointerLock() {
 
 function exitPointerLock() {
     const exitMethod = document.exitPointerLock ||
-        document.mozExitPointerLock ||
         document.webkitExitPointerLock;
 
     if (exitMethod) {

@@ -1,10 +1,9 @@
 package scrcpy
 
 import (
-
+	"encoding/binary"
 	"io"
 	"log"
-
 )
 
 type ScrcpyFrameHeader struct {
@@ -14,10 +13,11 @@ type ScrcpyFrameHeader struct {
 	Size       uint32
 }
 
-func (da *Session) convertVideoFrame() {
+func (da *Session) convertVideoFrame(send func(Frame) bool) {
 	var headerBuf [12]byte
 	header := ScrcpyFrameHeader{}
 	var scratch []byte
+	ready := false
 
 	for {
 		// read frame header
@@ -52,13 +52,14 @@ func (da *Session) convertVideoFrame() {
 		}
 
 		frame := da.videoFrame(payloadBuf, header)
-		if len(frame.Data) > 0 {
-			da.sendVideo(frame)
+		ready = ready || frame.KeyFrame
+		if ready && !frame.NoDuration && len(frame.Data) > 0 && !send(frame) {
+			return
 		}
 	}
 }
 
-func (da *Session) convertAudioFrame() {
+func (da *Session) convertAudioFrame(send func(Frame) bool) {
 	var headerBuf [12]byte
 	header := ScrcpyFrameHeader{}
 	for {
@@ -81,16 +82,14 @@ func (da *Session) convertAudioFrame() {
 			da.markDead("音频流中断")
 			return
 		}
-		select {
-		case da.AudioChan <- Frame{Data: payloadBuf, PTS: header.PTS, NoDuration: header.IsConfig}:
-		case <-da.Done():
+		if len(payloadBuf) > 0 && !send(Frame{Data: payloadBuf, PTS: header.PTS, NoDuration: header.IsConfig}) {
 			return
 		}
 
 	}
 }
 
-func (da *Session) transferControlMsg() {
+func (da *Session) transferControlMsg(clipboard func(string) bool) {
 	defer da.markDead("控制通道中断")
 	for {
 		var kind [1]byte
@@ -107,14 +106,11 @@ func (da *Session) transferControlMsg() {
 			if length > 1024*1024 {
 				return
 			}
-			content := make([]byte, int(length)+1)
-			content[0] = 0x17 // browser clipboard feedback
-			if _, err := io.ReadFull(da.controlConn, content[1:]); err != nil {
+			content := make([]byte, int(length))
+			if _, err := io.ReadFull(da.controlConn, content); err != nil {
 				return
 			}
-			select {
-			case da.ControlChan <- content:
-			case <-da.Done():
+			if !clipboard(string(content)) {
 				return
 			}
 		case 1: // clipboard acknowledgement: uint64 sequence
@@ -136,9 +132,3 @@ func (da *Session) transferControlMsg() {
 	}
 }
 
-func (da *Session) sendVideo(frame Frame) {
-	select {
-	case da.VideoChan <- frame:
-	case <-da.Done():
-	}
-}

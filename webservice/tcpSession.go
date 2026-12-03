@@ -15,12 +15,11 @@ import (
 )
 
 // The screen protocol is carried exclusively by a same-origin WebSocket.
-// Server messages: JSON metadata/errors; binary [kind, flags, uint64 PTS us, payload].
+// Server messages: JSON metadata/errors/clipboard; binary [kind, flags, uint64 PTS us, payload].
 // Client binary messages are the validated native scrcpy control packets.
 const (
 	tcpVideo      byte = 1
 	tcpAudio      byte = 2
-	tcpFeedback   byte = 3
 	tcpHeaderSize      = 10
 	tcpWriteWait       = 5 * time.Second
 	tcpPongWait        = 50 * time.Second
@@ -35,8 +34,16 @@ var tcpUpgrader = websocket.Upgrader{
 }
 
 type tcpMessage struct {
-	typ  int
+	typ int
+	header [tcpHeaderSize]byte
 	data []byte
+}
+
+func (m tcpMessage) size() int {
+	if m.typ == websocket.BinaryMessage {
+		return len(m.header) + len(m.data)
+	}
+	return len(m.data)
 }
 
 type tcpClient struct {
@@ -70,10 +77,10 @@ func (c *tcpClient) enqueue(m tcpMessage) bool {
 		c.mu.Unlock()
 		return false
 	}
-	if c.bytes+len(m.data) <= tcpQueueBytes {
+	if c.bytes+m.size() <= tcpQueueBytes {
 		select {
 		case c.queue <- m:
-			c.bytes += len(m.data)
+			c.bytes += m.size()
 			c.mu.Unlock()
 			return true
 		default:
@@ -94,10 +101,10 @@ func (c *tcpClient) writer() {
 			return
 		case m := <-c.queue:
 			c.mu.Lock()
-			c.bytes -= len(m.data)
+			c.bytes -= m.size()
 			c.mu.Unlock()
 			_ = c.conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
-			if err := c.conn.WriteMessage(m.typ, m.data); err != nil {
+			if err := c.write(m); err != nil {
 				return
 			}
 		case <-ticker.C:
@@ -108,28 +115,39 @@ func (c *tcpClient) writer() {
 	}
 }
 
-func tcpMedia(kind byte, box scrcpy.Frame) tcpMessage {
-	data := make([]byte, tcpHeaderSize+len(box.Data))
-	data[0] = kind
-	if box.NoDuration {
-		data[1] = 1
+// Write the header and owned payload directly without assembling a second copy.
+func (c *tcpClient) write(m tcpMessage) error {
+	if m.typ != websocket.BinaryMessage {
+		return c.conn.WriteMessage(m.typ, m.data)
 	}
-	binary.BigEndian.PutUint64(data[2:10], box.PTS)
-	copy(data[tcpHeaderSize:], box.Data)
-	return tcpMessage{websocket.BinaryMessage, data}
+	w, err := c.conn.NextWriter(m.typ)
+	if err != nil { return err }
+	if _, err = w.Write(m.header[:]); err != nil { _ = w.Close(); return err }
+	if _, err = w.Write(m.data); err != nil { _ = w.Close(); return err }
+	return w.Close()
+}
+
+func tcpMedia(kind byte, frame scrcpy.Frame) tcpMessage {
+	m := tcpMessage{typ: websocket.BinaryMessage, data: frame.Data}
+	m.header[0] = kind
+	if frame.NoDuration {
+		m.header[1] = 1
+	}
+	binary.BigEndian.PutUint64(m.header[2:], frame.PTS)
+	return m
 }
 
 func tcpJSON(v any) tcpMessage {
 	data, _ := json.Marshal(v)
-	return tcpMessage{websocket.TextMessage, data}
+	return tcpMessage{typ: websocket.TextMessage, data: data}
 }
 
-func startDriver(config scrcpy.CaptureConfig) (*scrcpy.Session, error) {
+func startCapture(config scrcpy.CaptureConfig) (*scrcpy.Session, error) {
 	var lastErr error
 	for attempt := 1; attempt <= 3; attempt++ {
-		driver, err := scrcpy.New(config)
+		capture, err := scrcpy.New(config)
 		if err == nil {
-			return driver, nil
+			return capture, nil
 		}
 		lastErr = err
 		log.Printf("Failed to initialize scrcpy (attempt %d/3): %v", attempt, err)
@@ -140,59 +158,24 @@ func startDriver(config scrcpy.CaptureConfig) (*scrcpy.Session, error) {
 	return nil, lastErr
 }
 
-func relayFrames(done <-chan struct{}, frames <-chan scrcpy.Frame, send func(scrcpy.Frame)) {
-	for {
-		select {
-		case <-done:
-			return
-		case frame, ok := <-frames:
-			if !ok {
-				return
-			}
-			send(frame)
-		}
-	}
-}
-
 type tcpSession struct {
 	id uint64
 	browser string
-	driver *scrcpy.Session
+	capture *scrcpy.Session
 	client *tcpClient
 }
 
 func (s *tcpSession) start() {
-	d, c := s.driver, s.client
-	d.Start()
+	d, c := s.capture, s.client
+	d.Start(
+		func(frame scrcpy.Frame) bool { return c.enqueue(tcpMedia(tcpVideo, frame)) },
+		func(frame scrcpy.Frame) bool { return c.enqueue(tcpMedia(tcpAudio, frame)) },
+		func(text string) bool { return c.enqueue(tcpJSON(map[string]string{"clipboard": text})) },
+	)
 	go func() {
-		defer c.close()
-		ready := false
-		relayFrames(d.Done(), d.VideoChan, func(box scrcpy.Frame) {
-			// Never begin playback with an interframe or an old cached keyframe.
-			ready = ready || box.KeyFrame
-			if ready {
-				c.enqueue(tcpMedia(tcpVideo, box))
-			}
-		})
+		<-d.Done()
+		c.close()
 	}()
-	go relayFrames(d.Done(), d.AudioChan, func(box scrcpy.Frame) {
-		if len(box.Data) != 0 {
-			c.enqueue(tcpMedia(tcpAudio, box))
-		}
-	})
-	go func() {
-		for {
-			select {
-			case <-d.Done():
-				return
-			case <-c.done:
-				return
-			case data := <-d.ControlChan:
-				c.enqueue(tcpMedia(tcpFeedback, scrcpy.Frame{Data: data}))
-			}
-		}
-	}()
-	d.KeyFrameRequest()
 }
 
 const replacedCloseCode = 4001
@@ -210,7 +193,7 @@ func (s *tcpSession) stop(replaced bool) {
 			websocket.FormatCloseMessage(replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
 	}
 	s.client.close()
-	s.driver.Stop()
+	s.capture.Stop()
 }
 
 func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeover bool, c *tcpClient) (*tcpSession, error) {
@@ -230,13 +213,13 @@ func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeov
 		wm.session = nil
 		wm.restoreBacklight()
 	}
-	driver, err := startDriver(config)
+	capture, err := startCapture(config)
 	if err != nil {
 		return nil, err
 	}
 	wm.sessionID++
-	s := &tcpSession{id: wm.sessionID, browser: browser, driver: driver, client: c}
-	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": driver.Capabilities(), "media_meta": driver.MediaMeta()}))
+	s := &tcpSession{id: wm.sessionID, browser: browser, capture: capture, client: c}
+	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": capture.Capabilities(), "media_meta": capture.MediaMeta()}))
 	wm.session = s
 	s.start()
 	return s, nil
@@ -279,6 +262,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer wm.leaveTCP(s)
 	go c.writer()
+	_ = s.capture.KeyFrameRequest()
 	_ = conn.SetReadDeadline(time.Now().Add(tcpPongWait))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(tcpPongWait)) })
 	for {
@@ -289,7 +273,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		if typ != websocket.BinaryMessage || len(data) == 0 {
 			continue
 		}
-		if err := s.driver.WriteControl(data); err != nil {
+		if err := s.capture.WriteControl(data); err != nil {
 			log.Printf("[tcp] control event rejected: %v", err)
 		}
 	}

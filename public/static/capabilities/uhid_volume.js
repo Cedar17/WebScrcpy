@@ -46,7 +46,7 @@
 
     window.uhidVolumePress = function (direction) {
         if (!controlReady()) return false;
-        const channel = window.controlChannel;
+        const channel = controlSocket();
         const fresh = boundChannel !== channel;
         if (fresh) {
             if (!createUHIDDevice(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT)) return false;
@@ -55,7 +55,7 @@
         const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
         const start = fresh ? 150 : 0;
         const send = value => {
-            if (window.controlChannel === channel && controlReady()) {
+            if (controlSocket() === channel && controlReady()) {
                 sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(value)));
             }
         };

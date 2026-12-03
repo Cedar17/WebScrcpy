@@ -8,18 +8,25 @@ let tcpReconnect = null;
 let tcpStopped = false;
 const browserID = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 
-function sendControlMessage(msg) {
-    const channel = window.controlChannel;
-    return channel?.readyState === 'open' && channel.send(msg) === true;
+function controlSocket() {
+    const s = tcpCurrent;
+    return s?.ready && s.canControl && s.socket.readyState === WebSocket.OPEN ? s.socket : null;
 }
 
-function tcpFeedback(data) {
-    if (!data.length) return;
-    const message = new TextDecoder().decode(data.subarray(1));
-    if (data[0] === 0x17) {
-        if (navigator.clipboard) navigator.clipboard.writeText(message).catch(() => tcpCopyFallback(message));
-        else tcpCopyFallback(message);
-    } else if (data[0] === 0x64) showToast(message, 3000);
+function sendControlMessage(data) {
+    const socket = controlSocket();
+    if (!socket) return false;
+    if (socket.bufferedAmount > 1024*1024) {
+        tcpFail(tcpCurrent, 'TCP control connection congested');
+        return false;
+    }
+    socket.send(data);
+    return true;
+}
+
+function copyDeviceClipboard(message) {
+    if (navigator.clipboard) navigator.clipboard.writeText(message).catch(() => tcpCopyFallback(message));
+    else tcpCopyFallback(message);
 }
 function tcpCopyFallback(message) {
     const field = document.createElement('textarea');
@@ -88,21 +95,8 @@ async function start(takeover = true) {
     video.srcObject = null;
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/screen/ws');
     socket.binaryType = 'arraybuffer';
-    const s = {socket,muxer:null,audio:null,ready:false,lastPTS:null,lastArrival:null,params:[],paramBytes:0,queue:[],queueBytes:0,opened:Date.now(),watchdog:null,firstFrame:false};
+    const s = {socket,muxer:null,audio:null,ready:false,lastPTS:null,lastArrival:null,queue:[],queueBytes:0,opened:Date.now(),watchdog:null,firstFrame:false,uhid:new Set()};
     tcpCurrent = s;
-    window.controlChannel = {
-        get readyState() { return tcpCurrent === s && s.ready && s.canControl && socket.readyState===WebSocket.OPEN ? 'open':'closed'; },
-        get bufferedAmount() { return socket.bufferedAmount; },
-        send(data) {
-            if (this.readyState !== 'open') return false;
-            if (socket.bufferedAmount > 1024*1024) {
-                tcpFail(s,'TCP control connection congested');
-                return false;
-            }
-            socket.send(data);
-            return true;
-        }
-    };
     let connected = false;
     socket.onopen = () => {
         connected = true;
@@ -129,21 +123,7 @@ async function start(takeover = true) {
         }
         tcpFail(s, i18n.t('connection_disconnected'));
     };
-    function feedVideo(payload, pts, flags) {
-        if (flags & 1) {
-            s.paramBytes += payload.length;
-            if (s.paramBytes > 1024*1024) throw Error('Oversized video configuration');
-            s.params.push(payload.slice());
-            return;
-        }
-        if (s.params.length) {
-            const frame = new Uint8Array(s.paramBytes+payload.length);
-            let off=0;
-            for (const p of s.params) { frame.set(p,off); off+=p.length; }
-            frame.set(payload,off);
-            payload=frame;
-            s.params=[]; s.paramBytes=0;
-        }
+    function feedVideo(payload, pts) {
         const arrival = performance.now();
         const stamp = config.use_local_timestamp ? arrival*1000 : pts;
         const fps = Math.max(1,Number(config.capture.max_fps)||120);
@@ -173,12 +153,14 @@ async function start(takeover = true) {
         try {
             if (typeof event.data==='string') {
                 const msg=JSON.parse(event.data);
+                if (typeof msg.clipboard === 'string') { copyDeviceClipboard(msg.clipboard); return; }
                 if (msg.session) s.id = msg.session;
                 if (msg.status==='error') { tcpFail(s,msg.message,false); return; }
                 if (msg.stage!=='tcp_metainfo' || s.muxer) return;
                 const caps=msg.capabilities||{};
                 s.canControl = !!caps.can_control;
                 const meta=msg.media_meta||{};
+                if (meta.warning) showToast(meta.warning, 3000);
                 const codec=(meta.video_codec||config.capture.video_codec||'h264').toLowerCase();
                 if (!tcpCodecSupported(codec)) { tcpFail(s,'Unsupported stream codec: '+codec,false); return; }
                 s.muxer=new JMuxer({
@@ -207,9 +189,8 @@ async function start(takeover = true) {
             if(data.length<10) return;
             const pts=Number(new DataView(data.buffer,data.byteOffset,data.byteLength).getBigUint64(2,false));
             const payload=data.subarray(10);
-            if(data[0]===1 && s.muxer) feedVideo(payload,pts,data[1]);
+            if(data[0]===1 && s.muxer) feedVideo(payload,pts);
             else if(data[0]===2 && s.audio) s.audio.feed(payload,pts,!!(data[1]&1));
-            else if(data[0]===3) tcpFeedback(payload);
         } catch(e) { console.error('[tcp]',e); tcpFail(s,e.message); }
     };
     s.watchdog=setInterval(()=>{
@@ -248,7 +229,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 
 function controlReady() {
-    return window.controlChannel?.readyState === 'open';
+    return controlSocket() !== null;
 }
 
 function setControlAvailable(available) {
@@ -302,6 +283,14 @@ function activeSessionID() {
 
 function createUHIDDevice(id, name, descriptor, vendor, product) {
     if (!controlReady()) return false;
-    sendControlMessage(uhidDestroy(id));
-    return sendControlMessage(uhidCreate(id, name, descriptor, vendor, product));
+    const s = tcpCurrent;
+    if (s.uhid.has(id)) return true;
+    if (!sendControlMessage(uhidCreate(id, name, descriptor, vendor, product))) return false;
+    s.uhid.add(id);
+    return true;
+}
+
+function destroyUHIDDevice(id) {
+    const s = tcpCurrent;
+    if (s?.uhid.delete(id)) sendControlMessage(uhidDestroy(id));
 }

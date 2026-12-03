@@ -5,7 +5,6 @@
     const UHID_KEYBOARD_NAME = "Virtual Keyboard";
 
     window.uhidKeyboardEnabled = false;
-    let uhidKeyboardInitialized = false;
 
     // 记录当前按下的键 (HID Usage IDs)
     let pressedKeys = new Set();
@@ -77,37 +76,23 @@
         'ControlRight': 0x10, 'ShiftRight': 0x20, 'AltRight': 0x40, 'MetaRight': 0x80
     };
 
-    function initUHIDKeyboard() {
-        if (uhidKeyboardInitialized) return true;
-        if (!createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) return false;
-        uhidKeyboardInitialized = true;
-        console.log("UHID Keyboard device created");
-        return true;
-    }
-
     function destroyUHIDKeyboard() {
-        if (!uhidKeyboardInitialized) return;
-
-        const packet = uhidDestroy(UHID_KEYBOARD_ID);
-        sendControlMessage(packet);
-        uhidKeyboardInitialized = false;
+        destroyUHIDDevice(UHID_KEYBOARD_ID);
         pressedKeys.clear();
         currentModifiers = 0;
         window.uhidKeyboardEnabled = false;
-        console.log("UHID Keyboard device destroyed");
     }
 
     function toggleUHIDKeyboard() {
         const btn = document.getElementById('uhidKeyboardToggleBtn');
         if (!window.uhidKeyboardEnabled) {
-            if (!initUHIDKeyboard()) return;
+            if (!createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) return;
             window.uhidKeyboardEnabled = true;
             console.log("UHID Keyboard enabled");
             if (btn) btn.classList.add('active');
             showVirtualKeyboard();
         } else {
             destroyUHIDKeyboard();
-            window.uhidKeyboardEnabled = false;
             console.log("UHID Keyboard disabled");
             if (btn) btn.classList.remove('active');
             hideVirtualKeyboard();
@@ -117,7 +102,7 @@
     document.querySelector('#uhidKeyboardToggleBtn').addEventListener('click', toggleUHIDKeyboard);
 
     function sendKeyboardReport() {
-        if (!window.uhidKeyboardEnabled || !uhidKeyboardInitialized) return;
+        if (!window.uhidKeyboardEnabled) return;
 
         const packet = createUHIDKeyboardInputPacket(currentModifiers, Array.from(pressedKeys));
             sendControlMessage(packet);

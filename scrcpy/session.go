@@ -12,8 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-
 )
 
 // Frame owns its media payload; the consumer may retain it.
@@ -28,6 +26,7 @@ type MediaMeta struct {
 	VideoCodec string `json:"video_codec"`
 	FPS uint32 `json:"fps"`
 	AudioCodec string `json:"audio_codec"`
+	Warning string `json:"warning,omitempty"`
 }
 
 type Capabilities struct {
@@ -37,10 +36,6 @@ type Capabilities struct {
 
 // Session owns one local scrcpy process and its sockets.
 type Session struct {
-	VideoChan   chan Frame
-	AudioChan   chan Frame
-	ControlChan chan []byte
-
 	mediaMeta MediaMeta
 
 	videoConn   net.Conn
@@ -66,12 +61,7 @@ type Session struct {
 
 // 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
 func New(config CaptureConfig) (*Session, error) {
-	da := &Session{
-		VideoChan:   make(chan Frame, 10),
-		AudioChan:   make(chan Frame, 10),
-		ControlChan: make(chan []byte, 10),
-
-	}
+	da := &Session{}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
 	var id [4]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -79,7 +69,6 @@ func New(config CaptureConfig) (*Session, error) {
 		return nil, err
 	}
 	da.scid = fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:]) & 0x7fffffff)
-
 
 	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
 	if err != nil {
@@ -89,7 +78,7 @@ func New(config CaptureConfig) (*Session, error) {
 	if config.Audio && !LocalSupportsOpusAudio() {
 		config.Audio = false
 		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
-		da.ControlChan <- append([]byte{0x64}, "[scrcpy] Device does not support Opus audio encoding, disabling audio."...)
+		da.mediaMeta.Warning = "Device does not support Opus audio encoding; audio disabled."
 	}
 
 	setupOK := false
@@ -166,17 +155,12 @@ func New(config CaptureConfig) (*Session, error) {
 	return da, nil
 }
 
-
 // markDead flags the session as broken exactly once.
 func (da *Session) markDead(reason string) {
 	if da.dead.CompareAndSwap(false, true) {
 		log.Printf("[scrcpy] session is dead: %s", reason)
 		da.cancel()
-		// Non blocking: tell the connected browsers why the stream stopped.
-		select {
-		case da.ControlChan <- append([]byte{0x64}, ("[scrcpy] " + reason + "，请重新连接")...):
-		default:
-		}
+
 	}
 }
 
@@ -197,16 +181,15 @@ func readCodecID(conn net.Conn) (string, error) {
 	return string(codec[:]), err
 }
 
-func (sd *Session) Start() {
-	log.Println("Session: Start called")
-	if sd.videoConn != nil {
-		go sd.convertVideoFrame()
-	}
+// Start the three readers. Each callback transfers ownership of its payload to
+// the sole consumer; false means the browser has closed or its queue is full.
+func (sd *Session) Start(video, audio func(Frame) bool, clipboard func(string) bool) {
+	go sd.convertVideoFrame(video)
 	if sd.audioConn != nil {
-		go sd.convertAudioFrame()
+		go sd.convertAudioFrame(audio)
 	}
 	if sd.controlConn != nil {
-		go sd.transferControlMsg()
+		go sd.transferControlMsg(clipboard)
 	}
 }
 

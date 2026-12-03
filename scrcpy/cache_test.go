@@ -28,3 +28,16 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 		})
 	}
 }
+
+func TestParameterUpdatePrecedesNextFrame(t *testing.T) {
+	d := &Session{mediaMeta: MediaMeta{VideoCodec: "h264"}}
+	d.videoFrame([]byte{0, 0, 1, 0x68, 0xce}, ScrcpyFrameHeader{IsConfig: true})
+	picture := []byte{0, 0, 0, 1, 0x41, 0x22}
+	frame := d.videoFrame(picture, ScrcpyFrameHeader{PTS: 10})
+	if frame.NoDuration || !bytes.HasPrefix(frame.Data, []byte{0, 0, 0, 1, 0x68, 0xce}) {
+		t.Fatalf("missing updated parameter set: %x", frame.Data)
+	}
+	if next := d.videoFrame(picture, ScrcpyFrameHeader{PTS: 20}); !bytes.Equal(next.Data, picture) {
+		t.Fatalf("unexpected repeated parameter set: %x", next.Data)
+	}
+}
