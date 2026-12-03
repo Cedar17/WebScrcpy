@@ -23,20 +23,13 @@ func main() {
 	port := flag.String("port", "8079", "server port")
 	pin := flag.String("pin", "", "initial PIN for web access")
 	flag.Parse()
-	// pin should be 6 digits and only digits
-	if *pin != "" {
-		if len(*pin) != 6 {
-			log.Fatal("PIN must be exactly 6 digits")
-		}
-		for _, ch := range *pin {
-			if ch < '0' || ch > '9' {
-				log.Fatal("PIN must contain only digits")
-			}
-		}
+	if len(*pin) != 6 {
+		log.Fatal("PIN must be exactly 6 digits")
 	}
-
-	if *pin == "" {
-		log.Println("Warning: no PIN is configured; web access is unauthenticated.")
+	for _, ch := range *pin {
+		if ch < '0' || ch > '9' {
+			log.Fatal("PIN must contain only digits")
+		}
 	}
 
 	log.Println("WebScrcpy: local Android mode (root, no adb)")

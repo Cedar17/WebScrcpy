@@ -262,14 +262,10 @@ document.addEventListener('DOMContentLoaded', () => {
     i18n.apply();
 });
 
-// Read the one local configuration. Older browsers stored it under the phone model.
-function loadStreamConfig(model) {
+// Each origin has one local device configuration.
+function loadStreamConfig() {
     try {
-        let saved = JSON.parse(localStorage.getItem('webscrcpy_config'));
-        if (!saved) {
-            const old = JSON.parse(localStorage.getItem('webscreen_device_configs')) ?? {};
-            saved = old[model] ?? Object.values(old)[0];
-        }
+        const saved = JSON.parse(localStorage.getItem('webscrcpy_config'));
         return {
             av_sync: saved?.av_sync ?? false,
             use_local_timestamp: saved?.use_local_timestamp ?? false,

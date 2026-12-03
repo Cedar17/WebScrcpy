@@ -116,7 +116,7 @@ async function loadLocalDevice() {
         schema = await response.json();
         delete deviceName.dataset.i18n;
         deviceName.textContent = deviceName.title = schema.name;
-        config = loadStreamConfig(schema.name);
+        config = loadStreamConfig();
         renderBadges();
         settings.disabled = stream.disabled = false;
     } catch (error) {

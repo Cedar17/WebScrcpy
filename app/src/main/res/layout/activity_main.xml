@@ -80,18 +80,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:textIsSelectable="true"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackground"
                 android:textColor="@color/accent"
                 android:textSize="15sp" />
 
-            <Button
-                android:id="@+id/copyButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/button_bg"
-                android:text="@string/action_copy"
-                android:textColor="@color/text_primary" />
         </LinearLayout>
 
         <!-- Options -->

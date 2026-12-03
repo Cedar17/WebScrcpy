@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// A session authorizes new HTTP requests and WebSocket handshakes; established streams are not interrupted.
 const sessionLifetime = 2 * time.Hour
 
 type unlockAttempt struct {
@@ -17,9 +18,6 @@ type unlockAttempt struct {
 }
 
 func (wm *WebMaster) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
-	if wm.pin == "" {
-		return next
-	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie("auth_token"); err == nil {
 			wm.authMu.Lock()

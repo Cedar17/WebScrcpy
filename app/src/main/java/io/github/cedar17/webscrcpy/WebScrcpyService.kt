@@ -96,10 +96,14 @@ class WebScrcpyService : Service() {
         if (ServerState.status.revision != revision) return
 
         val remote = RootShell.REMOTE_BINARY
-        val pinArg = prefs.pin.takeIf { it.matches(Regex("[0-9]{6}")) }?.let { " -pin $it" }.orEmpty()
+        val pin = prefs.pin
+        if (!validPin(pin)) {
+            fail(revision, getString(R.string.invalid_pin))
+            return
+        }
         val command = "mkdir -p '${RootShell.WORK_DIR}' && " +
             "cp -f '${binary.absolutePath}' '$remote' && chmod 755 '$remote' && " +
-            "exec '$remote' -host 0.0.0.0 -port $SERVER_PORT$pinArg"
+            "exec '$remote' -host 0.0.0.0 -port $SERVER_PORT -pin $pin"
 
         ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
         val started = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
@@ -243,7 +247,7 @@ class WebScrcpyService : Service() {
         const val ACTION_START = "io.github.cedar17.webscrcpy.START"
         const val ACTION_STOP = "io.github.cedar17.webscrcpy.STOP"
         private const val EXTRA_FOREGROUND = "foreground"
-        private const val CHANNEL_ID = "webscreen"
+        private const val CHANNEL_ID = "webscrcpy"
         private const val NOTIFICATION_ID = 4711
 
         fun start(context: Context) {

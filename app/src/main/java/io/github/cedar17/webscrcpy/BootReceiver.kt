@@ -11,8 +11,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         val prefs = Prefs(context)
-        if (!prefs.autoStart) {
-            Log.i(TAG, "auto start disabled, nothing to do")
+        if (!prefs.autoStart || !validPin(prefs.pin)) {
+            Log.i(TAG, "auto start disabled or PIN not configured")
             return
         }
         try {

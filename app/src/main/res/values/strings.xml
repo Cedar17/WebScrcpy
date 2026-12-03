@@ -15,13 +15,12 @@
     <string name="server_stopped">● 已停止</string>
     <string name="server_error">● 启动失败：%1$s</string>
 
-    <string name="label_address">访问地址</string>
-    <string name="action_copy">复制地址</string>
+    <string name="label_address">访问地址（点击复制）</string>
     <string name="copied">已复制：%1$s</string>
 
-    <string name="label_pin">PIN（可选，6 位数字）</string>
-    <string name="pin_hint">留空则无需 PIN，启动时生效</string>
-    <string name="invalid_pin">PIN 必须是 6 位数字，或留空</string>
+    <string name="label_pin">PIN（6 位数字）</string>
+    <string name="pin_hint">输入 6 位数字，启动时生效</string>
+    <string name="invalid_pin">PIN 必须是 6 位数字</string>
     <string name="label_autostart">开机自动启动</string>
 
     <string name="action_start">启动 WebScrcpy</string>

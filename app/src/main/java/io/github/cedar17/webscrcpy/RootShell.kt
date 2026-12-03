@@ -21,7 +21,7 @@ object RootShell {
 
     const val WORK_DIR = "/data/local/tmp/webscrcpy"
     const val REMOTE_BINARY = "$WORK_DIR/webscrcpy"
-    const val PROCESS_PATTERN = "[w]ebscreen/webscrcpy"
+    const val PROCESS_PATTERN = "$WORK_DIR/[w]ebscrcpy"
 
     // Absolute paths first: /system/bin is not always part of an app's PATH.
     private val SU_CANDIDATES = listOf(

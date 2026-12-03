@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Fix renamed root process detection and stopping; require a six-digit PIN before starting, remove legacy browser configuration migration, and copy the URL by tapping it.
+
 - Remove the nonfunctional automatic rotation path; keep explicit device rotation.
 - Refine player toolbar, manual reconnect, shared privacy-control feedback, and native button/log presentation.
 - Polish PIN entry, localized lockout countdown, device-loading/retry controls, and expired-session recovery while retaining the existing UI layout.

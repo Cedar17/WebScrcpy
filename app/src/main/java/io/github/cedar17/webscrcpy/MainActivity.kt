@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             prefs.autoStart = checked
         }
 
-        findViewById<Button>(R.id.copyButton).setOnClickListener { copyAddress() }
+        addressView.setOnClickListener { copyAddress() }
         startButton.setOnClickListener { onStartClicked() }
         stopButton.setOnClickListener { onStopClicked() }
         findViewById<Button>(R.id.clearLogButton).setOnClickListener {
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
 
     private fun startServerNow() {
         val pin = pinInput.text.toString().trim()
-        if (pin.isNotEmpty() && (pin.length != 6 || !pin.all { it in '0'..'9' })) {
+        if (!validPin(pin)) {
             toast(getString(R.string.invalid_pin))
             return
         }

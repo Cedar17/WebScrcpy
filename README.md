@@ -8,7 +8,7 @@
 
 1. Download the Android arm64 APK from [Releases](https://github.com/Cedar17/WebScrcpy/releases) or the Build APK Actions artifact for development builds.
 2. Install on a rooted Android 8+ device and grant root.
-3. Configure a PIN, start the service and open the displayed HTTP URL (default port 8079) in your browser.
+3. Configure a six-digit PIN, start the service and open the displayed HTTP URL (default port 8079) in your browser.
 4. Start streaming from the local device page. H.264 is recommended; H.265 and Opus audio depend on browser and device support.
 
 ## Architecture
@@ -40,7 +40,7 @@ The checked-in `public/static/ui.css` is generated with Tailwind CSS 3.4.17 from
 
 ## Security and compatibility
 
-HTTP/WS is unencrypted. Configure a PIN and use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
+HTTP/WS is unencrypted. A six-digit PIN is required. Authentication lasts two hours for new requests and reconnects; established streams can continue. Use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
 
 ## Credits and license
 
