@@ -10,7 +10,6 @@ var startCode = []byte{0, 0, 0, 1}
 
 type videoCache struct {
 	params [3][]byte // VPS (HEVC only), SPS, PPS
-	key    sdriver.AVBox
 }
 
 // annexB walks NAL units with either a three- or four-byte start code.
@@ -65,7 +64,6 @@ func (da *ScrcpyDriver) videoFrame(payload []byte, header ScrcpyFrameHeader) sdr
 		if slot >= 0 && slot < len(da.cache.params) {
 			if !bytes.Equal(da.cache.params[slot], nal) {
 				da.cache.params[slot] = bytes.Clone(nal)
-				da.cache.key = sdriver.AVBox{}
 				if slot == 1 {
 					da.updateVideoMetaFromSPS(nal, da.mediaMeta.VideoCodec)
 				}
@@ -88,13 +86,7 @@ func (da *ScrcpyDriver) videoFrame(payload []byte, header ScrcpyFrameHeader) sdr
 	}
 	if frame.KeyFrame {
 		frame.NoDuration = false
-		da.cache.key = frame
 	}
 	return frame
 }
 
-func (da *ScrcpyDriver) CachedKeyFrame() sdriver.AVBox {
-	da.cacheMutex.RLock()
-	defer da.cacheMutex.RUnlock()
-	return da.cache.key
-}

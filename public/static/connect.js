@@ -107,8 +107,12 @@ async function start() {
         socket.send(JSON.stringify({driver_config: config.driver_config}));
     };
     socket.onerror = () => console.warn('[tcp] websocket error');
-    socket.onclose = async () => {
+    socket.onclose = async event => {
         if (tcpCurrent !== s) return;
+        if (event.code === 4001) {
+            tcpFail(s, i18n.t('session_replaced'), false);
+            return;
+        }
         // A rejected WebSocket handshake does not expose the HTTP status.
         if (!connected) {
             try {

@@ -57,8 +57,7 @@ func (wm *WebMaster) Close() {
 	defer wm.tcpMu.Unlock()
 	wm.closing = true
 	if s := wm.session; s != nil {
-		s.finish()
-		s.driver.Stop()
+		s.stop(false)
 		wm.session = nil
 	}
 }

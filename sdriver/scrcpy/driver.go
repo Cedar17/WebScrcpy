@@ -2,6 +2,7 @@ package scrcpy
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -21,10 +22,6 @@ type ScrcpyDriver struct {
 	AudioChan   chan sdriver.AVBox
 	ControlChan chan sdriver.Event
 
-	// LinearBuffer 管理器
-	videoBuffer *comm.LinearBuffer
-	audioBuffer *comm.LinearBuffer
-
 	mediaMeta sdriver.MediaMeta
 
 	videoConn   net.Conn
@@ -39,6 +36,7 @@ type ScrcpyDriver struct {
 
 	// handle of the locally started scrcpy server
 	localServerCmd *exec.Cmd
+	localServerDone chan struct{}
 
 	// dead becomes true as soon as the scrcpy session is gone, so that a new
 	// session rebuilds the pipeline instead of reusing a dead one.
@@ -56,12 +54,14 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		AudioChan:   make(chan sdriver.AVBox, 10),
 		ControlChan: make(chan sdriver.Event, 10),
 
-		videoBuffer: comm.NewLinearBuffer(0),
-		audioBuffer: comm.NewLinearBuffer(4 * 1024 * 1024), // 4MB 音频缓冲区
-
-		scid: "00000000",
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
+	var id [4]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		da.cancel()
+		return nil, err
+	}
+	da.scid = fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:]) & 0x7fffffff)
 
 	config = NormalizeConfig(config)
 
@@ -200,13 +200,6 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	return da, nil
 }
 
-// Alive reports whether the scrcpy session is still usable. A driver becomes
-// dead when the scrcpy server exits or one of the stream connections breaks
-// (e.g. the UHID controller error that kills the server), and must not be
-// reused for a new session in that case.
-func (da *ScrcpyDriver) Alive() bool {
-	return !da.dead.Load()
-}
 
 // markDead flags the session as broken exactly once.
 func (da *ScrcpyDriver) markDead(reason string) {
@@ -246,7 +239,6 @@ func (da *ScrcpyDriver) updateSize(width, height uint32) {
 	if da.mediaMeta.Width != width || da.mediaMeta.Height != height {
 		da.mediaMeta.Width = width
 		da.mediaMeta.Height = height
-		da.cache.key = sdriver.AVBox{}
 	}
 }
 

@@ -204,7 +204,6 @@
     }
 
     // ==================== 屏幕虚拟键盘面板 ====================
-    // 与 uhid_gamepad.js 保持一致的做法：自注入样式 + createElement 构建面板，
     // 点侧边栏的 UHID Keyboard 按钮显示/隐藏。按键直接注入 UHID 键盘的同一套状态
     // (pressedKeys / currentModifiers) 并复用 sendKeyboardReport()，不新增任何协议。
 

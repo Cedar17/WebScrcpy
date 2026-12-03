@@ -131,8 +131,10 @@ func (da *ScrcpyDriver) startLocalScrcpyServer(options map[string]string) error 
 		return fmt.Errorf("start scrcpy server failed: %v", err)
 	}
 	da.localServerCmd = cmd
+	da.localServerDone = make(chan struct{})
 
 	go func() {
+		defer close(da.localServerDone)
 		err := cmd.Wait()
 		if err != nil {
 			log.Printf("[scrcpy] local scrcpy server exited: %v", err)
@@ -148,9 +150,8 @@ func (da *ScrcpyDriver) startLocalScrcpyServer(options map[string]string) error 
 // stopLocalServer stops the locally started scrcpy server.
 func (da *ScrcpyDriver) stopLocalServer() {
 	if da.localServerCmd != nil && da.localServerCmd.Process != nil {
-		if err := da.localServerCmd.Process.Kill(); err != nil {
-			log.Printf("[scrcpy] kill scrcpy server failed: %v", err)
-		}
+		_ = da.localServerCmd.Process.Kill()
+		<-da.localServerDone
 	}
 	// Deliberately no blanket `pkill -f com.genymobile.scrcpy.Server` here: the
 	// agent may be rebuilt right away (dead pipeline or changed settings) and an

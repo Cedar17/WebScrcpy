@@ -8,7 +8,7 @@
  *
  * 协议：复用前端 → Go 的自定义 dataChannel 消息（见 sdriver/scrcpy/control.go）
  *   12 = UHID_CREATE, 13 = UHID_INPUT, 14 = UHID_DESTROY
- *   设备号：1=键盘(uhid_keyboard.js) 2=鼠标(uhid_mouse.js) 4=手柄(uhid_gamepad.js)
+ *   设备号：1=键盘(uhid_keyboard.js) 2=鼠标(uhid_mouse.js)
  *          → 本设备固定用 3
  *
  * report（1 字节）：bit0 = Volume Increment，bit1 = Volume Decrement

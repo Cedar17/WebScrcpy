@@ -18,6 +18,7 @@ type ScrcpyFrameHeader struct {
 func (da *ScrcpyDriver) convertVideoFrame() {
 	var headerBuf [12]byte
 	header := ScrcpyFrameHeader{}
+	var scratch []byte
 
 	for {
 		// read frame header
@@ -46,7 +47,10 @@ func (da *ScrcpyDriver) convertVideoFrame() {
 			da.markDead("视频帧过大")
 			return
 		}
-		payloadBuf := da.videoBuffer.Get(frameSize)
+		if cap(scratch) < frameSize {
+			scratch = make([]byte, frameSize)
+		}
+		payloadBuf := scratch[:frameSize]
 
 		if _, err := io.ReadFull(da.videoConn, payloadBuf); err != nil {
 			log.Println("Failed to read video frame payload:", err)
@@ -77,7 +81,7 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 			da.markDead("音频帧过大")
 			return
 		}
-		payloadBuf := da.audioBuffer.Get(frameSize)
+		payloadBuf := make([]byte, frameSize)
 
 		// read frame payload
 		if _, err := io.ReadFull(da.audioConn, payloadBuf); err != nil {
@@ -85,7 +89,7 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 			return
 		}
 		select {
-		case da.AudioChan <- sdriver.AVBox{Data: payloadBuf, PTS: header.PTS}:
+		case da.AudioChan <- sdriver.AVBox{Data: payloadBuf, PTS: header.PTS, NoDuration: header.IsConfig}:
 		case <-da.Done():
 			return
 		}

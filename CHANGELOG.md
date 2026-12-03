@@ -2,6 +2,9 @@
 
 ## 1.5.0 — Local device (development)
 
+- Replace shared streaming with one active browser session; a new connection takes over, the old browser stops automatic reconnect, and each session starts fresh capture.
+- Drop UHID gamepad support and cached replay frames; use on-demand video scratch storage and independently owned audio packets instead of fixed 24 MiB ring buffers.
+
 - Normalize capture defaults before session matching, align the displayed default bitrate with the actual 4 Mbps, and remove the redundant codec-options disable switch (leave the options field empty instead).
 - Use Android 12+ system dynamic colors without adding a UI dependency.
 

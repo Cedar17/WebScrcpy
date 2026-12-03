@@ -1,7 +1,6 @@
 package webservice
 
 import (
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -20,7 +19,6 @@ import (
 // Server messages: JSON metadata/errors; binary [kind, flags, uint64 PTS us, payload].
 // Client binary messages are the existing browser control packets, unmodified.
 const (
-	maxClients         = 4
 	tcpVideo      byte = 1
 	tcpAudio      byte = 2
 	tcpFeedback   byte = 3
@@ -65,7 +63,7 @@ func (c *tcpClient) close() {
 	}
 }
 
-// Do not let one slow browser stall the encoder or other subscribers. Do
+// Do not let a slow browser stall the encoder. Do
 // not drop dependent interframes: close the slow connection and let it rejoin.
 func (c *tcpClient) enqueue(m tcpMessage) bool {
 	c.mu.Lock()
@@ -161,23 +159,38 @@ func relayFrames(done <-chan struct{}, frames <-chan sdriver.AVBox, send func(sd
 	}
 }
 
+type tcpSession struct {
+	driver *scrcpy.ScrcpyDriver
+	client *tcpClient
+}
+
 func (s *tcpSession) start() {
-	d := s.driver
+	d, c := s.driver, s.client
 	d.Start()
 	go func() {
-		defer s.finish()
-		relayFrames(d.Done(), d.VideoChan, s.video)
+		defer c.close()
+		ready := false
+		relayFrames(d.Done(), d.VideoChan, func(box sdriver.AVBox) {
+			// Never begin playback with an interframe or an old cached keyframe.
+			ready = ready || box.KeyFrame
+			if ready {
+				c.enqueue(tcpMedia(tcpVideo, box))
+			}
+		})
 	}()
-	go relayFrames(d.Done(), d.AudioChan, s.audio)
+	go relayFrames(d.Done(), d.AudioChan, func(box sdriver.AVBox) {
+		if len(box.Data) != 0 {
+			c.enqueue(tcpMedia(tcpAudio, box))
+		}
+	})
 	go func() {
 		for {
 			select {
-			case <-s.done:
+			case <-d.Done():
 				return
-			case event, ok := <-d.ControlChan:
-				if !ok {
-					return
-				}
+			case <-c.done:
+				return
+			case event := <-d.ControlChan:
 				var content []byte
 				switch e := event.(type) {
 				case sdriver.ReceiveClipboardEvent:
@@ -187,78 +200,24 @@ func (s *tcpSession) start() {
 				default:
 					continue
 				}
-				s.feedback(append([]byte{byte(event.Type())}, content...))
+				c.enqueue(tcpMedia(tcpFeedback, sdriver.AVBox{Data: append([]byte{byte(event.Type())}, content...)}))
 			}
 		}
 	}()
 	d.KeyFrameRequest()
 }
 
-type tcpSession struct {
-	driver      *scrcpy.ScrcpyDriver
-	configKey   string
-	meta        tcpMessage
-	mu          sync.Mutex
-	controlMu   sync.Mutex
-	clients     map[*tcpClient]bool // false until a random-access video frame
-	audioConfig tcpMessage
-	done        chan struct{}
-	ended       bool
-}
+const replacedCloseCode = 4001
 
-func (s *tcpSession) video(box sdriver.AVBox) {
-	m := tcpMedia(tcpVideo, box)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ended {
-		return
+func (s *tcpSession) stop(replaced bool) {
+	if replaced {
+		// WriteControl is safe concurrently with the writer. The old browser
+		// must not reconnect automatically and steal the session back.
+		_ = s.client.conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
 	}
-	for c, ready := range s.clients {
-		if ready || box.KeyFrame {
-			s.clients[c] = c.enqueue(m)
-		}
-	}
-}
-
-func (s *tcpSession) audio(box sdriver.AVBox) {
-	if len(box.Data) == 0 {
-		return
-	}
-	m := tcpMedia(tcpAudio, box)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ended {
-		return
-	}
-	if box.NoDuration || bytes.HasPrefix(box.Data, []byte("OpusHead")) {
-		s.audioConfig = m
-	}
-	for c := range s.clients {
-		c.enqueue(m)
-	}
-}
-
-func (s *tcpSession) feedback(data []byte) {
-	box := sdriver.AVBox{Data: data}
-	m := tcpMedia(tcpFeedback, box)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for c := range s.clients {
-		c.enqueue(m)
-	}
-}
-
-func (s *tcpSession) finish() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ended {
-		return
-	}
-	s.ended = true
-	close(s.done)
-	for c := range s.clients {
-		c.close()
-	}
+	s.client.close()
+	s.driver.Stop()
 }
 
 func (wm *WebMaster) joinTCP(config streamConfig, c *tcpClient) (*tcpSession, error) {
@@ -267,69 +226,31 @@ func (wm *WebMaster) joinTCP(config streamConfig, c *tcpClient) (*tcpSession, er
 	if codec != "h264" && codec != "h265" {
 		return nil, fmt.Errorf("unsupported TCP video codec %q", codec)
 	}
-	// Playback preferences are applied by each browser. Only capture settings
-	// determine whether the existing local scrcpy session can be shared.
-	key, _ := json.Marshal(config.DriverConfig)
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
 	if wm.closing {
 		return nil, fmt.Errorf("server is stopping")
 	}
-	s := wm.session
-	if s != nil {
-		s.mu.Lock()
-		ended := s.ended
-		s.mu.Unlock()
-		if ended || !s.driver.Alive() || s.configKey != string(key) {
-			s.finish()
-			s.driver.Stop()
-			wm.session = nil
-			s = nil
-		}
+	if old := wm.session; old != nil {
+		old.stop(true)
+		wm.session = nil
 	}
-	newSession := s == nil
-	if newSession {
-		driver, err := startDriver(config.DriverConfig)
-		if err != nil {
-			return nil, err
-		}
-		s = &tcpSession{driver: driver, configKey: string(key), clients: make(map[*tcpClient]bool), done: make(chan struct{})}
-		s.meta = tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "capabilities": driver.Capabilities(), "media_meta": driver.MediaMeta()})
-		wm.session = s
+	driver, err := startDriver(config.DriverConfig)
+	if err != nil {
+		return nil, err
 	}
-	s.mu.Lock()
-	if s.ended || len(s.clients) >= maxClients {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("TCP session unavailable or too many subscribers")
-	}
-	c.enqueue(s.meta)
-	if len(s.audioConfig.data) > 0 {
-		c.enqueue(s.audioConfig)
-	}
-	frame := s.driver.CachedKeyFrame()
-	s.clients[c] = frame.KeyFrame && c.enqueue(tcpMedia(tcpVideo, frame))
-	s.mu.Unlock()
-	if newSession {
-		s.start()
-	} else {
-		s.controlMu.Lock()
-		s.driver.KeyFrameRequest()
-		s.controlMu.Unlock()
-	}
+	s := &tcpSession{driver: driver, client: c}
+	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "capabilities": driver.Capabilities(), "media_meta": driver.MediaMeta()}))
+	wm.session = s
+	s.start()
 	return s, nil
 }
 
-func (wm *WebMaster) leaveTCP(s *tcpSession, c *tcpClient) {
-	c.close()
+func (wm *WebMaster) leaveTCP(s *tcpSession) {
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
-	s.mu.Lock()
-	delete(s.clients, c)
-	empty := len(s.clients) == 0
-	s.mu.Unlock()
-	if empty && wm.session == s {
-		s.finish()
-		s.driver.Stop()
+	if wm.session == s {
+		s.stop(false)
 		wm.session = nil
 	}
 }
@@ -354,7 +275,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		_ = conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "tcp_init"})
 		return
 	}
-	defer wm.leaveTCP(s, c)
+	defer wm.leaveTCP(s)
 	go c.writer()
 	_ = conn.SetReadDeadline(time.Now().Add(tcpPongWait))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(tcpPongWait)) })
@@ -366,12 +287,10 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		if typ != websocket.BinaryMessage || len(data) == 0 {
 			continue
 		}
-		s.controlMu.Lock()
 		if data[0] == 0x63 {
 			s.driver.KeyFrameRequest()
 		} else if err := s.driver.HandleEvent(data); err != nil {
 			log.Printf("[tcp] control event rejected: %v", err)
 		}
-		s.controlMu.Unlock()
 	}
 }

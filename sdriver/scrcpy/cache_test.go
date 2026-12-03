@@ -6,7 +6,7 @@ import (
 	"webscrcpy/sdriver"
 )
 
-func TestKeyFrameCarriesParametersAndCanBeReplayed(t *testing.T) {
+func TestKeyFrameCarriesParameters(t *testing.T) {
 	for _, test := range []struct {
 		codec  string
 		params []byte
@@ -18,20 +18,12 @@ func TestKeyFrameCarriesParametersAndCanBeReplayed(t *testing.T) {
 		t.Run(test.codec, func(t *testing.T) {
 			driver := &ScrcpyDriver{mediaMeta: sdriver.MediaMeta{VideoCodec: test.codec}}
 			config := driver.videoFrame(test.params, ScrcpyFrameHeader{IsConfig: true})
-			if !config.NoDuration || config.KeyFrame || driver.CachedKeyFrame().KeyFrame {
-				t.Fatal("parameter sets must not be treated as a cached key frame")
+			if !config.NoDuration || config.KeyFrame {
+				t.Fatal("parameter sets must not be treated as a key frame")
 			}
 			frame := driver.videoFrame(test.key, ScrcpyFrameHeader{IsKeyFrame: true, PTS: 123})
 			if !frame.KeyFrame || frame.NoDuration || !bytes.HasPrefix(frame.Data, config.Data) {
 				t.Fatalf("expected a decodable key frame prefixed with parameters, got %#v", frame)
-			}
-			replay := driver.CachedKeyFrame()
-			if !replay.KeyFrame || replay.PTS != 123 || !bytes.Equal(replay.Data, frame.Data) {
-				t.Fatalf("unexpected replay: %#v", replay)
-			}
-			driver.updateSize(1080, 1920)
-			if driver.CachedKeyFrame().KeyFrame {
-				t.Fatal("a display size change must invalidate the old key frame")
 			}
 		})
 	}
