@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"webscrcpy/sdriver/scrcpy"
-	sagent "webscrcpy/streamAgent"
 )
 
 type WebMaster struct {
@@ -43,7 +42,6 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":     scrcpy.LocalDeviceName(),
 			"driver":   scrcpy.ConfigDescription(),
-			"playback": sagent.ConfigDescription(),
 		})
 	}, false))
 	mux.HandleFunc("POST /api/screen/backlight", wm.requireAuth(wm.handleBacklight, false))
@@ -60,7 +58,7 @@ func (wm *WebMaster) Close() {
 	wm.closing = true
 	if s := wm.session; s != nil {
 		s.finish()
-		s.agent.Close()
+		s.driver.Stop()
 		wm.session = nil
 	}
 }

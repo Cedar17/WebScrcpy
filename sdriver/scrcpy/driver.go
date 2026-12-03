@@ -317,10 +317,6 @@ func parseBitrate(bitrateStr string) (int, error) {
 	return bitrate * multiplier, nil
 }
 
-func (sd *ScrcpyDriver) GetReceivers() (<-chan sdriver.AVBox, <-chan sdriver.AVBox, chan sdriver.Event) {
-	return sd.VideoChan, sd.AudioChan, sd.ControlChan
-}
-
 func (sd *ScrcpyDriver) Start() {
 	log.Println("ScrcpyDriver: Start called")
 	if sd.videoConn != nil {

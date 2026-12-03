@@ -1,4 +1,4 @@
-package sagent
+package scrcpy
 
 import (
 	"encoding/binary"
@@ -6,7 +6,19 @@ import (
 	"webscrcpy/sdriver"
 )
 
-func (a *Agent) parseEvent(raw []byte) (sdriver.Event, error) {
+// HandleEvent decodes a browser control packet and forwards it to the local scrcpy server.
+func (a *ScrcpyDriver) HandleEvent(raw []byte) error {
+	if !a.Capabilities().CanControl {
+		return fmt.Errorf("driver does not support control events")
+	}
+	event, err := a.parseEvent(raw)
+	if err != nil {
+		return err
+	}
+	return a.SendEvent(event)
+}
+
+func (a *ScrcpyDriver) parseEvent(raw []byte) (sdriver.Event, error) {
 	if len(raw) < 1 {
 		return nil, fmt.Errorf("empty event data")
 	}
@@ -38,10 +50,11 @@ func (a *Agent) parseEvent(raw []byte) (sdriver.Event, error) {
 	}
 }
 
-func (a *Agent) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error) {
+func (a *ScrcpyDriver) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error) {
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid touch event message length: %d", len(raw))
 	}
+	meta := a.MediaMeta()
 	e := &sdriver.TouchEvent{
 		Action:    raw[1],
 		PointerID: uint64(raw[2]),
@@ -49,13 +62,13 @@ func (a *Agent) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error) {
 		PosY:      uint32(binary.BigEndian.Uint16(raw[5:7])),
 		Pressure:  binary.BigEndian.Uint16(raw[7:9]),
 		Buttons:   uint32(raw[9]),
-		Width:     uint16(a.driver.MediaMeta().Width),
-		Height:    uint16(a.driver.MediaMeta().Height),
+		Width:     uint16(meta.Width),
+		Height:    uint16(meta.Height),
 	}
 	return e, nil
 }
 
-func (a *Agent) parseKeyEvent(raw []byte) (*sdriver.KeyEvent, error) {
+func (a *ScrcpyDriver) parseKeyEvent(raw []byte) (*sdriver.KeyEvent, error) {
 	if len(raw) != 4 {
 		return nil, fmt.Errorf("invalid key event message length: %d", len(raw))
 	}
@@ -66,15 +79,16 @@ func (a *Agent) parseKeyEvent(raw []byte) (*sdriver.KeyEvent, error) {
 	return e, nil
 }
 
-func (a *Agent) parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, error) {
+func (a *ScrcpyDriver) parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, error) {
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid scroll event message length: %d", len(raw))
 	}
+	meta := a.MediaMeta()
 	e := &sdriver.ScrollEvent{
 		PosX:    uint32(binary.BigEndian.Uint16(raw[1:3])),
 		PosY:    uint32(binary.BigEndian.Uint16(raw[3:5])),
-		Width:   uint16(a.driver.MediaMeta().Width),
-		Height:  uint16(a.driver.MediaMeta().Height),
+		Width:   uint16(meta.Width),
+		Height:  uint16(meta.Height),
 		HScroll: binary.BigEndian.Uint16(raw[5:7]),
 		VScroll: binary.BigEndian.Uint16(raw[7:9]),
 		Buttons: uint32(raw[9]),
@@ -82,7 +96,7 @@ func (a *Agent) parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, error) {
 	return e, nil
 }
 
-func (a *Agent) parseUHIDCreateEvent(raw []byte) (*sdriver.UHIDCreateEvent, error) {
+func (a *ScrcpyDriver) parseUHIDCreateEvent(raw []byte) (*sdriver.UHIDCreateEvent, error) {
 	// 协议: [Type 1][ID 2][Vendor 2][Prod 2][NameLen 1][Name N][DescLen 2][Desc N]
 	const minHeaderSize = 8
 	if len(raw) < minHeaderSize {
@@ -102,7 +116,7 @@ func (a *Agent) parseUHIDCreateEvent(raw []byte) (*sdriver.UHIDCreateEvent, erro
 		return nil, fmt.Errorf("body missing: expected %d, got %d", totalExpected, len(raw))
 	}
 
-	name := append([]byte{0x77, 0x65, 0x62, 0x73, 0x63, 0x72, 0x65, 0x65, 0x6e, 0x20}, raw[8:8+nameSize]...)
+	name := append([]byte("WebScrcpy "), raw[8:8+nameSize]...)
 	e := &sdriver.UHIDCreateEvent{
 		ID:             binary.BigEndian.Uint16(raw[1:3]),
 		VendorID:       binary.BigEndian.Uint16(raw[3:5]),
@@ -114,7 +128,7 @@ func (a *Agent) parseUHIDCreateEvent(raw []byte) (*sdriver.UHIDCreateEvent, erro
 	return e, nil
 }
 
-func (a *Agent) parseUHIDInputEvent(raw []byte) (*sdriver.UHIDInputEvent, error) {
+func (a *ScrcpyDriver) parseUHIDInputEvent(raw []byte) (*sdriver.UHIDInputEvent, error) {
 	// WS Packet: [Type 1][ID 2][Size 2][Data N]
 	if len(raw) < 5 {
 		return nil, fmt.Errorf("invalid uhid input message length: %d", len(raw))
@@ -133,7 +147,7 @@ func (a *Agent) parseUHIDInputEvent(raw []byte) (*sdriver.UHIDInputEvent, error)
 	return e, nil
 }
 
-func (a *Agent) parseUHIDDestroyEvent(raw []byte) (*sdriver.UHIDDestroyEvent, error) {
+func (a *ScrcpyDriver) parseUHIDDestroyEvent(raw []byte) (*sdriver.UHIDDestroyEvent, error) {
 	// WS Packet: [Type 1][ID 2]
 	if len(raw) != 3 {
 		return nil, fmt.Errorf("invalid uhid destroy message length: %d", len(raw))
@@ -145,8 +159,11 @@ func (a *Agent) parseUHIDDestroyEvent(raw []byte) (*sdriver.UHIDDestroyEvent, er
 	return e, nil
 }
 
-func (a *Agent) parseGetClipboardEvent(raw []byte) (*sdriver.GetClipboardEvent, error) {
-	// WS Packet: [Type 1]
+func (a *ScrcpyDriver) parseGetClipboardEvent(raw []byte) (*sdriver.GetClipboardEvent, error) {
+	// WS Packet: [Type 1][CopyKey 1]
+	if len(raw) != 2 {
+		return nil, fmt.Errorf("invalid get clipboard message length: %d", len(raw))
+	}
 	CopyKey := raw[1]
 	e := &sdriver.GetClipboardEvent{
 		CopyKey: CopyKey,
@@ -154,7 +171,7 @@ func (a *Agent) parseGetClipboardEvent(raw []byte) (*sdriver.GetClipboardEvent, 
 	return e, nil
 }
 
-func (a *Agent) parseSetClipboardEvent(raw []byte) (*sdriver.SetClipboardEvent, error) {
+func (a *ScrcpyDriver) parseSetClipboardEvent(raw []byte) (*sdriver.SetClipboardEvent, error) {
 	// WS Packet: [Type 1][Sequence 8][Paste 1][TextLen 4][Text N]
 	const minHeaderSize = 14 // 1 + 8 + 1 + 4
 	if len(raw) < minHeaderSize {

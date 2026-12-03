@@ -1,0 +1,48 @@
+package webservice
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func TestPINSession(t *testing.T) {
+	wm := New(fstest.MapFS{"console.html": &fstest.MapFile{Data: []byte("console")}}, "012345")
+	request := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		wm.ServeHTTP(w, r)
+		return w
+	}
+	if w := request("GET", "/", "", nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("unauthenticated page: %d", w.Code)
+	}
+	if w := request("GET", "/screen/ws", "", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated WebSocket: %d", w.Code)
+	}
+	w := request("POST", "/api/unlock", `{"pin":"012345"}`, nil)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly {
+		t.Fatalf("expected HttpOnly session cookie: %v", cookies)
+	}
+	cookie := cookies[0]
+	if w := request("GET", "/", "", cookie); w.Code != http.StatusOK {
+		t.Fatalf("authenticated page: %d", w.Code)
+	}
+	wm.sessions[cookie.Value] = time.Now().Add(-time.Second)
+	if w := request("GET", "/screen/ws", "", cookie); w.Code != http.StatusUnauthorized {
+		t.Fatalf("expired session: %d", w.Code)
+	}
+	for i := 0; i < 5; i++ {
+		request("POST", "/api/unlock", `{"pin":"999999"}`, nil)
+	}
+	if w := request("POST", "/api/unlock", `{"pin":"012345"}`, nil); len(w.Result().Cookies()) != 0 {
+		t.Fatal("accepted PIN during lockout")
+	}
+}

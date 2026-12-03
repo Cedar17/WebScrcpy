@@ -6,6 +6,10 @@ const configError = document.getElementById('configError');
 
 stream.addEventListener('click', () => location.assign('/screen'));
 configError.addEventListener('click', loadLocalDevice);
+const playbackFields = [
+    {name: 'av_sync', type: 'boolean', default: false, description: 'Enable A/V sync for video playback.'},
+    {name: 'use_local_timestamp', type: 'boolean', default: false, description: 'Use browser arrival timestamps instead of device timestamps.'}
+];
 let schema;
 let config;
 
@@ -78,7 +82,7 @@ function renderSettings(fields, values, container, prefix) {
 
 settings.addEventListener('click', () => {
     renderSettings(schema.driver, config.driver_config, 'dynamicSettings', 'driver-');
-    renderSettings(schema.playback, config, 'universalSettings', 'playback-');
+    renderSettings(playbackFields, config, 'universalSettings', 'playback-');
     dialog.showModal();
 });
 
@@ -93,7 +97,7 @@ function readSettings(fields, prefix) {
 document.getElementById('saveSettings').addEventListener('click', () => {
     const driver = readSettings(schema.driver, 'driver-');
     config = {
-        ...readSettings(schema.playback, 'playback-'),
+        ...readSettings(playbackFields, 'playback-'),
         driver_config: Object.fromEntries(Object.entries(driver).map(([key, value]) => [key, String(value)]))
     };
     localStorage.setItem('webscrcpy_config', JSON.stringify(config));
