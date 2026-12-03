@@ -78,14 +78,11 @@
     };
 
     function initUHIDKeyboard() {
-        if (uhidKeyboardInitialized) return;
-
-        sendControlMessage(uhidDestroy(UHID_KEYBOARD_ID));
-
-        const packet = uhidCreate(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR);
-        sendControlMessage(packet);
+        if (uhidKeyboardInitialized) return true;
+        if (!createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) return false;
         uhidKeyboardInitialized = true;
         console.log("UHID Keyboard device created");
+        return true;
     }
 
     function destroyUHIDKeyboard() {
@@ -94,6 +91,8 @@
         const packet = uhidDestroy(UHID_KEYBOARD_ID);
         sendControlMessage(packet);
         uhidKeyboardInitialized = false;
+        pressedKeys.clear();
+        currentModifiers = 0;
         window.uhidKeyboardEnabled = false;
         console.log("UHID Keyboard device destroyed");
     }
@@ -101,7 +100,7 @@
     function toggleUHIDKeyboard() {
         const btn = document.getElementById('uhidKeyboardToggleBtn');
         if (!window.uhidKeyboardEnabled) {
-            initUHIDKeyboard();
+            if (!initUHIDKeyboard()) return;
             window.uhidKeyboardEnabled = true;
             console.log("UHID Keyboard enabled");
             if (btn) btn.classList.add('active');

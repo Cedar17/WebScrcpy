@@ -67,22 +67,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: 'stable'
+          go-version-file: go.mod
 
       - name: Test Go capture and transport
         run: go test ./...
-
-      - name: Verify Android-only dependency graph
-        env:
-          GOOS: android
-          GOARCH: arm64
-          CGO_ENABLED: "0"
-        run: |
-          go list -deps . > "$RUNNER_TEMP/deps.txt"
-          if grep -E '^(github.com/pion/|webscrcpy/(linuxRecorder|sdriver/(linux|sunshine)|webservice/(android|linux)))' "$RUNNER_TEMP/deps.txt"; then
-            echo "Unexpected legacy dependency in Android build"
-            exit 1
-          fi
 
       - name: Build and stage WebScrcpy for Android arm64
         run: make prepare-apk
@@ -101,7 +89,7 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
           echo "using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       # A fixed (test only) keystore so consecutive CI builds can update each
       # other instead of requiring an uninstall first.
@@ -124,6 +112,7 @@ jobs:
           apk=WebScrcpy-debug-android-arm64.apk
           badging="$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk")"
           echo "$badging" | grep "^package: name='io.github.cedar17.webscrcpy' "
+          echo "$badging" | grep "^native-code: 'arm64-v8a'$"
           version="$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
           if [[ -n "$RELEASE_TAG" && "v$version" != "$RELEASE_TAG" ]]; then
             echo "::error::APK versionName '$version' does not match '$RELEASE_TAG'"

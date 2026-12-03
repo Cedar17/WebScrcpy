@@ -1,47 +1,28 @@
-(function() {
-function setClipboard(text) {
-    if (!controlReady()) return;
-    const encoder = new TextEncoder();
-    const data = encoder.encode(text);
-    
-    // Packet structure:
-    // [0] Type (1 byte)
-    // [1-8] Sequence (8 bytes)
-    // [9] Paste (1 byte)
-    // [10-13] Length (4 bytes)
-    // [14...] Content (N bytes)
-    
-    const packet = new Uint8Array(1 + 8 + 1 + 4 + data.length);
-    const view = new DataView(packet.buffer);
-    
-    packet[0] = 9; // WS_TYPE_SET_CLIPBOARD
-    
-    // Sequence (8 bytes) - using 0 for now
-    view.setBigUint64(1, 0n, false); // false for BigEndian (network byte order)
-    
-    // Paste (1 byte) - true/false
-    packet[9] = 1; // paste = true
-    
-    // Length (4 bytes)
-    view.setUint32(10, data.length, false); // false for BigEndian
-    
-    // Content
-    packet.set(data, 14);
-    
-    sendControlMessage(packet);
-}
-
-function getClipboard() {
-    const packet = new Uint8Array(2);
-    packet[0] = 8; // WS_TYPE_GET_CLIPBOARD
-    packet[1] = 0; // COPY_KEY_NONE
-    sendControlMessage(packet);
-}
-
-window.document.querySelector('#setClipboardButton').addEventListener('click', () => {
-    navigator.clipboard.readText().then(text => setClipboard(text));
-});
-
-window.addEventListener('webscrcpy-control-open', getClipboard);
-
+(function () {
+    function setClipboard(text) {
+        if (!controlReady() || text === null) return;
+        const data = new TextEncoder().encode(text);
+        if (data.length > 1024*1024-14) {
+            showToast('Clipboard text too large', 3000);
+            return;
+        }
+        const packet = new Uint8Array(14 + data.length);
+        const view = new DataView(packet.buffer);
+        packet[0] = 9;
+        packet[9] = 1;
+        view.setUint32(10, data.length);
+        packet.set(data, 14);
+        sendControlMessage(packet);
+    }
+    document.getElementById('setClipboardButton').addEventListener('click', async () => {
+        let text;
+        try {
+            text = await navigator.clipboard.readText();
+        } catch (_) {
+            // Plain HTTP origins cannot use the browser clipboard API.
+            text = window.prompt(i18n.t('clipboard_prompt'));
+        }
+        setClipboard(text);
+    });
+    window.addEventListener('webscrcpy-control-open', () => sendControlMessage(Uint8Array.of(8, 0)));
 })();

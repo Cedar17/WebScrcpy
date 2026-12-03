@@ -56,12 +56,7 @@ android {
     }
 
     buildTypes {
-        getByName("debug") {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("distribution")
-                ?: signingConfigs.getByName("debug")
-        }
-        getByName("release") {
+        configureEach {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("distribution")
                 ?: signingConfigs.getByName("debug")

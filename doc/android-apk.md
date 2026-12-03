@@ -9,12 +9,11 @@
 3. 设置 6 位 PIN，按需开启开机自启动，点击启动。
 4. 浏览器访问显示的 HTTP 地址（默认 8079），点击开始投屏。
 
-首次建议 H.264、30 FPS、4 Mbps。音频、H.265、黑屏兼容性以设备及浏览器为准。同一时刻仅允许一个投屏会话，新连接接管旧连接。
+首次建议 H.264、30 FPS、4 Mbps。音频、H.265、黑屏兼容性以设备及浏览器为准。同一时刻仅允许一个投屏会话，新连接接管旧连接，旧客户端需手动重连。
 
 ## 架构与测试
 
-内嵌 scrcpy-server 5.0.1 经 app_process 在本机启动，通过抽象 Unix socket 与 Go 服务通信。浏览器通过同源 /screen/ws WebSocket 交换视频、音频和控制消息，采用 JMuxer/MSE 与 WebM/Opus。保留原有低延迟策略及 UHID 组设置。
-
+内嵌 scrcpy-server 5.0.1 经 app_process 在本机启动，通过抽象 Unix socket 与 Go 服务通信。浏览器通过同源 /screen/ws WebSocket 交换视频、音频和控制消息，采用 JMuxer/MSE 与 WebM/Opus。保留原有低延迟策略及 UHID 键盘、鼠标和音量键；不再支持游戏手柄。
 
 HTTP/WS 默认不加密，PIN 不替代 TLS；仅在可信私网或安全 VPN 使用，不直接暴露公网。网页资源均由 APK 内置服务提供，无需访问 CDN。
 

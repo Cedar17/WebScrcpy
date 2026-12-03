@@ -6,10 +6,11 @@ let tcpCurrent = null;
 let tcpRetry = 0;
 let tcpReconnect = null;
 let tcpStopped = false;
+const browserID = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 
 function sendControlMessage(msg) {
     const channel = window.controlChannel;
-    if (channel && channel.readyState === 'open') channel.send(msg);
+    return channel?.readyState === 'open' && channel.send(msg) === true;
 }
 
 function tcpFeedback(data) {
@@ -50,7 +51,7 @@ function tcpScheduleRetry() {
     if (tcpStopped || tcpReconnect !== null) return;
     tcpReconnect = setTimeout(() => {
         tcpReconnect = null;
-        start();
+        start(false);
     }, Math.min(8000,500 * Math.pow(2,Math.min(tcpRetry++,4))));
 }
 function tcpFail(s, message, retry = true) {
@@ -69,10 +70,10 @@ function reconnect() {
     tcpReconnect = null;
     tcpRetry = 0;
     tcpClose();
-    start();
+    start(true);
 }
 
-async function start() {
+async function start(takeover = true) {
     if (tcpStopped || tcpCurrent) return;
     if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
         showToast('This browser cannot play H.264 using Media Source Extensions.',5000);
@@ -93,18 +94,19 @@ async function start() {
         get readyState() { return tcpCurrent === s && s.ready && s.canControl && socket.readyState===WebSocket.OPEN ? 'open':'closed'; },
         get bufferedAmount() { return socket.bufferedAmount; },
         send(data) {
-            if (this.readyState !== 'open') return;
+            if (this.readyState !== 'open') return false;
             if (socket.bufferedAmount > 1024*1024) {
                 tcpFail(s,'TCP control connection congested');
-                return;
+                return false;
             }
             socket.send(data);
+            return true;
         }
     };
     let connected = false;
     socket.onopen = () => {
         connected = true;
-        socket.send(JSON.stringify(config.capture));
+        socket.send(JSON.stringify({...config.capture, browser: browserID, takeover: takeover !== false}));
     };
     socket.onerror = () => console.warn('[tcp] websocket error');
     socket.onclose = async event => {
@@ -251,7 +253,7 @@ function controlReady() {
 
 function setControlAvailable(available) {
     document.querySelectorAll('.feature-control').forEach(element => {
-        element.style.display = available ? '' : 'none';
+        element.hidden = !available;
     });
     window.dispatchEvent(new Event(available ? 'webscrcpy-control-open' : 'webscrcpy-control-closed'));
 }
@@ -296,4 +298,10 @@ function createKeyPacket(action, keyCode) {
 
 function activeSessionID() {
     return tcpCurrent?.id ?? 0;
+}
+
+function createUHIDDevice(id, name, descriptor, vendor, product) {
+    if (!controlReady()) return false;
+    sendControlMessage(uhidDestroy(id));
+    return sendControlMessage(uhidCreate(id, name, descriptor, vendor, product));
 }

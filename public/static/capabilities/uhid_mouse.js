@@ -20,13 +20,13 @@
         if (uhidMouseInitialized) {
             window.isUHIDMouseEnabled = true;
             console.log("UHID Mouse already initialized");
-            return;
+            return true;
         }
-        sendControlMessage(uhidDestroy(UHID_DEVICE_ID));
-        sendControlMessage(uhidCreate(UHID_DEVICE_ID, UHID_DEVICE_NAME, MOUSE_REPORT_DESCRIPTOR));
+        if (!createUHIDDevice(UHID_DEVICE_ID, UHID_DEVICE_NAME, MOUSE_REPORT_DESCRIPTOR)) return false;
         uhidMouseInitialized = true;
         window.isUHIDMouseEnabled = true;
         console.log("UHID Mouse device created");
+        return true;
     }
 
     function destroyUHIDMouse() {
@@ -45,7 +45,7 @@
     function toggleUHIDMouse() {
         const btn = document.getElementById('uhidToggleBtn');
         if (!uhidMouseEnabled) {
-            initUHIDMouse();
+            if (!initUHIDMouse()) return;
             uhidMouseEnabled = true;
             console.log("UHID Mouse enabled - relative mouse mode");
             requestPointerLock();

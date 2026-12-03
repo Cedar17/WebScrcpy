@@ -1,9 +1,5 @@
-/webscreen
-
 # local environment configuration
 .env
-
-dist/
 
 .vscode/
 

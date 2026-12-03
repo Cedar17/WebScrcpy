@@ -40,7 +40,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Name:        "control",
 			Type:        "boolean",
 			Required:    true,
-			Default:     true,
+			Default:     defaults.Control,
 			Badge:       true,
 			Description: "enable control stream",
 		},

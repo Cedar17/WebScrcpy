@@ -6,7 +6,7 @@
  *   UHID 则是内核虚拟 HID 设备，对系统而言与插了一个真实外接键盘无异，
  *   兼容性最强 —— 与虚拟键盘/鼠标同一机制（已在真机验证可用）。
  *
- * 协议：复用前端 → Go 的自定义 dataChannel 消息（见 sdriver/scrcpy/control.go）
+ * 协议：原生 scrcpy UHID 控制报文
  *   12 = UHID_CREATE, 13 = UHID_INPUT, 14 = UHID_DESTROY
  *   设备号：1=键盘(uhid_keyboard.js) 2=鼠标(uhid_mouse.js)
  *          → 本设备固定用 3
@@ -42,58 +42,25 @@
         0xC0              // End Collection
     ]);
 
-    let deviceCreated = false;
     let boundChannel = null;
 
-    function channel() {
-        const ch = window.controlChannel;
-        if (!ch || ch.readyState !== 'open') return null;
-        return ch;
-    }
-
-    function send(buffer) {
-        const ch = channel();
-        if (!ch) return false;
-        try {
-            ch.send(buffer);
-            return true;
-        } catch (e) {
-            console.warn('[uhid-volume] send failed:', e);
-            return false;
-        }
-    }
-
-    // 确保设备存在；重连（dataChannel 换对象）后服务端设备已消失，需重建
-    function ensureDevice() {
-        const ch = channel();
-        if (!ch) return false;
-        if (ch !== boundChannel) {
-            boundChannel = ch;
-            deviceCreated = false;
-        }
-        if (deviceCreated) return true;
-        if (!send(uhidCreate(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT))) return false;
-        deviceCreated = true;
-        console.log('[uhid-volume] Consumer Control 设备已创建 (id=' + UHID_VOLUME_ID + ')');
-        return true;
-    }
-
-    /**
-     * 发音量键（内核虚拟 HID，与物理音量键同源）
-     * @param {'up'|'down'} direction
-     * @returns {boolean} 是否已通过 UHID 发出（false 时调用方可回退到按键注入）
-     */
     window.uhidVolumePress = function (direction) {
-        const fresh = !deviceCreated || channel() !== boundChannel;
-        if (!ensureDevice()) return false;
-
+        if (!controlReady()) return false;
+        const channel = window.controlChannel;
+        const fresh = boundChannel !== channel;
+        if (fresh) {
+            if (!createUHIDDevice(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT)) return false;
+            boundChannel = channel;
+        }
         const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
-        // 刚创建设备时稍等其就绪，否则首个 report 可能被丢弃
         const start = fresh ? 150 : 0;
-
-        const activeChannel = boundChannel;
-        setTimeout(function () { if (channel() === activeChannel) send(uhidInput(UHID_VOLUME_ID, Uint8Array.of(bit))); }, start);          // 按下
-        setTimeout(function () { if (channel() === activeChannel) send(uhidInput(UHID_VOLUME_ID, Uint8Array.of(0))); }, start + 100);      // 抬起
+        const send = value => {
+            if (window.controlChannel === channel && controlReady()) {
+                sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(value)));
+            }
+        };
+        setTimeout(() => send(bit), start);
+        setTimeout(() => send(0), start + 100);
         return true;
     };
 

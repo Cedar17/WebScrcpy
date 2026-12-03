@@ -157,6 +157,7 @@ func relayFrames(done <-chan struct{}, frames <-chan sdriver.AVBox, send func(sd
 
 type tcpSession struct {
 	id uint64
+	browser string
 	driver *scrcpy.ScrcpyDriver
 	client *tcpClient
 }
@@ -197,6 +198,11 @@ func (s *tcpSession) start() {
 
 const replacedCloseCode = 4001
 
+// Automatic retries may resume the same browser, but cannot steal a new session.
+func canTakeover(current, incoming string, explicit bool) bool {
+	return explicit || current == incoming
+}
+
 func (s *tcpSession) stop(replaced bool) {
 	if replaced {
 		// WriteControl is safe concurrently with the writer. The old browser
@@ -208,7 +214,7 @@ func (s *tcpSession) stop(replaced bool) {
 	s.driver.Stop()
 }
 
-func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, c *tcpClient) (*tcpSession, error) {
+func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, browser string, takeover bool, c *tcpClient) (*tcpSession, error) {
 	if _, err := config.Args("00000000"); err != nil {
 		return nil, err
 	}
@@ -218,6 +224,9 @@ func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, c *tcpClient) (*tcpSes
 		return nil, fmt.Errorf("server is stopping")
 	}
 	if old := wm.session; old != nil {
+		if !canTakeover(old.browser, browser, takeover) {
+			return nil, fmt.Errorf("another browser owns the active session; reconnect manually to take over")
+		}
 		old.stop(true)
 		wm.session = nil
 		wm.restoreBacklight()
@@ -227,7 +236,7 @@ func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, c *tcpClient) (*tcpSes
 		return nil, err
 	}
 	wm.sessionID++
-	s := &tcpSession{id: wm.sessionID, driver: driver, client: c}
+	s := &tcpSession{id: wm.sessionID, browser: browser, driver: driver, client: c}
 	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": driver.Capabilities(), "media_meta": driver.MediaMeta()}))
 	wm.session = s
 	s.start()
@@ -252,14 +261,18 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 	conn.SetReadLimit(1024 * 1024)
 	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
-	config := scrcpy.DefaultCaptureConfig()
-	if err := conn.ReadJSON(&config); err != nil {
+	request := struct {
+		scrcpy.CaptureConfig
+		Browser string `json:"browser"`
+		Takeover bool `json:"takeover"`
+	}{CaptureConfig: scrcpy.DefaultCaptureConfig()}
+	if err := conn.ReadJSON(&request); err != nil || len(request.Browser) != 32 {
 		_ = conn.WriteJSON(map[string]any{"status": "error", "message": "Invalid capture configuration"})
 		return
 	}
 	c := newTCPClient(conn)
 	// Start the writer only after joining; metadata is queued before media.
-	s, err := wm.joinTCP(config, c)
+	s, err := wm.joinTCP(request.CaptureConfig, request.Browser, request.Takeover, c)
 	if err != nil {
 		_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 		_ = conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "tcp_init"})

@@ -1,88 +1,39 @@
 (function () {
-    const TYPE_KEY_ACTION_DOWN = 0;
-    const TYPE_KEY_ACTION_UP = 1;
-    function homeButton() {
-        // KEYCODE_HOME = 3
-        const KEYCODE_HOME = 3;
-
-        // Send Down
-        let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_HOME);
-        sendControlMessage(p);
-
-        // Send Up
-        p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_HOME);
-        sendControlMessage(p);
+    function key(action, code) {
+        sendControlMessage(createKeyPacket(action, code));
     }
-
-    function volumeUpButton() {
-        // 优先走内核 UHID 虚拟音量键（Consumer Control）——对系统而言等同真实
-        // 外接键盘，系统级界面也接受；不可用时回退到 scrcpy 按键注入。
-        if (window.uhidVolumePress && window.uhidVolumePress('up')) return;
-        const KEYCODE_VOLUME_UP = 24;
-        let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_VOLUME_UP);
-        sendControlMessage(p);
-        p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_VOLUME_UP);
-        sendControlMessage(p);
+    function tap(code) {
+        key(0, code);
+        key(1, code);
     }
-
-    function volumeDownButton() {
-        if (window.uhidVolumePress && window.uhidVolumePress('down')) return;
-        const KEYCODE_VOLUME_DOWN = 25;
-        let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_VOLUME_DOWN);
-        sendControlMessage(p);
-        p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_VOLUME_DOWN);
-        sendControlMessage(p);
+    for (const [id, code] of Object.entries({homeButton: 3, backButton: 4, menuButton: 187})) {
+        document.getElementById(id).addEventListener('click', () => tap(code));
     }
-
-    function pressButton(keyCode) {
-        let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, keyCode);
-        sendControlMessage(p);
+    for (const [direction, id, code] of [['up', 'volumeUpButton', 24], ['down', 'volumeDownButton', 25]]) {
+        document.getElementById(id).addEventListener('click', () => {
+            if (!window.uhidVolumePress?.(direction)) tap(code);
+        });
     }
-
-    function releaseButton(keyCode) {
-        let p = createKeyPacket(TYPE_KEY_ACTION_UP, keyCode);
-        sendControlMessage(p);
+    const power = document.getElementById('powerButton');
+    let pressed = false;
+    power.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || pressed) return;
+        pressed = true;
+        power.setPointerCapture(event.pointerId);
+        key(0, 26);
+    });
+    function release() {
+        if (!pressed) return;
+        pressed = false;
+        key(1, 26);
     }
-
-    function backButton() {
-        const KEYCODE_BACK = 4;
-        let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_BACK);
-        sendControlMessage(p);
-        p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_BACK);
-        sendControlMessage(p);
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        power.addEventListener(event, release);
     }
-
-    function menuButton() {
-        const KEYCODE_APP_SWITCH = 187;
-        let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_APP_SWITCH);
-        sendControlMessage(p);
-        p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_APP_SWITCH);
-        sendControlMessage(p);
-    }
-
-    function rotateButton() {
-        let p = createRotatePacket();
-        sendControlMessage(p);
-        setTimeout(() => {
-            updateVideoCache();
-        }, 500);
-    }
-
-    const TYPE_ROTATE = 0x0B; // rotate event
-    function createRotatePacket() {
-        const buffer = new ArrayBuffer(1);
-        const view = new DataView(buffer);
-        view.setUint8(0, TYPE_ROTATE);
-        return buffer;
-    }
-
-    window.document.querySelector('#volumeUpButton').addEventListener('click', volumeUpButton);
-    window.document.querySelector('#volumeDownButton').addEventListener('click', volumeDownButton);
-    window.document.querySelector('#powerButton').addEventListener('mousedown', () => pressButton(26));
-    window.document.querySelector('#powerButton').addEventListener('mouseup', () => releaseButton(26));
-    window.document.querySelector('#powerButton').addEventListener('mouseleave', () => releaseButton(26));
-    window.document.querySelector('#homeButton').addEventListener('click', homeButton);
-    window.document.querySelector('#backButton').addEventListener('click', backButton);
-    window.document.querySelector('#menuButton').addEventListener('click', menuButton);
-    window.document.querySelector('#rotateButton').addEventListener('click', rotateButton);
+    power.addEventListener('click', event => { if (event.detail === 0) tap(26); });
+    window.addEventListener('webscrcpy-control-closed', () => { pressed = false; });
+    document.getElementById('rotateButton').addEventListener('click', () => {
+        sendControlMessage(Uint8Array.of(11));
+        setTimeout(updateVideoCache, 500);
+    });
 })();

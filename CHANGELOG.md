@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Prevent automatic retries from taking over another browser, consolidate UHID device creation, simplify controls, styling, and the APK build pipeline; retain the tested UHID volume path.
+
 - Access backlight sysfs directly as root, persist the original brightness, restore it on disconnect/takeover/shutdown, and reject stale browser requests.
 
 - Use a typed capture configuration and direct scrcpy argument list; cache Opus and video encoder probing together and align browser FPS defaults.
@@ -32,7 +34,7 @@
 - Use the Go standard HTTP server with Gorilla WebSocket and consolidate Android readiness checks in the service.
 - Set the Android application ID to `io.github.cedar17.webscrcpy`. Stop and uninstall v1.4 before installing this version and granting root again.
 
-## 1.4.0 — Cleanup (unreleased)
+## 1.4.0 — Cleanup
 
 - Remove unused OCR translation and empty command script, obsolete transport callbacks and unsupported driver constants.
 - Drop stale Docker/fnOS build ignore entries and legacy debug configuration.
