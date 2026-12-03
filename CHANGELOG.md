@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Serialize Android lifecycle and HTTP readiness in one executor. Cancel scrcpy startup on browser disconnect or takeover, and send privacy backlight commands over the active WebSocket. Use native scrcpy encoder discovery, reuse owned video packet storage, and load browser controls as ES modules.
+
 - Give the gateway session sole ownership of its WebSocket and send queue. Share scrcpy packet reading, Android readiness transitions, and HID key mappings between the physical and on-screen keyboards.
 
 - Unify absolute input with Pointer Events and pointer capture; preserve distinct touch IDs and discard stale motion after release. Consolidate video geometry and Android command deduplication. Test pointer ordering and WebSocket framing without adding dependencies.

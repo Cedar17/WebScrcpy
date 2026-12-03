@@ -1,3 +1,4 @@
+import {i18n} from './common.js';
 const form = document.getElementById('unlockForm');
 const pin = document.getElementById('pin');
 const submit = document.getElementById('submitPin');

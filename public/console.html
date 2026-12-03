@@ -6,8 +6,7 @@
     <title>WebScrcpy</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="/static/console.css">
-    <script src="/static/common.js"></script>
-    <script src="/static/console.js" defer></script>
+    <script type="module" src="/static/console.js"></script>
 </head>
 <body class="console">
     <header class="app-bar">
@@ -17,9 +16,9 @@
                 <h1>WebScrcpy</h1>
             </div>
             <div class="language-picker">
-                <button class="lang-btn" data-lang="en" onclick="i18n.setLang('en')">EN</button>
-                <button class="lang-btn" data-lang="zh" onclick="i18n.setLang('zh')">中文</button>
-                <button class="lang-btn" data-lang="ja" onclick="i18n.setLang('ja')">JP</button>
+                <button class="lang-btn" data-lang="en">EN</button>
+                <button class="lang-btn" data-lang="zh">中文</button>
+                <button class="lang-btn" data-lang="ja">JP</button>
             </div>
         </div>
     </header>
@@ -50,7 +49,7 @@
                     <h3 id="configModalTitle" data-i18n="configure_device"></h3>
                     <p data-i18n="configure_subtitle"></p>
                 </div>
-                <button class="icon-button" onclick="this.closest('dialog').close()" data-i18n-title="cancel" aria-label="Close">×</button>
+                <button class="icon-button" data-close-dialog data-i18n-title="cancel" aria-label="Close">×</button>
             </div>
             <form id="captureSettings" class="settings-panel">
                 <div class="setting-row"><div class="setting-toggle"><label for="audio" class="setting-label" data-i18n="audio"></label><input id="audio" name="audio" type="checkbox" class="md-switch"></div></div>
@@ -69,7 +68,7 @@
                 <div class="setting-row"><div class="setting-toggle"><label for="use_local_timestamp" class="setting-label" data-i18n="use_local_timestamp"></label><input id="use_local_timestamp" name="use_local_timestamp" type="checkbox" class="md-switch"></div></div>
             </form>
             <div class="dialog-actions">
-                <button class="text-button" onclick="this.closest('dialog').close()" data-i18n="cancel"></button>
+                <button class="text-button" data-close-dialog data-i18n="cancel"></button>
                 <button id="saveSettings" class="primary-button" data-i18n="save_settings"></button>
             </div>
         </div>

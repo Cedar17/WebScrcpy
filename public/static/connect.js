@@ -1,3 +1,6 @@
+import {i18n, loadStreamConfig, showToast} from './common.js';
+import {TCPAudio} from './tcp-audio.js';
+import {remoteVideo} from './viewport.js';
 // TCP/MSE live playback settings in seconds.
 const tcpLatency = sync => sync ? {target:0.18, accelerate:0.30, seek:0.65, rate:1.10} : {target:0.08, accelerate:0.15, seek:0.35, rate:1.15};
 
@@ -8,12 +11,12 @@ let tcpReconnect = null;
 let tcpStopped = false;
 const browserID = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 
-function controlSocket() {
+export function controlSocket() {
     const s = tcpCurrent;
     return s?.ready && s.canControl && s.socket.readyState === WebSocket.OPEN ? s.socket : null;
 }
 
-function sendControlMessage(data) {
+export function sendControlMessage(data) {
     const socket = controlSocket();
     if (!socket) return false;
     if (socket.bufferedAmount > 1024*1024) {
@@ -71,7 +74,7 @@ function tcpCodecSupported(codec) {
     if (codec === 'h265') return ['hvc1.1.6.L93.B0','hev1.1.6.L93.B0','hvc1.1.6.L153.B0'].some(c => MediaSource.isTypeSupported('video/mp4; codecs="'+c+'"'));
     return ['avc1.640033','avc1.42E01E','avc1.4D401E'].some(c => MediaSource.isTypeSupported('video/mp4; codecs="'+c+'"'));
 }
-function reconnect() {
+export function reconnect() {
     if (tcpStopped) return;
     clearTimeout(tcpReconnect);
     tcpReconnect = null;
@@ -80,7 +83,7 @@ function reconnect() {
     start(true);
 }
 
-function start(takeover = true) {
+export function start(takeover = true) {
     if (tcpStopped || tcpCurrent) return;
     if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
         showToast('This browser cannot play H.264 using Media Source Extensions.',5000);
@@ -181,7 +184,7 @@ function start(takeover = true) {
                     onError: e => {console.warn('[tcp video]',e);tcpRequestKey(s);}
                 });
                 if(caps.can_audio) {
-                    if(window.TCPAudio && TCPAudio.supported() && String(meta.audio_codec||'opus').trim()==='opus') {
+                    if(TCPAudio.supported() && String(meta.audio_codec||'opus').trim()==='opus') {
                         s.audio=new TCPAudio(config.av_sync,video);
                     } else showToast('Audio codec is not supported by this browser.',3000);
                 }
@@ -203,6 +206,7 @@ function start(takeover = true) {
             tcpFail(s, 'Video player did not start');
             return;
         }
+        s.audio?.catchUp();
         if(s.ready && video.buffered.length) {
             const end=video.buffered.end(video.buffered.length-1);
             const lag=end-video.currentTime;
@@ -226,7 +230,7 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',event=>{
     if(event.persisted){tcpStopped=false;start();}
 });
-function controlReady() {
+export function controlReady() {
     return controlSocket() !== null;
 }
 
@@ -252,7 +256,7 @@ function uhidCreate(id, name, descriptor, vendor = 0x18d1, product = 1) {
     return packet;
 }
 
-function uhidInput(id, report) {
+export function uhidInput(id, report) {
     const packet = new Uint8Array(5 + report.length);
     const view = new DataView(packet.buffer);
     packet[0] = 13;
@@ -267,7 +271,7 @@ function uhidDestroy(id) {
 }
 
 // Native scrcpy inject-keycode packet (repeat and metastate default to zero).
-function createKeyPacket(action, keyCode) {
+export function createKeyPacket(action, keyCode) {
     const packet = new Uint8Array(14);
     const view = new DataView(packet.buffer);
     packet[1] = action;
@@ -275,7 +279,7 @@ function createKeyPacket(action, keyCode) {
     return packet;
 }
 
-function createUHIDDevice(id, name, descriptor, vendor, product) {
+export function createUHIDDevice(id, name, descriptor, vendor, product) {
     if (!controlReady()) return false;
     const s = tcpCurrent;
     if (s.uhid.has(id)) return true;
@@ -284,7 +288,7 @@ function createUHIDDevice(id, name, descriptor, vendor, product) {
     return true;
 }
 
-function destroyUHIDDevice(id) {
+export function destroyUHIDDevice(id) {
     const s = tcpCurrent;
     if (s?.uhid.delete(id)) sendControlMessage(uhidDestroy(id));
 }

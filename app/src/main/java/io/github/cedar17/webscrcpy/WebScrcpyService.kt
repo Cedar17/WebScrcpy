@@ -57,7 +57,8 @@ class WebScrcpyService : Service() {
     }
 
     private fun startServer() {
-        if (ServerState.status.phase == Phase.STARTING) return
+        val phase = ServerState.status.phase
+        if (phase == Phase.STARTING || phase == Phase.RUNNING) return
         if (isReady()) {
             publish(Status(Phase.RUNNING))
             return
@@ -78,6 +79,7 @@ class WebScrcpyService : Service() {
             ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
             val process = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
                 .redirectErrorStream(true).start()
+            publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
             kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy log") {
                 try {
                     process.inputStream.bufferedReader().useLines { it.forEach(ServerState::append) }

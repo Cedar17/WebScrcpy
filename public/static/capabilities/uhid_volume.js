@@ -1,3 +1,4 @@
+import {controlReady, controlSocket, createUHIDDevice, sendControlMessage, uhidInput} from '../connect.js';
 /* UHID 音量键 —— 内核级虚拟 Consumer Control 设备
  *
  * 为什么不用 scrcpy 的按键注入（TYPE_INJECT_KEYCODE）：
@@ -15,53 +16,50 @@
  *   Consumer Usage 0xE9/0xEA 由内核 HID 驱动映射为 KEY_VOLUMEUP/DOWN(115/114)，
  *   Android 再映射为 KEYCODE_VOLUME_UP/DOWN(24/25) —— 与物理音量键完全同源。
  */
-(function () {
 
-    const UHID_VOLUME_ID = 3;
-    const UHID_VOLUME_NAME = "Virtual Volume Keys";
-    const UHID_VOLUME_VENDOR = 0x18d1;
-    const UHID_VOLUME_PRODUCT = 0x0003;
+const UHID_VOLUME_ID = 3;
+const UHID_VOLUME_NAME = "Virtual Volume Keys";
+const UHID_VOLUME_VENDOR = 0x18d1;
+const UHID_VOLUME_PRODUCT = 0x0003;
 
-    const VOLUME_BIT_UP = 0x01;
-    const VOLUME_BIT_DOWN = 0x02;
+const VOLUME_BIT_UP = 0x01;
+const VOLUME_BIT_DOWN = 0x02;
 
-    // Consumer Control 报告描述符
-    const VOLUME_REPORT_DESCRIPTOR = new Uint8Array([
-        0x05, 0x0C,       // Usage Page (Consumer)
-        0x09, 0x01,       // Usage (Consumer Control)
-        0xA1, 0x01,       // Collection (Application)
-        0x15, 0x00,       //   Logical Minimum (0)
-        0x25, 0x01,       //   Logical Maximum (1)
-        0x75, 0x01,       //   Report Size (1)
-        0x95, 0x02,       //   Report Count (2)
-        0x09, 0xE9,       //   Usage (Volume Increment)
-        0x09, 0xEA,       //   Usage (Volume Decrement)
-        0x81, 0x02,       //   Input (Data,Var,Abs)
-        0x95, 0x06,       //   Report Count (6)   ← 补齐到 1 字节
-        0x81, 0x01,       //   Input (Const,Array,Abs)
-        0xC0              // End Collection
-    ]);
+// Consumer Control 报告描述符
+const VOLUME_REPORT_DESCRIPTOR = new Uint8Array([
+    0x05, 0x0C,       // Usage Page (Consumer)
+    0x09, 0x01,       // Usage (Consumer Control)
+    0xA1, 0x01,       // Collection (Application)
+    0x15, 0x00,       //   Logical Minimum (0)
+    0x25, 0x01,       //   Logical Maximum (1)
+    0x75, 0x01,       //   Report Size (1)
+    0x95, 0x02,       //   Report Count (2)
+    0x09, 0xE9,       //   Usage (Volume Increment)
+    0x09, 0xEA,       //   Usage (Volume Decrement)
+    0x81, 0x02,       //   Input (Data,Var,Abs)
+    0x95, 0x06,       //   Report Count (6)   ← 补齐到 1 字节
+    0x81, 0x01,       //   Input (Const,Array,Abs)
+    0xC0              // End Collection
+]);
 
-    let boundChannel = null;
+let boundChannel = null;
 
-    window.uhidVolumePress = function (direction) {
-        if (!controlReady()) return false;
-        const channel = controlSocket();
-        const fresh = boundChannel !== channel;
-        if (fresh) {
-            if (!createUHIDDevice(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT)) return false;
-            boundChannel = channel;
+export function uhidVolumePress(direction) {
+    if (!controlReady()) return false;
+    const channel = controlSocket();
+    const fresh = boundChannel !== channel;
+    if (fresh) {
+        if (!createUHIDDevice(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT)) return false;
+        boundChannel = channel;
+    }
+    const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
+    const start = fresh ? 150 : 0;
+    const send = value => {
+        if (controlSocket() === channel && controlReady()) {
+            sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(value)));
         }
-        const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
-        const start = fresh ? 150 : 0;
-        const send = value => {
-            if (controlSocket() === channel && controlReady()) {
-                sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(value)));
-            }
-        };
-        setTimeout(() => send(bit), start);
-        setTimeout(() => send(0), start + 100);
-        return true;
     };
-
-})();
+    setTimeout(() => send(bit), start);
+    setTimeout(() => send(0), start + 100);
+    return true;
+};

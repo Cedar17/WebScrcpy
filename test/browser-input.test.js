@@ -3,7 +3,21 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-test('pointer input preserves distinct contacts and never sends MOVE after UP', () => {
+async function runModule(path, globals, imports) {
+    const context = vm.createContext(globals);
+    const module = new vm.SourceTextModule(fs.readFileSync(path, 'utf8'), {context});
+    await module.link(specifier => {
+        const bindings = imports[specifier];
+        assert.ok(bindings, specifier);
+        return new vm.SyntheticModule(Object.keys(bindings), function () {
+            for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
+        }, {context});
+    });
+    await module.evaluate();
+    return module.namespace;
+}
+
+test('pointer input preserves distinct contacts and never sends MOVE after UP', async () => {
     const listeners = new Map(), windowEvents = new Map(), frames = new Map(), packets = [];
     let sequence = 0;
     const remoteVideo = {
@@ -11,14 +25,35 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
         addEventListener: (type, fn) => listeners.set(type, fn),
         setPointerCapture() {}, hasPointerCapture: () => false, releasePointerCapture() {}
     };
-    const window = {isUHIDMouseEnabled: false, addEventListener: (type, fn) => windowEvents.set(type, fn)};
-    vm.runInNewContext(fs.readFileSync('public/static/capabilities/touch.js', 'utf8'), {
-        remoteVideo, window, document: {}, controlReady: () => true,
-        updateVideoCache() {}, getScreenCoordinates: (x, y) => ({x, y}),
-        sendControlMessage: packet => { packets.push(new DataView(packet)); return true; },
+    const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
+    let mouseMode = false;
+    const mouse = {"../viewport.js": {
+        remoteVideo, updateVideoCache() {}, getScreenCoordinates: (x, y) => ({x, y})
+    }};
+    const context = vm.createContext({
+        window, document: {},
         requestAnimationFrame: fn => { frames.set(++sequence, fn); return sequence; },
         cancelAnimationFrame: id => frames.delete(id)
     });
+    const module = new vm.SourceTextModule(fs.readFileSync('public/static/capabilities/touch.js', 'utf8'), {context});
+    const mouseModeModule = new vm.SyntheticModule(['isUHIDMouseEnabled'], function () {
+        this.setExport('isUHIDMouseEnabled', mouseMode);
+    }, {context});
+    const imports = {
+        ...mouse,
+        '../connect.js': {
+            controlReady: () => true,
+            sendControlMessage: packet => { packets.push(new DataView(packet)); return true; }
+        }
+    };
+    await module.link(specifier => {
+        if (specifier === './uhid_mouse.js') return mouseModeModule;
+        const bindings = imports[specifier];
+        return new vm.SyntheticModule(Object.keys(bindings), function () {
+            for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
+        }, {context});
+    });
+    await module.evaluate();
     const emit = (type, id, pointerType = 'touch', x = 100) =>
         listeners.get(type)({type, pointerId: id, pointerType, clientX: x, clientY: 200,
             pressure: 0.5, button: 0, buttons: 1, preventDefault() {}});
@@ -33,7 +68,7 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     assert.deepEqual(packets.map(p => [p.getUint8(1), Number(p.getBigUint64(2))]),
         [[0, 11], [0, 21], [1, 11], [2, 21], [1, 21]]);
     assert.equal(packets[3].getUint32(10), 400);
-    window.isUHIDMouseEnabled = true;
+    mouseModeModule.setExport('isUHIDMouseEnabled', true);
     emit('pointerdown', 1, 'mouse');
     assert.equal(packets.length, 5);
     emit('pointerdown', 31);
@@ -43,7 +78,7 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     assert.equal(packets.length, 6);
 });
 
-test('UHID keyboard shares the HID mapping and releases virtual keys on lost capture', () => {
+test('UHID keyboard shares the HID mapping and releases virtual keys on lost capture', async () => {
     const windowEvents = new Map(), reports = [];
     function element() {
         const classes = new Set();
@@ -64,12 +99,13 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
     }
     const toggle = element(), body = element();
     const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
-    vm.runInNewContext(fs.readFileSync('public/static/capabilities/uhid_keyboard.js', 'utf8'), {
-        window, document: {body, getElementById: () => toggle, createElement: element},
+    await runModule('public/static/capabilities/uhid_keyboard.js', {
+        window, document: {body, getElementById: () => toggle, createElement: element}
+    }, {'../connect.js': {
         createUHIDDevice: () => true, destroyUHIDDevice() {},
         uhidInput: (id, report) => { assert.equal(id, 1); return Array.from(report); },
         sendControlMessage: report => reports.push(report)
-    });
+    }});
     toggle.emit('click');
     const rows = body.children[0].children[1];
     const key = rows.children[2].children.find(button => button.textContent === 'a');

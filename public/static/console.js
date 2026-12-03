@@ -1,3 +1,4 @@
+import {i18n, loadStreamConfig} from './common.js';
 const dialog = document.getElementById('configModal');
 const deviceName = document.getElementById('deviceName');
 const settings = document.getElementById('settingsButton');
@@ -90,3 +91,7 @@ async function loadLocalDevice() {
 }
 
 loadLocalDevice();
+
+for (const button of dialog.querySelectorAll('[data-close-dialog]')) {
+    button.addEventListener('click', () => dialog.close());
+}

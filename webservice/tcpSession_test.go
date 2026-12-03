@@ -2,7 +2,9 @@ package webservice
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,5 +62,26 @@ func TestMediaWireAndOwnership(t *testing.T) {
 		binary.BigEndian.Uint64(data[2:10]) != frame.PTS ||
 		!bytes.Equal(data[10:], payload) {
 		t.Fatal("media wire format changed")
+	}
+}
+
+func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
+	wm := &WebMaster{}
+	session := func(browser string) *tcpSession {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		return &tcpSession{ctx: ctx, cancel: cancel, browser: browser, released: make(chan struct{})}
+	}
+	first, second, third := session("first"), session("second"), session("third")
+	if old, err := wm.reserve(first, true); old != nil || err != nil {
+		t.Fatal("first browser could not reserve capture", err)
+	}
+	if _, err := wm.reserve(second, false); err == nil || first.ctx.Err() != nil {
+		t.Fatal("automatic retry displaced the owner")
+	}
+	if old, err := wm.reserve(second, true); old != first || err != nil || !errors.Is(context.Cause(first.ctx), sessionReplaced) {
+		t.Fatal("the second reservation did not immediately cancel the first", err)
+	}
+	if old, err := wm.reserve(third, true); old != second || err != nil || !errors.Is(context.Cause(second.ctx), sessionReplaced) {
+		t.Fatal("the third reservation did not inherit the second release barrier", err)
 	}
 }

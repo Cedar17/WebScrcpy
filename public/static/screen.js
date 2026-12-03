@@ -1,66 +1,12 @@
-const remoteVideo = document.getElementById('remoteVideo');
-const videoContainer = document.querySelector('.video-container');
+import {start, reconnect} from './connect.js';
+import {fullscreenPlayer} from './viewport.js';
+import './capabilities/keyboard.js';
+import './capabilities/touch.js';
+import './capabilities/scroll.js';
+import './capabilities/clipboard.js';
+import './capabilities/backlight.js';
+import './capabilities/buttons.js';
 
-for (const event of ['click', 'dblclick']) {
-    remoteVideo.addEventListener(event, e => {
-        e.preventDefault();
-        e.stopPropagation();
-    });
-}
-
-function fullscreenPlayer() {
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
-        const exit = document.exitFullscreen || document.webkitExitFullscreen;
-        exit?.call(document);
-    } else {
-        const request = videoContainer.requestFullscreen || videoContainer.webkitRequestFullscreen;
-        Promise.resolve(request?.call(videoContainer)).catch(console.error);
-    }
-}
-
-function handleFullscreenChange() {
-    videoContainer.classList.toggle('fullscreen', !!(document.fullscreenElement || document.webkitFullscreenElement));
-    updateVideoCache();
-}
-document.addEventListener('fullscreenchange', handleFullscreenChange);
-document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-
-window.isUHIDMouseEnabled = false;
-let videoRect = null;
-
-function updateVideoCache() {
-    const {videoWidth: width, videoHeight: height} = remoteVideo;
-    const rect = remoteVideo.getBoundingClientRect();
-    videoRect = null;
-    if (!width || !height || !rect.width || !rect.height) return false;
-    const scale = Math.min(rect.width / width, rect.height / height);
-    videoRect = {
-        left: rect.left + (rect.width - width * scale) / 2,
-        top: rect.top + (rect.height - height * scale) / 2,
-        scale
-    };
-    return true;
-}
-
-new ResizeObserver(updateVideoCache).observe(remoteVideo);
-remoteVideo.addEventListener('loadedmetadata', updateVideoCache);
-remoteVideo.addEventListener('resize', updateVideoCache);
-window.addEventListener('resize', updateVideoCache);
-
-function requestPointerLock() {
-    const request = remoteVideo.requestPointerLock || remoteVideo.webkitRequestPointerLock;
-    Promise.resolve(request?.call(remoteVideo)).catch(console.error);
-}
-
-function exitPointerLock() {
-    const exit = document.exitPointerLock || document.webkitExitPointerLock;
-    exit?.call(document);
-}
-
-function getScreenCoordinates(clientX, clientY) {
-    if (!videoRect && !updateVideoCache()) return null;
-    return {
-        x: Math.max(0, Math.min(Math.round((clientX - videoRect.left) / videoRect.scale), remoteVideo.videoWidth)),
-        y: Math.max(0, Math.min(Math.round((clientY - videoRect.top) / videoRect.scale), remoteVideo.videoHeight))
-    };
-}
+document.getElementById('reconnectButton').addEventListener('click', reconnect);
+document.getElementById('fullscreenButton').addEventListener('click', fullscreenPlayer);
+window.addEventListener('DOMContentLoaded', () => start());

@@ -1,260 +1,257 @@
-(function () {
+import {createUHIDDevice, destroyUHIDDevice, sendControlMessage, uhidInput} from '../connect.js';
+import {remoteVideo, requestPointerLock, exitPointerLock} from '../viewport.js';
 
-    // UHID 鼠标状态
+export let isUHIDMouseEnabled = false;
+let mouseButtons = 0; // bit 0=左键, bit 1=右键, bit 2=中键
 
+// 鼠标移动累积（用于批量发送）
+let pendingMouseMove = { deltaX: 0, deltaY: 0, wheel: 0 };
+let mouseRafScheduled = false;
 
+// 自定义 UHID 设备 ID，避免与系统默认设备冲突
+// 范围 0-65535，选择一个不太可能被占用的值
+const UHID_DEVICE_ID = 2;
+const UHID_DEVICE_NAME = "Virtual Mouse";
 
-    let mouseButtons = 0; // bit 0=左键, bit 1=右键, bit 2=中键
+function destroyUHIDMouse() {
+    destroyUHIDDevice(UHID_DEVICE_ID);
+    isUHIDMouseEnabled = false;
+    mouseButtons = 0;
+    pendingMouseMove = {deltaX: 0, deltaY: 0, wheel: 0};
+}
 
-    // 鼠标移动累积（用于批量发送）
-    let pendingMouseMove = { deltaX: 0, deltaY: 0, wheel: 0 };
-    let mouseRafScheduled = false;
-
-    // 自定义 UHID 设备 ID，避免与系统默认设备冲突
-    // 范围 0-65535，选择一个不太可能被占用的值
-    const UHID_DEVICE_ID = 2;
-    const UHID_DEVICE_NAME = "Virtual Mouse";
-
-    function destroyUHIDMouse() {
-        destroyUHIDDevice(UHID_DEVICE_ID);
-        window.isUHIDMouseEnabled = false;
-        mouseButtons = 0;
-        pendingMouseMove = {deltaX: 0, deltaY: 0, wheel: 0};
-    }
-
-    function toggleUHIDMouse() {
-        const btn = document.getElementById('uhidToggleBtn');
-        if (!window.isUHIDMouseEnabled) {
-            if (!createUHIDDevice(UHID_DEVICE_ID, UHID_DEVICE_NAME, MOUSE_REPORT_DESCRIPTOR)) return;
-            window.isUHIDMouseEnabled = true;
-            console.log("UHID Mouse enabled - relative mouse mode");
-            requestPointerLock();
-            if (btn) btn.classList.add('active');
-        } else {
-            destroyUHIDMouse();
-            console.log("UHID Mouse disabled - touch mode");
-            exitPointerLock();
-            if (btn) btn.classList.remove('active');
-        }
-    }
-    document.querySelector('#uhidToggleBtn').addEventListener('click', toggleUHIDMouse);
-
-    function sendMouseMove() {
-        if (!window.isUHIDMouseEnabled) return;
-
-        if (pendingMouseMove.deltaX !== 0 || pendingMouseMove.deltaY !== 0 || pendingMouseMove.wheel !== 0) {
-            const packet = createUHIDInputPacket(
-                mouseButtons,
-                pendingMouseMove.deltaX,
-                pendingMouseMove.deltaY,
-                pendingMouseMove.wheel
-            );
-
-                sendControlMessage(packet);
-
-            // 重置累积值
-            pendingMouseMove.deltaX = 0;
-            pendingMouseMove.deltaY = 0;
-            pendingMouseMove.wheel = 0;
-        }
-    }
-
-    function scheduleMouseSend() {
-        if (!mouseRafScheduled) {
-            mouseRafScheduled = true;
-            requestAnimationFrame(() => {
-                mouseRafScheduled = false;
-                sendMouseMove();
-            });
-        }
-    }
-
-    // ========== UHID 鼠标事件处理 ==========
-
-    remoteVideo.addEventListener('mousedown', (event) => {
-        if (!window.isUHIDMouseEnabled) return;
-
-        // 如果未锁定，点击时自动请求锁定
-        if (document.pointerLockElement !== remoteVideo &&
-            document.mozPointerLockElement !== remoteVideo &&
-            document.webkitPointerLockElement !== remoteVideo) {
-            requestPointerLock();
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        // 更新按键状态
-        if (event.button === 0) mouseButtons |= 0x01; // 左键
-        if (event.button === 1) mouseButtons |= 0x04; // 中键
-        if (event.button === 2) mouseButtons |= 0x02; // 右键
-
-        // 发送按键状态变化
-        const packet = createUHIDInputPacket(mouseButtons, 0, 0, 0);
-        sendControlMessage(packet);
-    });
-
-    remoteVideo.addEventListener('mouseup', (event) => {
-        if (!window.isUHIDMouseEnabled) return;
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        // 清除按键状态
-        if (event.button === 0) mouseButtons &= ~0x01; // 左键
-        if (event.button === 1) mouseButtons &= ~0x04; // 中键
-        if (event.button === 2) mouseButtons &= ~0x02; // 右键
-
-        // 发送按键状态变化
-        const packet = createUHIDInputPacket(mouseButtons, 0, 0, 0);
-        sendControlMessage(packet);
-    });
-
-    remoteVideo.addEventListener('mousemove', (event) => {
-        if (!window.isUHIDMouseEnabled) return;
-
-        // 锁定模式下只信赖 movementX/Y
-        let dx = event.movementX;
-        let dy = event.movementY;
-
-        // 如果浏览器不支持 movementX (极少见)，才考虑 fallback，但在锁定模式下 fallback 基本无效
-        if (dx === undefined) dx = 0;
-        if (dy === undefined) dy = 0;
-
-        pendingMouseMove.deltaX += dx;
-        pendingMouseMove.deltaY += dy;
-
-        scheduleMouseSend();
-    });
-
-    // 右键菜单拦截（在 UHID 模式下）
-    remoteVideo.addEventListener('contextmenu', (event) => {
-        if (window.isUHIDMouseEnabled) {
-            event.preventDefault();
-            event.stopPropagation();
-        }
-    });
-
-    // 滚轮事件已经在 scroll.js 中处理，但我们也可以在 UHID 模式下捕获
-    // 注意：需要根据模式选择使用哪种滚轮处理方式
-    remoteVideo.addEventListener('wheel', (event) => {
-        if (!window.isUHIDMouseEnabled) return; // 让 scroll.js 处理
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        // 将滚轮值归一化到 -127 到 127
-        const wheelDelta = -Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY) / 10, 127);
-
-        pendingMouseMove.wheel += Math.round(wheelDelta);
-        scheduleMouseSend();
-    }, { passive: false });
-
-
-    // 监听指针锁定状态变化
-    document.addEventListener('pointerlockchange', () => {
-        if (document.pointerLockElement === remoteVideo) {
-            console.log("Pointer locked - relative mouse mode active");
-        } else {
-            console.log("Pointer unlocked");
-        }
-    });
-
-    document.addEventListener('pointerlockerror', () => {
-        console.error("Pointer lock failed");
-    });
-
-    // UHID Mouse HID Report Descriptor (标准鼠标描述符)
-    const MOUSE_REPORT_DESCRIPTOR = new Uint8Array([
-        // Usage Page (Generic Desktop)
-        0x05, 0x01,
-        // Usage (Mouse)
-        0x09, 0x02,
-
-        // Collection (Application)
-        0xA1, 0x01,
-
-        // Usage (Pointer)
-        0x09, 0x01,
-
-        // Collection (Physical)
-        0xA1, 0x00,
-
-        // Usage Page (Buttons)
-        0x05, 0x09,
-
-        // Usage Minimum (1)
-        0x19, 0x01,
-        // Usage Maximum (5)
-        0x29, 0x05,
-        // Logical Minimum (0)
-        0x15, 0x00,
-        // Logical Maximum (1)
-        0x25, 0x01,
-        // Report Count (5)
-        0x95, 0x05,
-        // Report Size (1)
-        0x75, 0x01,
-        // Input (Data, Variable, Absolute): 5 buttons bits
-        0x81, 0x02,
-
-        // Report Count (1)
-        0x95, 0x01,
-        // Report Size (3)
-        0x75, 0x03,
-        // Input (Constant): 3 bits padding
-        0x81, 0x01,
-
-        // Usage Page (Generic Desktop)
-        0x05, 0x01,
-        // Usage (X)
-        0x09, 0x30,
-        // Usage (Y)
-        0x09, 0x31,
-        // Usage (Wheel)
-        0x09, 0x38,
-        // Logical Minimum (-127)
-        0x15, 0x81,
-        // Logical Maximum (127)
-        0x25, 0x7F,
-        // Report Size (8)
-        0x75, 0x08,
-        // Report Count (3)
-        0x95, 0x03,
-        // Input (Data, Variable, Relative): 3 position bytes (X, Y, Wheel)
-        0x81, 0x06,
-
-        // Usage Page (Consumer Page)
-        0x05, 0x0C,
-        // Usage(AC Pan)
-        0x0A, 0x38, 0x02,
-        // Logical Minimum (-127)
-        0x15, 0x81,
-        // Logical Maximum (127)
-        0x25, 0x7F,
-        // Report Size (8)
-        0x75, 0x08,
-        // Report Count (1)
-        0x95, 0x01,
-        // Input (Data, Variable, Relative): 1 byte (AC Pan)
-        0x81, 0x06,
-
-        // End Collection
-        0xC0,
-
-        // End Collection
-        0xC0,
-    ]);
-
-
-    function createUHIDInputPacket(buttons, deltaX, deltaY, wheel = 0, hWheel = 0) {
-        const motion = [deltaX, deltaY, wheel, hWheel].map(value => Math.max(-127, Math.min(127, value)));
-        return uhidInput(UHID_DEVICE_ID, Uint8Array.of(buttons, ...motion));
-    }
-
-    window.addEventListener('webscrcpy-control-closed', () => {
+function toggleUHIDMouse() {
+    const btn = document.getElementById('uhidToggleBtn');
+    if (!isUHIDMouseEnabled) {
+        if (!createUHIDDevice(UHID_DEVICE_ID, UHID_DEVICE_NAME, MOUSE_REPORT_DESCRIPTOR)) return;
+        isUHIDMouseEnabled = true;
+        console.log("UHID Mouse enabled - relative mouse mode");
+        requestPointerLock();
+        if (btn) btn.classList.add('active');
+    } else {
         destroyUHIDMouse();
+        console.log("UHID Mouse disabled - touch mode");
         exitPointerLock();
-        document.querySelector('#uhidToggleBtn').classList.remove('active');
-    });
-})();
+        if (btn) btn.classList.remove('active');
+    }
+}
+document.querySelector('#uhidToggleBtn').addEventListener('click', toggleUHIDMouse);
+
+function sendMouseMove() {
+    if (!isUHIDMouseEnabled) return;
+
+    if (pendingMouseMove.deltaX !== 0 || pendingMouseMove.deltaY !== 0 || pendingMouseMove.wheel !== 0) {
+        const packet = createUHIDInputPacket(
+            mouseButtons,
+            pendingMouseMove.deltaX,
+            pendingMouseMove.deltaY,
+            pendingMouseMove.wheel
+        );
+
+            sendControlMessage(packet);
+
+        // 重置累积值
+        pendingMouseMove.deltaX = 0;
+        pendingMouseMove.deltaY = 0;
+        pendingMouseMove.wheel = 0;
+    }
+}
+
+function scheduleMouseSend() {
+    if (!mouseRafScheduled) {
+        mouseRafScheduled = true;
+        requestAnimationFrame(() => {
+            mouseRafScheduled = false;
+            sendMouseMove();
+        });
+    }
+}
+
+// ========== UHID 鼠标事件处理 ==========
+
+remoteVideo.addEventListener('mousedown', (event) => {
+    if (!isUHIDMouseEnabled) return;
+
+    // 如果未锁定，点击时自动请求锁定
+    if (document.pointerLockElement !== remoteVideo &&
+        document.mozPointerLockElement !== remoteVideo &&
+        document.webkitPointerLockElement !== remoteVideo) {
+        requestPointerLock();
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    // 更新按键状态
+    if (event.button === 0) mouseButtons |= 0x01; // 左键
+    if (event.button === 1) mouseButtons |= 0x04; // 中键
+    if (event.button === 2) mouseButtons |= 0x02; // 右键
+
+    // 发送按键状态变化
+    const packet = createUHIDInputPacket(mouseButtons, 0, 0, 0);
+    sendControlMessage(packet);
+});
+
+remoteVideo.addEventListener('mouseup', (event) => {
+    if (!isUHIDMouseEnabled) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    // 清除按键状态
+    if (event.button === 0) mouseButtons &= ~0x01; // 左键
+    if (event.button === 1) mouseButtons &= ~0x04; // 中键
+    if (event.button === 2) mouseButtons &= ~0x02; // 右键
+
+    // 发送按键状态变化
+    const packet = createUHIDInputPacket(mouseButtons, 0, 0, 0);
+    sendControlMessage(packet);
+});
+
+remoteVideo.addEventListener('mousemove', (event) => {
+    if (!isUHIDMouseEnabled) return;
+
+    // 锁定模式下只信赖 movementX/Y
+    let dx = event.movementX;
+    let dy = event.movementY;
+
+    // 如果浏览器不支持 movementX (极少见)，才考虑 fallback，但在锁定模式下 fallback 基本无效
+    if (dx === undefined) dx = 0;
+    if (dy === undefined) dy = 0;
+
+    pendingMouseMove.deltaX += dx;
+    pendingMouseMove.deltaY += dy;
+
+    scheduleMouseSend();
+});
+
+// 右键菜单拦截（在 UHID 模式下）
+remoteVideo.addEventListener('contextmenu', (event) => {
+    if (isUHIDMouseEnabled) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+});
+
+// 滚轮事件已经在 scroll.js 中处理，但我们也可以在 UHID 模式下捕获
+// 注意：需要根据模式选择使用哪种滚轮处理方式
+remoteVideo.addEventListener('wheel', (event) => {
+    if (!isUHIDMouseEnabled) return; // 让 scroll.js 处理
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    // 将滚轮值归一化到 -127 到 127
+    const wheelDelta = -Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY) / 10, 127);
+
+    pendingMouseMove.wheel += Math.round(wheelDelta);
+    scheduleMouseSend();
+}, { passive: false });
+
+
+// 监听指针锁定状态变化
+document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === remoteVideo) {
+        console.log("Pointer locked - relative mouse mode active");
+    } else {
+        console.log("Pointer unlocked");
+    }
+});
+
+document.addEventListener('pointerlockerror', () => {
+    console.error("Pointer lock failed");
+});
+
+// UHID Mouse HID Report Descriptor (标准鼠标描述符)
+const MOUSE_REPORT_DESCRIPTOR = new Uint8Array([
+    // Usage Page (Generic Desktop)
+    0x05, 0x01,
+    // Usage (Mouse)
+    0x09, 0x02,
+
+    // Collection (Application)
+    0xA1, 0x01,
+
+    // Usage (Pointer)
+    0x09, 0x01,
+
+    // Collection (Physical)
+    0xA1, 0x00,
+
+    // Usage Page (Buttons)
+    0x05, 0x09,
+
+    // Usage Minimum (1)
+    0x19, 0x01,
+    // Usage Maximum (5)
+    0x29, 0x05,
+    // Logical Minimum (0)
+    0x15, 0x00,
+    // Logical Maximum (1)
+    0x25, 0x01,
+    // Report Count (5)
+    0x95, 0x05,
+    // Report Size (1)
+    0x75, 0x01,
+    // Input (Data, Variable, Absolute): 5 buttons bits
+    0x81, 0x02,
+
+    // Report Count (1)
+    0x95, 0x01,
+    // Report Size (3)
+    0x75, 0x03,
+    // Input (Constant): 3 bits padding
+    0x81, 0x01,
+
+    // Usage Page (Generic Desktop)
+    0x05, 0x01,
+    // Usage (X)
+    0x09, 0x30,
+    // Usage (Y)
+    0x09, 0x31,
+    // Usage (Wheel)
+    0x09, 0x38,
+    // Logical Minimum (-127)
+    0x15, 0x81,
+    // Logical Maximum (127)
+    0x25, 0x7F,
+    // Report Size (8)
+    0x75, 0x08,
+    // Report Count (3)
+    0x95, 0x03,
+    // Input (Data, Variable, Relative): 3 position bytes (X, Y, Wheel)
+    0x81, 0x06,
+
+    // Usage Page (Consumer Page)
+    0x05, 0x0C,
+    // Usage(AC Pan)
+    0x0A, 0x38, 0x02,
+    // Logical Minimum (-127)
+    0x15, 0x81,
+    // Logical Maximum (127)
+    0x25, 0x7F,
+    // Report Size (8)
+    0x75, 0x08,
+    // Report Count (1)
+    0x95, 0x01,
+    // Input (Data, Variable, Relative): 1 byte (AC Pan)
+    0x81, 0x06,
+
+    // End Collection
+    0xC0,
+
+    // End Collection
+    0xC0,
+]);
+
+
+function createUHIDInputPacket(buttons, deltaX, deltaY, wheel = 0, hWheel = 0) {
+    const motion = [deltaX, deltaY, wheel, hWheel].map(value => Math.max(-127, Math.min(127, value)));
+    return uhidInput(UHID_DEVICE_ID, Uint8Array.of(buttons, ...motion));
+}
+
+window.addEventListener('webscrcpy-control-closed', () => {
+    destroyUHIDMouse();
+    exitPointerLock();
+    document.querySelector('#uhidToggleBtn').classList.remove('active');
+});

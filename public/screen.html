@@ -7,20 +7,8 @@
     <title>WebScrcpy</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="/static/screen.css">
-    <script src="/static/common.js"></script>
     <script src="/static/vendor/jmuxer.min.js" defer></script>
-    <script src="/static/tcp-audio.js" defer></script>
-    <script src="/static/connect.js" defer></script>
-    <script src="/static/screen.js" defer></script>
-    <script src="/static/capabilities/keyboard.js" defer></script>
-    <script src="/static/capabilities/touch.js" defer></script>
-    <script src="/static/capabilities/scroll.js" defer></script>
-    <script src="/static/capabilities/clipboard.js" defer></script>
-    <script src="/static/capabilities/backlight.js" defer></script>
-    <script src="/static/capabilities/uhid_volume.js" defer></script>
-    <script src="/static/capabilities/uhid_mouse.js" defer></script>
-    <script src="/static/capabilities/uhid_keyboard.js" defer></script>
-    <script src="/static/capabilities/buttons.js" defer></script>
+    <script type="module" src="/static/screen.js"></script>
 </head>
 
 <body>
@@ -34,13 +22,13 @@
                     <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
                 </svg>
             </a>
-            <button onclick="reconnect()" class="control-btn primary" data-i18n-title="reconnect" title="连接(重新连接)">
+            <button id="reconnectButton" class="control-btn primary" data-i18n-title="reconnect" title="连接(重新连接)">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path
                         d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
                 </svg>
             </button>
-            <button onclick="fullscreenPlayer()" class="control-btn" data-i18n-title="fullscreen" title="全屏">
+            <button id="fullscreenButton" class="control-btn" data-i18n-title="fullscreen" title="全屏">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                     <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
                 </svg>
@@ -130,9 +118,6 @@
             </button>
         </nav>
     </div>
-    <script>
-        window.addEventListener('load', () => start());
-    </script>
 
 
 </body>

@@ -223,7 +223,7 @@ class I18n {
     }
 }
 
-const i18n = new I18n();
+export const i18n = new I18n();
 
 // Auto-apply on load
 document.addEventListener('DOMContentLoaded', () => {
@@ -231,7 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // Each origin has one local device configuration.
-function loadStreamConfig() {
+export function loadStreamConfig() {
     try {
         const saved = JSON.parse(localStorage.getItem('webscrcpy_settings'));
         return {
@@ -244,7 +244,7 @@ function loadStreamConfig() {
     }
 }
 
-function showToast(message, duration = 1000) {
+export function showToast(message, duration = 1000) {
     let toast = document.getElementById('webscrcpy-toast');
     if (!toast) {
         toast = document.createElement('div');
@@ -256,4 +256,8 @@ function showToast(message, duration = 1000) {
     toast.classList.add('visible');
     clearTimeout(toast.timeoutId);
     toast.timeoutId = setTimeout(() => toast.classList.remove('visible'), duration);
+}
+
+for (const button of document.querySelectorAll('.lang-btn')) {
+    button.addEventListener('click', () => i18n.setLang(button.dataset.lang));
 }
