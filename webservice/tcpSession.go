@@ -156,6 +156,7 @@ func relayFrames(done <-chan struct{}, frames <-chan sdriver.AVBox, send func(sd
 }
 
 type tcpSession struct {
+	id uint64
 	driver *scrcpy.ScrcpyDriver
 	client *tcpClient
 }
@@ -219,13 +220,15 @@ func (wm *WebMaster) joinTCP(config scrcpy.CaptureConfig, c *tcpClient) (*tcpSes
 	if old := wm.session; old != nil {
 		old.stop(true)
 		wm.session = nil
+		wm.restoreBacklight()
 	}
 	driver, err := startDriver(config)
 	if err != nil {
 		return nil, err
 	}
-	s := &tcpSession{driver: driver, client: c}
-	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "capabilities": driver.Capabilities(), "media_meta": driver.MediaMeta()}))
+	wm.sessionID++
+	s := &tcpSession{id: wm.sessionID, driver: driver, client: c}
+	c.enqueue(tcpJSON(map[string]any{"status": "ok", "stage": "tcp_metainfo", "session": s.id, "capabilities": driver.Capabilities(), "media_meta": driver.MediaMeta()}))
 	wm.session = s
 	s.start()
 	return s, nil
@@ -237,6 +240,7 @@ func (wm *WebMaster) leaveTCP(s *tcpSession) {
 	if wm.session == s {
 		s.stop(false)
 		wm.session = nil
+		wm.restoreBacklight()
 	}
 }
 

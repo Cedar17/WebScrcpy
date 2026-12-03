@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Access backlight sysfs directly as root, persist the original brightness, restore it on disconnect/takeover/shutdown, and reject stale browser requests.
+
 - Use a typed capture configuration and direct scrcpy argument list; cache Opus and video encoder probing together and align browser FPS defaults.
 
 - Use native scrcpy control packets directly, validate allowed message types and exact lengths, remove intermediate event objects, and correctly handle clipboard acknowledgements and UHID output framing.

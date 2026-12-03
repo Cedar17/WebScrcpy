@@ -1,111 +1,162 @@
 package webservice
 
 import (
-	"context"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
-	"os/exec"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
-	"time"
 )
 
-// 受控端背光控制（隐私保护：屏幕黑、但不锁屏、串流与触控照常）。
-//
-// 为什么不按电源键：KEYCODE_POWER 会让设备熄屏并**锁定**，恢复时需要解锁，
-// 与"串流仍可操作"的目标冲突。这里只把 backlight 的 brightness 写 0：
-// 面板停止发光，设备保持唤醒状态，触摸/按键/串流全部正常。
-//
-// 关闭前会记录每个背光节点的原值与 max，恢复到文件里；恢复优先写回原值，
-// 原值不可用时退回 max_brightness。
-const backlightOffScript = `
-set -e
-prev=/data/local/tmp/webscrcpy_backlight_prev
-: > "$prev"
-for d in /sys/class/backlight/*/; do
-  f="${d}brightness"
-  [ -w "$f" ] || continue
-  cur=$(cat "$f" 2>/dev/null || echo 0)
-  max=$(cat "${d}max_brightness" 2>/dev/null || echo 0)
-  [ "$cur" -gt 0 ] 2>/dev/null || continue
-  echo "$d $cur $max" >> "$prev"
-  echo 0 > "$f"
-done
-echo WEBSCRCPY_BACKLIGHT_OK
-`
-
-const backlightOnScript = `
-set -e
-prev=/data/local/tmp/webscrcpy_backlight_prev
-if [ -s "$prev" ]; then
-  # 每行格式： <目录> <原亮度> <最大亮度>；优先写回原亮度，缺失才用最大值。
-  # 注意用 set -- 显式取字段，避免 read 在字段数不符时把值错位。
-  while read -r line; do
-    set -- $line
-    d=$1; cur=${2:-}; max=${3:-}
-    f="${d}brightness"
-    [ -w "$f" ] || continue
-    v=$cur
-    case "$v" in ''|*[!0-9]*) v= ;;
-    esac
-    if [ -z "$v" ]; then
-      v=$max
-      case "$v" in ''|*[!0-9]*) v=255 ;;
-      esac
-    fi
-    echo "$v" > "$f"
-  done < "$prev"
-  : > "$prev"
-else
-  for d in /sys/class/backlight/*/; do
-    f="${d}brightness"
-    [ -w "$f" ] || continue
-    max=$(cat "${d}max_brightness" 2>/dev/null || echo 0)
-    [ "$max" -gt 0 ] 2>/dev/null && echo "$max" > "$f"
-  done
-fi
-echo WEBSCRCPY_BACKLIGHT_OK
-`
-
-type backlightRequest struct {
-	Off *bool `json:"off"`
+// Access sysfs directly: the Go service is already root. The snapshot is
+// persisted before writes so a later service start can recover after a kill.
+type backlightState struct {
+	pattern string
+	snapshot string
+	saved map[string]string
 }
 
-// Execute the existing local backlight script only on this Android device.
-func runDeviceShell(script string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	encoded := base64.StdEncoding.EncodeToString([]byte(script))
-	wrapped := fmt.Sprintf("echo %s | base64 -d | sh", encoded)
-	out, err := exec.CommandContext(ctx, "/system/bin/su", "-c", wrapped).CombinedOutput()
-	return string(out), err
+func (b *backlightState) persist() error {
+	if len(b.saved) == 0 {
+		if err := os.Remove(b.snapshot); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	data, err := json.Marshal(b.saved)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(b.snapshot), ".backlight-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	err = errors.Join(err, tmp.Close())
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), b.snapshot)
+}
+
+func (b *backlightState) recover() error {
+	data, err := os.ReadFile(b.snapshot)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var saved map[string]string
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	b.saved = saved
+	return b.restore()
+}
+
+func (b *backlightState) off() error {
+	if len(b.saved) != 0 {
+		return nil // repeated requests must not overwrite the original brightness
+	}
+	paths, err := filepath.Glob(b.pattern)
+	if err != nil {
+		return err
+	}
+	b.saved = make(map[string]string)
+	for _, path := range paths {
+		value, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		brightness := strings.TrimSpace(string(value))
+		n, err := strconv.Atoi(brightness)
+		if err == nil && n > 0 {
+			b.saved[path] = brightness
+		}
+	}
+	if len(b.saved) == 0 {
+		return fmt.Errorf("no lit backlight nodes found")
+	}
+	if err := b.persist(); err != nil {
+		b.saved = nil
+		return err
+	}
+	for path := range b.saved {
+		if err := os.WriteFile(path, []byte("0"), 0); err != nil {
+			return errors.Join(err, b.restore())
+		}
+	}
+	return nil
+}
+
+func (b *backlightState) restore() error {
+	var result error
+	// Only restore current sysfs backlight paths, never arbitrary snapshot paths.
+	paths, err := filepath.Glob(b.pattern)
+	if err != nil {
+		return err
+	}
+	for path, value := range b.saved {
+		allowed := false
+		for _, p := range paths {
+			if p == path {
+				allowed = true
+				break
+			}
+		}
+		n, err := strconv.Atoi(value)
+		if !allowed || err != nil || n <= 0 {
+			delete(b.saved, path)
+			continue
+		}
+		if err := os.WriteFile(path, []byte(value), 0); err != nil {
+			result = errors.Join(result, err)
+		} else {
+			delete(b.saved, path)
+		}
+	}
+	return errors.Join(result, b.persist())
+}
+
+// Caller holds tcpMu, which also protects the active session and brightness.
+func (wm *WebMaster) restoreBacklight() {
+	if len(wm.backlight.saved) != 0 {
+		if err := wm.backlight.restore(); err != nil {
+			log.Printf("[backlight] restore failed: %v", err)
+		}
+	}
 }
 
 func (wm *WebMaster) handleBacklight(w http.ResponseWriter, r *http.Request) {
-	var req backlightRequest
+	var req struct {
+		Off *bool `json:"off"`
+		Session uint64 `json:"session"`
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil || req.Off == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"result": "error", "message": "invalid request"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"result":"error", "message":"invalid request"})
 		return
 	}
-
-	script := backlightOnScript
+	wm.tcpMu.Lock()
+	defer wm.tcpMu.Unlock()
+	if wm.session == nil || req.Session != wm.session.id {
+		writeJSON(w, http.StatusConflict, map[string]any{"result":"error", "message":"session no longer active"})
+		return
+	}
+	var err error
 	if *req.Off {
-		script = backlightOffScript
+		err = wm.backlight.off()
+	} else {
+		err = wm.backlight.restore()
 	}
-
-	out, err := runDeviceShell(script)
-	trimmed := strings.TrimSpace(out)
-	if err != nil || !strings.Contains(trimmed, "WEBSCRCPY_BACKLIGHT_OK") {
-		msg := trimmed
-		if err != nil {
-			msg = trimmed + " " + err.Error()
-		}
-		log.Printf("[backlight] failed off=%v: %s", *req.Off, msg)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"result": "error", "message": msg})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"result":"error", "message":err.Error()})
 		return
 	}
-	log.Printf("[backlight] off=%v ok", *req.Off)
-	writeJSON(w, http.StatusOK, map[string]any{"result": "success", "off": *req.Off})
+	writeJSON(w, http.StatusOK, map[string]any{"result":"success", "off":*req.Off})
 }

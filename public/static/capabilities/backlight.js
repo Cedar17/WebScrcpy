@@ -20,19 +20,21 @@
     }
 
     async function setBacklight(off) {
-        if (btn.disabled) return;
+        const session = activeSessionID();
+        if (btn.disabled || !session) return;
         btn.disabled = true;
         showToast(i18n.t(off ? 'screen_turning_off' : 'screen_restoring'), 3000);
         try {
             const res = await fetch('/api/screen/backlight', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ off: !!off })
+                body: JSON.stringify({ off: !!off, session })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || data.result !== 'success') {
                 throw new Error(data.message || ('HTTP ' + res.status));
             }
+            if (activeSessionID() !== session) return;
             screenOff = !!off;
             updateButton();
             showToast(i18n.t(screenOff ? 'screen_off_done' : 'screen_on_done'), 3000);
@@ -47,17 +49,9 @@
     updateButton();
     btn.addEventListener('click', () => setBacklight(!screenOff));
 
-    // 离开页面时恢复背光，避免把手机留在黑屏状态
-    window.addEventListener('beforeunload', () => {
-        if (!screenOff) return;
-        const body = JSON.stringify({ off: false });
-        try {
-            if (navigator.sendBeacon) {
-                navigator.sendBeacon('/api/screen/backlight', new Blob([body], { type: 'application/json' }));
-            } else {
-                fetch('/api/screen/backlight', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
-            }
-        } catch (e) { /* ignore */ }
+    // The server restores brightness when the active stream ends or is replaced.
+    window.addEventListener('webscrcpy-control-closed', () => {
+        screenOff = false;
+        updateButton();
     });
-
 })();

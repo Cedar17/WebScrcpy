@@ -171,6 +171,7 @@ async function start() {
         try {
             if (typeof event.data==='string') {
                 const msg=JSON.parse(event.data);
+                if (msg.session) s.id = msg.session;
                 if (msg.status==='error') { tcpFail(s,msg.message,false); return; }
                 if (msg.stage!=='tcp_metainfo' || s.muxer) return;
                 const caps=msg.capabilities||{};
@@ -291,4 +292,8 @@ function createKeyPacket(action, keyCode) {
     packet[1] = action;
     view.setUint32(2, keyCode);
     return packet;
+}
+
+function activeSessionID() {
+    return tcpCurrent?.id ?? 0;
 }

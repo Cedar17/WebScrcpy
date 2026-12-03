@@ -3,6 +3,7 @@ package webservice
 import (
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -15,6 +16,8 @@ type WebMaster struct {
 	closing  bool
 	tcpMu    sync.Mutex
 	session  *tcpSession
+	sessionID uint64
+	backlight backlightState
 	pin      string
 	authMu   sync.Mutex
 	sessions map[string]time.Time
@@ -23,6 +26,10 @@ type WebMaster struct {
 
 func New(staticFS fs.FS, pin string) *WebMaster {
 	wm := &WebMaster{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
+	wm.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
+	if err := wm.backlight.recover(); err != nil {
+		log.Printf("[backlight] recovery failed: %v", err)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(staticFS))
 	page := func(name string) http.HandlerFunc {
@@ -60,6 +67,7 @@ func (wm *WebMaster) Close() {
 		s.stop(false)
 		wm.session = nil
 	}
+	wm.restoreBacklight()
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
