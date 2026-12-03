@@ -1,4 +1,4 @@
-// TCP/MSE live playback settings (seconds, except the watchdog interval).
+// TCP/MSE live playback settings in seconds.
 const tcpLatency = sync => sync ? {target:0.18, accelerate:0.30, seek:0.65, rate:1.10} : {target:0.08, accelerate:0.15, seek:0.35, rate:1.15};
 
 // Same-origin WebSocket: original control packets and timestamped media.
@@ -80,7 +80,7 @@ function reconnect() {
     start(true);
 }
 
-async function start(takeover = true) {
+function start(takeover = true) {
     if (tcpStopped || tcpCurrent) return;
     if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
         showToast('This browser cannot play H.264 using Media Source Extensions.',5000);
@@ -91,8 +91,7 @@ async function start(takeover = true) {
         config.capture.video_codec = 'h264';
         showToast('H.265 unavailable in this browser; using H.264.',3000);
     }
-    const video = document.getElementById('remoteVideo');
-    video.srcObject = null;
+    const video = remoteVideo;
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/screen/ws');
     socket.binaryType = 'arraybuffer';
     const s = {socket,muxer:null,audio:null,ready:false,lastPTS:null,lastArrival:null,queue:[],queueBytes:0,opened:Date.now(),watchdog:null,firstFrame:false,uhid:new Set()};
@@ -100,7 +99,7 @@ async function start(takeover = true) {
     let connected = false;
     socket.onopen = () => {
         connected = true;
-        socket.send(JSON.stringify({...config.capture, browser: browserID, takeover: takeover !== false}));
+        socket.send(JSON.stringify({...config.capture, browser: browserID, takeover}));
     };
     socket.onerror = () => console.warn('[tcp] websocket error');
     socket.onclose = async event => {
@@ -193,13 +192,18 @@ async function start(takeover = true) {
             else if(data[0]===2 && s.audio) s.audio.feed(payload,pts,!!(data[1]&1));
         } catch(e) { console.error('[tcp]',e); tcpFail(s,e.message); }
     };
+    const latency = tcpLatency(config.av_sync);
     s.watchdog=setInterval(()=>{
         if(tcpCurrent!==s) return;
-        if(!s.firstFrame && Date.now()-s.opened>30000) {tcpFail(s,'No video frames received');return;}
+        // Allow all three backend startup attempts (up to 15s each plus backoff).
+        if ((!s.firstFrame || !s.ready) && Date.now() - s.opened > 50000) {
+            tcpFail(s, 'Video player did not start');
+            return;
+        }
         if(s.ready && video.buffered.length) {
             const end=video.buffered.end(video.buffered.length-1);
             const lag=end-video.currentTime;
-            const p = tcpLatency(config.av_sync);
+            const p = latency;
             if (!video.seeking && lag>p.seek) {
                 video.playbackRate=1;
                 video.currentTime=Math.max(video.buffered.start(video.buffered.length-1),end-p.target);

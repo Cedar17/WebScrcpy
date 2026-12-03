@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Give the gateway session sole ownership of its WebSocket and send queue. Share scrcpy packet reading, Android readiness transitions, and HID key mappings between the physical and on-screen keyboards.
+
 - Unify absolute input with Pointer Events and pointer capture; preserve distinct touch IDs and discard stale motion after release. Consolidate video geometry and Android command deduplication. Test pointer ordering and WebSocket framing without adding dependencies.
 
 - Route owned media directly into the single bounded WebSocket queue; write headers and payloads separately, remove three relay channels, consolidate parameter-set handling in Go, and use JSON clipboard feedback. Use the native WebSocket for browser control and track UHID devices per session.

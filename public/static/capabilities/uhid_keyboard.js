@@ -7,7 +7,7 @@
     window.uhidKeyboardEnabled = false;
 
     // 记录当前按下的键 (HID Usage IDs)
-    let pressedKeys = new Set();
+    const pressedKeys = new Set();
     let currentModifiers = 0;
 
     // 键盘 HID 描述符 (Standard Keyboard)
@@ -76,283 +76,110 @@
         'ControlRight': 0x10, 'ShiftRight': 0x20, 'AltRight': 0x40, 'MetaRight': 0x80
     };
 
-    function destroyUHIDKeyboard() {
-        destroyUHIDDevice(UHID_KEYBOARD_ID);
-        pressedKeys.clear();
-        currentModifiers = 0;
-        window.uhidKeyboardEnabled = false;
-    }
-
-    function toggleUHIDKeyboard() {
-        const btn = document.getElementById('uhidKeyboardToggleBtn');
-        if (!window.uhidKeyboardEnabled) {
-            if (!createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) return;
-            window.uhidKeyboardEnabled = true;
-            console.log("UHID Keyboard enabled");
-            if (btn) btn.classList.add('active');
-            showVirtualKeyboard();
-        } else {
-            destroyUHIDKeyboard();
-            console.log("UHID Keyboard disabled");
-            if (btn) btn.classList.remove('active');
-            hideVirtualKeyboard();
-        }
-    }
-
-    document.querySelector('#uhidKeyboardToggleBtn').addEventListener('click', toggleUHIDKeyboard);
+    const toggle = document.getElementById('uhidKeyboardToggleBtn');
 
     function sendKeyboardReport() {
         if (!window.uhidKeyboardEnabled) return;
-
-        const packet = createUHIDKeyboardInputPacket(currentModifiers, Array.from(pressedKeys));
-            sendControlMessage(packet);
-    }
-
-    // 事件监听
-    window.addEventListener('keydown', (event) => {
-        if (!window.uhidKeyboardEnabled) return;
-
-        // 阻止默认行为 (拦截所有按键，包括 F1-F12)
-        event.preventDefault();
-
-        let changed = false;
-
-        // 处理修饰键
-        if (MODIFIER_MAP[event.code]) {
-            const newMods = currentModifiers | MODIFIER_MAP[event.code];
-            if (newMods !== currentModifiers) {
-                currentModifiers = newMods;
-                changed = true;
-            }
-        }
-        // 处理普通键
-        else if (KEY_MAP[event.code]) {
-            const hidCode = KEY_MAP[event.code];
-            if (!pressedKeys.has(hidCode)) {
-                pressedKeys.add(hidCode);
-                changed = true;
-            }
-        }
-
-        if (changed) {
-            sendKeyboardReport();
-        }
-    });
-
-    window.addEventListener('keyup', (event) => {
-        if (!window.uhidKeyboardEnabled) return;
-
-        event.preventDefault();
-
-        let changed = false;
-
-        // 处理修饰键
-        if (MODIFIER_MAP[event.code]) {
-            const newMods = currentModifiers & ~MODIFIER_MAP[event.code];
-            if (newMods !== currentModifiers) {
-                currentModifiers = newMods;
-                changed = true;
-            }
-        }
-        // 处理普通键
-        else if (KEY_MAP[event.code]) {
-            const hidCode = KEY_MAP[event.code];
-            if (pressedKeys.has(hidCode)) {
-                pressedKeys.delete(hidCode);
-                changed = true;
-            }
-        }
-
-        if (changed) {
-            sendKeyboardReport();
-        }
-    });
-
-    // 窗口失去焦点时重置所有按键
-    window.addEventListener('blur', () => {
-        if (window.uhidKeyboardEnabled && (pressedKeys.size > 0 || currentModifiers !== 0)) {
-            pressedKeys.clear();
-            currentModifiers = 0;
-            sendKeyboardReport();
-        }
-    });
-
-
-    // ========== Packet Creation ==========
-
-    function createUHIDKeyboardInputPacket(modifiers, keys) {
         const report = new Uint8Array(8);
-        report[0] = modifiers;
-        report.set(keys.slice(0, 6), 2);
-        return uhidInput(UHID_KEYBOARD_ID, report);
+        report[0] = currentModifiers;
+        report.set(Array.from(pressedKeys).slice(0, 6), 2);
+        sendControlMessage(uhidInput(UHID_KEYBOARD_ID, report));
     }
 
-    // ==================== 屏幕虚拟键盘面板 ====================
-    // 点侧边栏的 UHID Keyboard 按钮显示/隐藏。按键直接注入 UHID 键盘的同一套状态
-    // (pressedKeys / currentModifiers) 并复用 sendKeyboardReport()，不新增任何协议。
+    function setKey(hid, down) {
+        if (down === pressedKeys.has(hid)) return;
+        if (down) pressedKeys.add(hid);
+        else pressedKeys.delete(hid);
+        sendKeyboardReport();
+    }
 
-    const VK_KEY = {
-        ESC: 0x29, BACKSPACE: 0x2A, TAB: 0x2B, ENTER: 0x28, SPACE: 0x2C,
-        UP: 0x52, DOWN: 0x51, LEFT: 0x50, RIGHT: 0x4F, DEL: 0x4C,
-        '1': 0x1E, '2': 0x1F, '3': 0x20, '4': 0x21, '5': 0x22, '6': 0x23,
-        '7': 0x24, '8': 0x25, '9': 0x26, '0': 0x27,
-        '-': 0x2D, '=': 0x2E, '[': 0x2F, ']': 0x30, '\\': 0x31,
-        ';': 0x33, "'": 0x34, '`': 0x35, ',': 0x36, '.': 0x37, '/': 0x38,
-        a: 0x04, b: 0x05, c: 0x06, d: 0x07, e: 0x08, f: 0x09, g: 0x0A, h: 0x0B,
-        i: 0x0C, j: 0x0D, k: 0x0E, l: 0x0F, m: 0x10, n: 0x11, o: 0x12, p: 0x13,
-        q: 0x14, r: 0x15, s: 0x16, t: 0x17, u: 0x18, v: 0x19, w: 0x1A, x: 0x1B,
-        y: 0x1C, z: 0x1D
-    };
-    // HID modifier 位（与 MODIFIER_MAP 的取值一致）
-    const VK_MOD = { CTRL: 0x01, SHIFT: 0x02, ALT: 0x04, GUI: 0x08 };
+    function handleKey(event) {
+        if (!window.uhidKeyboardEnabled) return;
+        event.preventDefault();
+        const down = event.type === 'keydown';
+        const modifier = MODIFIER_MAP[event.code];
+        if (modifier) {
+            const next = down ? currentModifiers | modifier : currentModifiers & ~modifier;
+            if (next === currentModifiers) return;
+            currentModifiers = next;
+            sendKeyboardReport();
+        } else if (KEY_MAP[event.code]) {
+            setKey(KEY_MAP[event.code], down);
+        }
+    }
+
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('keyup', handleKey);
+
+    function clearKeys() {
+        pressedKeys.clear();
+        currentModifiers = 0;
+        vkRoot?.querySelectorAll('.vk-locked, .vk-down')
+            .forEach(key => key.classList.remove('vk-locked', 'vk-down'));
+    }
+
+    window.addEventListener('blur', () => {
+        clearKeys();
+        sendKeyboardReport();
+    });
 
     // 布局：{ t: 显示文字, k: 键值, m: modifier 位, w: 宽度倍数 }
     const VK_ROWS = [
-        [{ t: 'Esc', k: 'ESC', w: 1.2 }, { t: '1', k: '1' }, { t: '2', k: '2' }, { t: '3', k: '3' },
-         { t: '4', k: '4' }, { t: '5', k: '5' }, { t: '6', k: '6' }, { t: '7', k: '7' },
-         { t: '8', k: '8' }, { t: '9', k: '9' }, { t: '0', k: '0' }, { t: '-', k: '-' },
-         { t: '⌫', k: 'BACKSPACE', w: 1.4 }],
-        [{ t: 'Tab', k: 'TAB', w: 1.2 }, { t: 'q', k: 'q' }, { t: 'w', k: 'w' }, { t: 'e', k: 'e' },
-         { t: 'r', k: 'r' }, { t: 't', k: 't' }, { t: 'y', k: 'y' }, { t: 'u', k: 'u' },
-         { t: 'i', k: 'i' }, { t: 'o', k: 'o' }, { t: 'p', k: 'p' }, { t: '[', k: '[' },
-         { t: ']', k: ']' }, { t: '\\', k: '\\' }],
-        [{ t: 'Ctrl', k: 'CTRL', m: VK_MOD.CTRL, w: 1.3, tone: 'mod' }, { t: 'a', k: 'a' }, { t: 's', k: 's' },
-         { t: 'd', k: 'd' }, { t: 'f', k: 'f' }, { t: 'g', k: 'g' }, { t: 'h', k: 'h' },
-         { t: 'j', k: 'j' }, { t: 'k', k: 'k' }, { t: 'l', k: 'l' }, { t: ';', k: ';' },
-         { t: "'", k: "'" }, { t: 'Enter', k: 'ENTER', w: 1.6, tone: 'accent' }],
-        [{ t: 'Shift', k: 'SHIFT', m: VK_MOD.SHIFT, w: 1.6, tone: 'mod' }, { t: 'z', k: 'z' }, { t: 'x', k: 'x' },
-         { t: 'c', k: 'c' }, { t: 'v', k: 'v' }, { t: 'b', k: 'b' }, { t: 'n', k: 'n' },
-         { t: 'm', k: 'm' }, { t: ',', k: ',' }, { t: '.', k: '.' }, { t: '/', k: '/' },
-         { t: '↑', k: 'UP', w: 1.1 }, { t: '⇧', k: 'SHIFT', m: VK_MOD.SHIFT, w: 1.1, tone: 'mod' }],
-        [{ t: 'Alt', k: 'ALT', m: VK_MOD.ALT, w: 1.2, tone: 'mod' }, { t: '‹', k: 'LEFT', w: 1.1 },
-         { t: '↓', k: 'DOWN', w: 1.1 }, { t: '›', k: 'RIGHT', w: 1.1 },
-         { t: '空格', k: 'SPACE', w: 5.4 }, { t: 'Del', k: 'DEL', w: 1.2 }]
+        [{ t: 'Esc', k: 'Escape', w: 1.2 }, { t: '1', k: 'Digit1' }, { t: '2', k: 'Digit2' }, { t: '3', k: 'Digit3' },
+         { t: '4', k: 'Digit4' }, { t: '5', k: 'Digit5' }, { t: '6', k: 'Digit6' }, { t: '7', k: 'Digit7' },
+         { t: '8', k: 'Digit8' }, { t: '9', k: 'Digit9' }, { t: '0', k: 'Digit0' }, { t: '-', k: 'Minus' },
+         { t: '⌫', k: 'Backspace', w: 1.4 }],
+        [{ t: 'Tab', k: 'Tab', w: 1.2 }, { t: 'q', k: 'KeyQ' }, { t: 'w', k: 'KeyW' }, { t: 'e', k: 'KeyE' },
+         { t: 'r', k: 'KeyR' }, { t: 't', k: 'KeyT' }, { t: 'y', k: 'KeyY' }, { t: 'u', k: 'KeyU' },
+         { t: 'i', k: 'KeyI' }, { t: 'o', k: 'KeyO' }, { t: 'p', k: 'KeyP' }, { t: '[', k: 'BracketLeft' },
+         { t: ']', k: 'BracketRight' }, { t: '\\', k: 'Backslash' }],
+        [{ t: 'Ctrl', m: MODIFIER_MAP.ControlLeft, w: 1.3 }, { t: 'a', k: 'KeyA' }, { t: 's', k: 'KeyS' },
+         { t: 'd', k: 'KeyD' }, { t: 'f', k: 'KeyF' }, { t: 'g', k: 'KeyG' }, { t: 'h', k: 'KeyH' },
+         { t: 'j', k: 'KeyJ' }, { t: 'k', k: 'KeyK' }, { t: 'l', k: 'KeyL' }, { t: ';', k: 'Semicolon' },
+         { t: "'", k: 'Quote' }, { t: 'Enter', k: 'Enter', w: 1.6, tone: 'accent' }],
+        [{ t: 'Shift', m: MODIFIER_MAP.ShiftLeft, w: 1.6 }, { t: 'z', k: 'KeyZ' }, { t: 'x', k: 'KeyX' },
+         { t: 'c', k: 'KeyC' }, { t: 'v', k: 'KeyV' }, { t: 'b', k: 'KeyB' }, { t: 'n', k: 'KeyN' },
+         { t: 'm', k: 'KeyM' }, { t: ',', k: 'Comma' }, { t: '.', k: 'Period' }, { t: '/', k: 'Slash' },
+         { t: '↑', k: 'ArrowUp', w: 1.1 }, { t: '⇧', m: MODIFIER_MAP.ShiftLeft, w: 1.1 }],
+        [{ t: 'Alt', m: MODIFIER_MAP.AltLeft, w: 1.2 }, { t: '‹', k: 'ArrowLeft', w: 1.1 },
+         { t: '↓', k: 'ArrowDown', w: 1.1 }, { t: '›', k: 'ArrowRight', w: 1.1 },
+         { t: '空格', k: 'Space', w: 5.4 }, { t: 'Del', k: 'Delete', w: 1.2 }]
     ];
 
     let vkRoot = null;
-    let vkStylesInjected = false;
-    // 触屏按住时生效的键（pointerup 时释放）；修饰键走 click 切换，不在此列
-    const vkHeldKeys = new Set();
-
-    function vkInjectStyles() {
-        if (vkStylesInjected) return;
-        vkStylesInjected = true;
-        const style = document.createElement('style');
-        style.id = 'vk-styles';
-        style.textContent = `
-            #virtual-keyboard {
-                position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
-                z-index: 9998; display: none; flex-direction: column; gap: 4px;
-                padding: 8px 10px 10px; border-radius: 12px;
-                background: rgba(20, 22, 28, 0.82); backdrop-filter: blur(8px);
-                box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); touch-action: none;
-                user-select: none; -webkit-user-select: none; max-width: min(96vw, 1100px);
-            }
-            #virtual-keyboard.vk-visible { display: flex; }
-            #vk-drag {
-                height: 18px; margin: -2px 0 2px; cursor: move; border-radius: 6px;
-                background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
-                display: flex; align-items: center; justify-content: center;
-                font-size: 11px; letter-spacing: 2px; color: rgba(255,255,255,0.55);
-            }
-            #vk-rows { display: flex; flex-direction: column; gap: 4px; }
-            .vk-row { display: flex; gap: 4px; justify-content: center; }
-            .vk-key {
-                flex: 1 1 0; min-width: 26px; height: 40px; line-height: 1;
-                display: flex; align-items: center; justify-content: center;
-                border: none; border-radius: 7px; padding: 0 4px;
-                background: rgba(255,255,255,0.10); color: #e8eaed;
-                font-size: 14px; font-family: inherit; cursor: pointer;
-                transition: background 0.08s, transform 0.08s;
-            }
-            .vk-key.vk-wide { flex-grow: 1; }
-            .vk-key.vk-mod { background: rgba(255,255,255,0.18); font-size: 12px; }
-            .vk-key.vk-accent { background: rgba(120, 170, 255, 0.32); }
-            .vk-key.vk-down { background: rgba(140, 190, 255, 0.55); transform: translateY(1px); }
-            .vk-key.vk-locked { background: rgba(140, 190, 255, 0.62); color: #10131a; }
-            @media (max-width: 720px) {
-                .vk-key { height: 34px; font-size: 12px; min-width: 20px; }
-                #virtual-keyboard { padding: 6px 6px 8px; bottom: 6px; }
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
     function vkKeyElement(item) {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'vk-key' + (item.m ? ' vk-mod' : '') + (item.tone === 'accent' ? ' vk-accent' : '');
         el.textContent = item.t;
-        el.dataset.vkKey = item.k;
-        if (item.m) el.dataset.vkMod = String(item.m);
         if (item.w && item.w > 1) el.style.flexGrow = String(item.w);
-        el.addEventListener('pointerdown', (ev) => {
-            ev.preventDefault();
+        el.addEventListener('pointerdown', event => {
+            event.preventDefault();
             if (item.m) {
-                // 修饰键：点一下切换锁定
-                vkToggleModifier(item.m, el);
+                currentModifiers ^= item.m;
+                el.classList.toggle('vk-locked', Boolean(currentModifiers & item.m));
+                sendKeyboardReport();
                 return;
             }
-            el.setPointerCapture && el.setPointerCapture(ev.pointerId);
+            el.setPointerCapture(event.pointerId);
             el.classList.add('vk-down');
-            vkHeldKeys.add(item.k);
-            vkSendKey(item.k, true);
+            setKey(KEY_MAP[item.k], true);
         });
-        const release = (ev) => {
-            if (item.m) return;
-            if (ev) ev.preventDefault();
-            if (!vkHeldKeys.has(item.k)) return;
-            vkHeldKeys.delete(item.k);
+        const release = event => {
+            if (!el.classList.contains('vk-down')) return;
+            event.preventDefault();
             el.classList.remove('vk-down');
-            vkSendKey(item.k, false);
+            setKey(KEY_MAP[item.k], false);
         };
         el.addEventListener('pointerup', release);
         el.addEventListener('pointercancel', release);
         el.addEventListener('pointerleave', release);
-        el.addEventListener('contextmenu', (ev) => ev.preventDefault());
+        el.addEventListener('lostpointercapture', release);
+        el.addEventListener('contextmenu', event => event.preventDefault());
         return el;
     }
 
-    function vkToggleModifier(bit, el) {
-        currentModifiers ^= bit;
-        if (currentModifiers & bit) el.classList.add('vk-locked');
-        else el.classList.remove('vk-locked');
-        sendKeyboardReport();
-    }
-
-    // 把某个键按下/抬起注入 UHID 键盘状态并上报
-    function vkSendKey(keyName, isDown) {
-        if (!window.uhidKeyboardEnabled) return;
-        if (keyName === 'CTRL' || keyName === 'SHIFT' || keyName === 'ALT') return;
-        const hid = VK_KEY[keyName];
-        if (hid === undefined) return;
-        if (isDown) pressedKeys.add(hid);
-        else pressedKeys.delete(hid);
-        sendKeyboardReport();
-    }
-
-    // 释放所有仍按下的虚拟键（隐藏面板时调用，避免卡键）
-    function vkReleaseAll() {
-        let changed = false;
-        vkHeldKeys.forEach((k) => {
-            const hid = VK_KEY[k];
-            if (hid !== undefined && pressedKeys.has(hid)) {
-                pressedKeys.delete(hid);
-                changed = true;
-            }
-        });
-        vkHeldKeys.clear();
-        if (currentModifiers) {
-            currentModifiers = 0;
-            changed = true;
-        }
-        document.querySelectorAll('#virtual-keyboard .vk-key.vk-locked, #virtual-keyboard .vk-key.vk-down')
-            .forEach((el) => el.classList.remove('vk-locked', 'vk-down'));
-        if (changed) sendKeyboardReport();
-    }
-
     function buildVirtualKeyboard() {
-        vkInjectStyles();
         vkRoot = document.createElement('div');
         vkRoot.id = 'virtual-keyboard';
 
@@ -372,7 +199,7 @@
         });
         vkRoot.appendChild(rows);
 
-        (document.body || document.documentElement).appendChild(vkRoot);
+        document.body.appendChild(vkRoot);
         vkSetupDrag(handle);
     }
 
@@ -405,22 +232,23 @@
         handle.addEventListener('pointercancel', stop);
     }
 
-    function showVirtualKeyboard() {
-        if (!vkRoot) buildVirtualKeyboard();
-        if (vkRoot) vkRoot.classList.add('vk-visible');
+    function closeKeyboard() {
+        destroyUHIDDevice(UHID_KEYBOARD_ID);
+        window.uhidKeyboardEnabled = false;
+        toggle.classList.remove('active');
+        vkRoot?.classList.remove('vk-visible');
+        clearKeys();
     }
 
-    function hideVirtualKeyboard() {
-        if (vkRoot) vkRoot.classList.remove('vk-visible');
-        vkReleaseAll();
-    }
-
-    // 供其它模块调用（例如切到别的输入方式时强制收起）
-    window.addEventListener('webscrcpy-control-closed', () => {
-        destroyUHIDKeyboard();
-        hideVirtualKeyboard();
-        pressedKeys.clear();
-        currentModifiers = 0;
-        document.querySelector('#uhidKeyboardToggleBtn').classList.remove('active');
+    toggle.addEventListener('click', () => {
+        if (window.uhidKeyboardEnabled) {
+            closeKeyboard();
+        } else if (createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) {
+            window.uhidKeyboardEnabled = true;
+            toggle.classList.add('active');
+            if (!vkRoot) buildVirtualKeyboard();
+            vkRoot.classList.add('vk-visible');
+        }
     });
+    window.addEventListener('webscrcpy-control-closed', closeKeyboard);
 })();

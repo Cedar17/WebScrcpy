@@ -1,5 +1,4 @@
-/* Opus over ordinary HTTP: package the existing scrcpy packets into WebM
- * for Media Source Extensions. No WebCodecs, WebRTC or external service. */
+/* Wrap scrcpy Opus packets from the WebSocket in WebM for MSE. */
 (function () {
     'use strict';
     const mime = 'audio/webm; codecs="opus"';
@@ -124,7 +123,7 @@
                     this.sb.remove(b.start(0),this.audio.currentTime-3);
                     return;
                 }
-                const data = cat(...this.queue.splice(0,32));
+                const data = this.queue.length === 1 ? this.queue.shift() : cat(...this.queue.splice(0,32));
                 this.queuedBytes -= data.length;
                 this.sb.appendBuffer(data);
                 if (this.audio.paused) this.unlock();

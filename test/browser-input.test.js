@@ -42,3 +42,43 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     flush();
     assert.equal(packets.length, 6);
 });
+
+test('UHID keyboard shares the HID mapping and releases virtual keys on lost capture', () => {
+    const windowEvents = new Map(), reports = [];
+    function element() {
+        const classes = new Set();
+        const listeners = new Map();
+        return {
+            children: [], style: {},
+            classList: {
+                add: name => classes.add(name),
+                remove: (...names) => names.forEach(name => classes.delete(name)),
+                contains: name => classes.has(name)
+            },
+            addEventListener: (type, fn) => listeners.set(type, fn),
+            emit: type => listeners.get(type)({pointerId: 1, preventDefault() {}}),
+            appendChild(child) { this.children.push(child); },
+            setPointerCapture() {},
+            querySelectorAll: () => []
+        };
+    }
+    const toggle = element(), body = element();
+    const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
+    vm.runInNewContext(fs.readFileSync('public/static/capabilities/uhid_keyboard.js', 'utf8'), {
+        window, document: {body, getElementById: () => toggle, createElement: element},
+        createUHIDDevice: () => true, destroyUHIDDevice() {},
+        uhidInput: (id, report) => { assert.equal(id, 1); return Array.from(report); },
+        sendControlMessage: report => reports.push(report)
+    });
+    toggle.emit('click');
+    const rows = body.children[0].children[1];
+    const key = rows.children[2].children.find(button => button.textContent === 'a');
+    key.emit('pointerdown');
+    key.emit('lostpointercapture');
+    for (const type of ['keydown', 'keyup']) {
+        windowEvents.get(type)({type, code: 'KeyA', preventDefault() {}});
+    }
+    assert.deepEqual(reports.map(report => report[2]), [4, 0, 4, 0]);
+    windowEvents.get('webscrcpy-control-closed')();
+    assert.equal(toggle.classList.contains('active'), false);
+});

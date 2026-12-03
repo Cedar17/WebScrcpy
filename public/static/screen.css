@@ -149,3 +149,37 @@ a.control-btn { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
     #webscrcpy-toast { transition: none; }
 }
+
+#virtual-keyboard {
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    z-index: 9998; display: none; flex-direction: column; gap: 4px;
+    padding: 8px 10px 10px; border-radius: 12px;
+    background: rgba(20, 22, 28, 0.82); backdrop-filter: blur(8px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); touch-action: none;
+    user-select: none; -webkit-user-select: none; max-width: min(96vw, 1100px);
+}
+#virtual-keyboard.vk-visible { display: flex; }
+#vk-drag {
+    height: 18px; margin: -2px 0 2px; cursor: move; border-radius: 6px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; letter-spacing: 2px; color: rgba(255,255,255,0.55);
+}
+#vk-rows { display: flex; flex-direction: column; gap: 4px; }
+.vk-row { display: flex; gap: 4px; justify-content: center; }
+.vk-key {
+    flex: 1 1 0; min-width: 26px; height: 40px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    border: none; border-radius: 7px; padding: 0 4px;
+    background: rgba(255,255,255,0.10); color: #e8eaed;
+    font-size: 14px; font-family: inherit; cursor: pointer;
+    transition: background 0.08s, transform 0.08s;
+}
+.vk-key.vk-mod { background: rgba(255,255,255,0.18); font-size: 12px; }
+.vk-key.vk-accent { background: rgba(120, 170, 255, 0.32); }
+.vk-key.vk-down { background: rgba(140, 190, 255, 0.55); transform: translateY(1px); }
+.vk-key.vk-locked { background: rgba(140, 190, 255, 0.62); color: #10131a; }
+@media (max-width: 720px) {
+    .vk-key { height: 34px; font-size: 12px; min-width: 20px; }
+    #virtual-keyboard { padding: 6px 6px 8px; bottom: 6px; }
+}
