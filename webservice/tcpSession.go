@@ -11,8 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 	"net/http"
 
-	"webscrcpy/sdriver"
-	"webscrcpy/sdriver/scrcpy"
+	"webscrcpy/scrcpy"
 )
 
 // The screen protocol is carried exclusively by a same-origin WebSocket.
@@ -109,7 +108,7 @@ func (c *tcpClient) writer() {
 	}
 }
 
-func tcpMedia(kind byte, box sdriver.AVBox) tcpMessage {
+func tcpMedia(kind byte, box scrcpy.Frame) tcpMessage {
 	data := make([]byte, tcpHeaderSize+len(box.Data))
 	data[0] = kind
 	if box.NoDuration {
@@ -125,7 +124,7 @@ func tcpJSON(v any) tcpMessage {
 	return tcpMessage{websocket.TextMessage, data}
 }
 
-func startDriver(config scrcpy.CaptureConfig) (*scrcpy.ScrcpyDriver, error) {
+func startDriver(config scrcpy.CaptureConfig) (*scrcpy.Session, error) {
 	var lastErr error
 	for attempt := 1; attempt <= 3; attempt++ {
 		driver, err := scrcpy.New(config)
@@ -141,7 +140,7 @@ func startDriver(config scrcpy.CaptureConfig) (*scrcpy.ScrcpyDriver, error) {
 	return nil, lastErr
 }
 
-func relayFrames(done <-chan struct{}, frames <-chan sdriver.AVBox, send func(sdriver.AVBox)) {
+func relayFrames(done <-chan struct{}, frames <-chan scrcpy.Frame, send func(scrcpy.Frame)) {
 	for {
 		select {
 		case <-done:
@@ -158,7 +157,7 @@ func relayFrames(done <-chan struct{}, frames <-chan sdriver.AVBox, send func(sd
 type tcpSession struct {
 	id uint64
 	browser string
-	driver *scrcpy.ScrcpyDriver
+	driver *scrcpy.Session
 	client *tcpClient
 }
 
@@ -168,7 +167,7 @@ func (s *tcpSession) start() {
 	go func() {
 		defer c.close()
 		ready := false
-		relayFrames(d.Done(), d.VideoChan, func(box sdriver.AVBox) {
+		relayFrames(d.Done(), d.VideoChan, func(box scrcpy.Frame) {
 			// Never begin playback with an interframe or an old cached keyframe.
 			ready = ready || box.KeyFrame
 			if ready {
@@ -176,7 +175,7 @@ func (s *tcpSession) start() {
 			}
 		})
 	}()
-	go relayFrames(d.Done(), d.AudioChan, func(box sdriver.AVBox) {
+	go relayFrames(d.Done(), d.AudioChan, func(box scrcpy.Frame) {
 		if len(box.Data) != 0 {
 			c.enqueue(tcpMedia(tcpAudio, box))
 		}
@@ -189,7 +188,7 @@ func (s *tcpSession) start() {
 			case <-c.done:
 				return
 			case data := <-d.ControlChan:
-				c.enqueue(tcpMedia(tcpFeedback, sdriver.AVBox{Data: data}))
+				c.enqueue(tcpMedia(tcpFeedback, scrcpy.Frame{Data: data}))
 			}
 		}
 	}()
@@ -290,7 +289,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		if typ != websocket.BinaryMessage || len(data) == 0 {
 			continue
 		}
-		if err := s.driver.HandleEvent(data); err != nil {
+		if err := s.driver.WriteControl(data); err != nil {
 			log.Printf("[tcp] control event rejected: %v", err)
 		}
 	}

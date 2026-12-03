@@ -52,8 +52,22 @@
                 </div>
                 <button class="icon-button" onclick="this.closest('dialog').close()" data-i18n-title="cancel" aria-label="Close">×</button>
             </div>
-            <div id="dynamicSettings"></div>
-            <div id="universalSettings"></div>
+            <form id="captureSettings" class="settings-panel">
+                <div class="setting-row"><div class="setting-toggle"><label for="audio" class="setting-label" data-i18n="audio"></label><input id="audio" name="audio" type="checkbox" class="md-switch"></div></div>
+                <div class="setting-row"><div class="setting-toggle"><label for="control" class="setting-label" data-i18n="control"></label><input id="control" name="control" type="checkbox" class="md-switch"></div></div>
+                <div class="setting-row"><label for="video_codec" class="setting-label" data-i18n="video_codec"></label><select id="video_codec" name="video_codec" class="md-input"><option value="h264">H.264</option><option value="h265">H.265</option></select></div>
+                <div class="setting-row"><label for="video_encoder" class="setting-label" data-i18n="video_encoder"></label><select id="video_encoder" name="video_encoder" class="md-input"><option value="">—</option></select><p class="setting-hint">Android MediaCodec</p></div>
+                <div class="setting-row"><label for="video_bit_rate" class="setting-label" data-i18n="video_bit_rate"></label><input id="video_bit_rate" name="video_bit_rate" type="text" class="md-input"><p class="setting-hint">e.g. 4M = 4 Mbps</p></div>
+                <div class="setting-row"><label for="video_codec_options" class="setting-label" data-i18n="video_codec_options"></label><input id="video_codec_options" name="video_codec_options" type="text" class="md-input"><p class="setting-hint">e.g. profile=1</p></div>
+                <div class="setting-row"><label for="max_size" class="setting-label" data-i18n="max_size"></label><input id="max_size" name="max_size" type="number" class="md-input" min="0" step="1"><p class="setting-hint">px</p></div>
+                <div class="setting-row"><label for="max_fps" class="setting-label" data-i18n="max_fps"></label><input id="max_fps" name="max_fps" type="number" class="md-input" min="0" step="1"><p class="setting-hint">FPS</p></div>
+                <div class="setting-row"><div class="setting-toggle"><label for="new_display" class="setting-label" data-i18n="new_display"></label><input id="new_display" name="new_display" type="checkbox" class="md-switch"></div></div>
+                <div class="setting-row"><label for="resolution" class="setting-label" data-i18n="resolution"></label><input id="resolution" name="resolution" type="text" class="md-input"><p class="setting-hint">e.g. 1920x1080</p></div>
+            </form>
+            <form id="playbackSettings" class="settings-panel">
+                <div class="setting-row"><div class="setting-toggle"><label for="av_sync" class="setting-label" data-i18n="av_sync"></label><input id="av_sync" name="av_sync" type="checkbox" class="md-switch"></div></div>
+                <div class="setting-row"><div class="setting-toggle"><label for="use_local_timestamp" class="setting-label" data-i18n="use_local_timestamp"></label><input id="use_local_timestamp" name="use_local_timestamp" type="checkbox" class="md-switch"></div></div>
+            </form>
             <div class="dialog-actions">
                 <button class="text-button" onclick="this.closest('dialog').close()" data-i18n="cancel"></button>
                 <button id="saveSettings" class="primary-button" data-i18n="save_settings"></button>

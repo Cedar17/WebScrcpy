@@ -12,23 +12,43 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"webscrcpy/sdriver"
-	"webscrcpy/sdriver/comm"
+
+
 )
 
-type ScrcpyDriver struct {
-	VideoChan   chan sdriver.AVBox
-	AudioChan   chan sdriver.AVBox
+// Frame owns its media payload; the consumer may retain it.
+type Frame struct {
+	Data []byte
+	PTS uint64
+	KeyFrame bool
+	NoDuration bool
+}
+
+type MediaMeta struct {
+	VideoCodec string `json:"video_codec"`
+	FPS uint32 `json:"fps"`
+	AudioCodec string `json:"audio_codec"`
+}
+
+type Capabilities struct {
+	CanAudio bool `json:"can_audio"`
+	CanControl bool `json:"can_control"`
+}
+
+// Session owns one local scrcpy process and its sockets.
+type Session struct {
+	VideoChan   chan Frame
+	AudioChan   chan Frame
 	ControlChan chan []byte
 
-	mediaMeta sdriver.MediaMeta
+	mediaMeta MediaMeta
 
 	videoConn   net.Conn
 	audioConn   net.Conn
 	controlConn net.Conn
 	controlMu sync.Mutex
 
-	capabilities sdriver.DriverCaps
+	capabilities Capabilities
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -41,16 +61,14 @@ type ScrcpyDriver struct {
 	// dead becomes true as soon as the scrcpy session is gone, so that a new
 	// session rebuilds the pipeline instead of reusing a dead one.
 	dead atomic.Bool
-
-	cacheMutex sync.RWMutex
 	cache      videoCache
 }
 
-// 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func New(config CaptureConfig) (*ScrcpyDriver, error) {
-	da := &ScrcpyDriver{
-		VideoChan:   make(chan sdriver.AVBox, 10),
-		AudioChan:   make(chan sdriver.AVBox, 10),
+// 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
+func New(config CaptureConfig) (*Session, error) {
+	da := &Session{
+		VideoChan:   make(chan Frame, 10),
+		AudioChan:   make(chan Frame, 10),
 		ControlChan: make(chan []byte, 10),
 
 	}
@@ -150,7 +168,7 @@ func New(config CaptureConfig) (*ScrcpyDriver, error) {
 
 
 // markDead flags the session as broken exactly once.
-func (da *ScrcpyDriver) markDead(reason string) {
+func (da *Session) markDead(reason string) {
 	if da.dead.CompareAndSwap(false, true) {
 		log.Printf("[scrcpy] session is dead: %s", reason)
 		da.cancel()
@@ -159,34 +177,6 @@ func (da *ScrcpyDriver) markDead(reason string) {
 		case da.ControlChan <- append([]byte{0x64}, ("[scrcpy] " + reason + "，请重新连接")...):
 		default:
 		}
-	}
-}
-
-func (da *ScrcpyDriver) updateVideoMetaFromSPS(sps []byte, codec string) {
-	var spsInfo comm.SPSInfo
-	var err error
-	switch codec {
-	case "h264":
-		spsInfo, err = comm.ParseSPS_H264(sps)
-	case "h265":
-		spsInfo, err = comm.ParseSPS_H265(sps)
-	default:
-		log.Println("Unknown codec type for SPS parsing:", codec)
-		return
-	}
-
-	if err != nil {
-		log.Println("Failed to parse SPS for video meta update:", err)
-		return
-	}
-	da.updateSize(spsInfo.Width, spsInfo.Height)
-}
-
-// updateSize is called with cacheMutex held.
-func (da *ScrcpyDriver) updateSize(width, height uint32) {
-	if da.mediaMeta.Width != width || da.mediaMeta.Height != height {
-		da.mediaMeta.Width = width
-		da.mediaMeta.Height = height
 	}
 }
 
@@ -207,8 +197,8 @@ func readCodecID(conn net.Conn) (string, error) {
 	return string(codec[:]), err
 }
 
-func (sd *ScrcpyDriver) Start() {
-	log.Println("ScrcpyDriver: Start called")
+func (sd *Session) Start() {
+	log.Println("Session: Start called")
 	if sd.videoConn != nil {
 		go sd.convertVideoFrame()
 	}
@@ -220,19 +210,17 @@ func (sd *ScrcpyDriver) Start() {
 	}
 }
 
-func (sd *ScrcpyDriver) Capabilities() sdriver.DriverCaps {
+func (sd *Session) Capabilities() Capabilities {
 	return sd.capabilities
 }
 
-func (sd *ScrcpyDriver) MediaMeta() sdriver.MediaMeta {
-	sd.cacheMutex.RLock()
-	defer sd.cacheMutex.RUnlock()
+func (sd *Session) MediaMeta() MediaMeta {
 	return sd.mediaMeta
 }
 
-func (sd *ScrcpyDriver) Done() <-chan struct{} { return sd.ctx.Done() }
+func (sd *Session) Done() <-chan struct{} { return sd.ctx.Done() }
 
-func (sd *ScrcpyDriver) Stop() {
+func (sd *Session) Stop() {
 	sd.markDead("会话已停止")
 	if sd.videoConn != nil {
 		sd.videoConn.Close()

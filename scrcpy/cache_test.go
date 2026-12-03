@@ -3,7 +3,7 @@ package scrcpy
 import (
 	"bytes"
 	"testing"
-	"webscrcpy/sdriver"
+
 )
 
 func TestKeyFrameCarriesParameters(t *testing.T) {
@@ -16,7 +16,7 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 		{"h265", []byte{0, 0, 0, 1, 0x40, 1, 0x12, 0, 0, 1, 0x44, 1, 0x23}, []byte{0, 0, 1, 0x26, 1, 0x34}},
 	} {
 		t.Run(test.codec, func(t *testing.T) {
-			driver := &ScrcpyDriver{mediaMeta: sdriver.MediaMeta{VideoCodec: test.codec}}
+			driver := &Session{mediaMeta: MediaMeta{VideoCodec: test.codec}}
 			config := driver.videoFrame(test.params, ScrcpyFrameHeader{IsConfig: true})
 			if !config.NoDuration || config.KeyFrame {
 				t.Fatal("parameter sets must not be treated as a key frame")

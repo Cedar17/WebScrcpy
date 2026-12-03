@@ -81,7 +81,7 @@ func dialLocal(ctx context.Context, name string) (net.Conn, error) {
 	}
 }
 
-// appProcessPath returns the app_process binary of the current abi.
+// appProcessPath returns the app_process binary on the device.
 func appProcessPath() string {
 	if _, err := os.Stat("/system/bin/app_process64"); err == nil {
 		return "/system/bin/app_process64"
@@ -100,7 +100,7 @@ func shellQuote(s string) string {
 // main class from the classpath environment prepared by the shell. Executing
 // app_process directly from the Go process makes ART abort with
 // ClassNotFoundException: com.genymobile.scrcpy.Server (verified on Android 16).
-func (da *ScrcpyDriver) startLocalScrcpyServer(classpath string, args []string) error {
+func (da *Session) startLocalScrcpyServer(classpath string, args []string) error {
 	argv := append([]string{"/", "com.genymobile.scrcpy.Server", SCRCPY_VERSION}, args...)
 	for i, a := range argv {
 		argv[i] = shellQuote(a)
@@ -141,7 +141,7 @@ func (da *ScrcpyDriver) startLocalScrcpyServer(classpath string, args []string) 
 }
 
 // stopLocalServer stops the locally started scrcpy server.
-func (da *ScrcpyDriver) stopLocalServer() {
+func (da *Session) stopLocalServer() {
 	if da.localServerCmd != nil && da.localServerCmd.Process != nil {
 		_ = da.localServerCmd.Process.Kill()
 		<-da.localServerDone
@@ -152,7 +152,7 @@ func (da *ScrcpyDriver) stopLocalServer() {
 }
 
 // ---------------------------------------------------------------------------
-// Local codec probing (the adb path runs `adb shell grep` on the same files)
+// Local codec probing
 // ---------------------------------------------------------------------------
 
 func localCodecXMLPaths() []string {
@@ -233,8 +233,7 @@ func LocalVideoEncoderList() []string {
 	return localEncoders
 }
 
-// LocalDeviceName returns a human readable name for this device, used to
-// identify the on-device entry in the device list.
+// LocalDeviceName returns a human readable name for this device, used by the single-device console.
 func LocalDeviceName() string {
 	localNameOnce.Do(func() {
 		out, err := exec.Command("/system/bin/getprop", "ro.product.model").Output()

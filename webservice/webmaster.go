@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"webscrcpy/sdriver/scrcpy"
+	"webscrcpy/scrcpy"
 )
 
 type WebMaster struct {
@@ -47,8 +47,9 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 	mux.HandleFunc("GET /screen/ws", wm.requireAuth(wm.handleScreenTCP, false))
 	mux.HandleFunc("GET /api/local", wm.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"name":     scrcpy.LocalDeviceName(),
-			"driver":   scrcpy.ConfigDescription(),
+			"name": scrcpy.LocalDeviceName(),
+			"encoders": scrcpy.LocalVideoEncoderList(),
+			"defaults": scrcpy.DefaultCaptureConfig(),
 		})
 	}, false))
 	mux.HandleFunc("POST /api/screen/backlight", wm.requireAuth(wm.handleBacklight, false))

@@ -1,11 +1,10 @@
 package scrcpy
 
 import (
-	"encoding/binary"
+
 	"io"
 	"log"
 
-	"webscrcpy/sdriver"
 )
 
 type ScrcpyFrameHeader struct {
@@ -15,7 +14,7 @@ type ScrcpyFrameHeader struct {
 	Size       uint32
 }
 
-func (da *ScrcpyDriver) convertVideoFrame() {
+func (da *Session) convertVideoFrame() {
 	var headerBuf [12]byte
 	header := ScrcpyFrameHeader{}
 	var scratch []byte
@@ -28,14 +27,8 @@ func (da *ScrcpyDriver) convertVideoFrame() {
 			return
 		}
 
-		// check if it's a session packet (MSB == 1)
-		if (headerBuf[0] & 0x80) != 0 {
-			width := binary.BigEndian.Uint32(headerBuf[4:8])
-			height := binary.BigEndian.Uint32(headerBuf[8:12])
-			log.Printf("Received session packet, new size: %dx%d", width, height)
-			da.cacheMutex.Lock()
-			da.updateSize(width, height)
-			da.cacheMutex.Unlock()
+		// Session packets carry dimensions; the browser uses the decoded video size.
+		if headerBuf[0]&0x80 != 0 {
 			continue
 		}
 
@@ -65,7 +58,7 @@ func (da *ScrcpyDriver) convertVideoFrame() {
 	}
 }
 
-func (da *ScrcpyDriver) convertAudioFrame() {
+func (da *Session) convertAudioFrame() {
 	var headerBuf [12]byte
 	header := ScrcpyFrameHeader{}
 	for {
@@ -89,7 +82,7 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 			return
 		}
 		select {
-		case da.AudioChan <- sdriver.AVBox{Data: payloadBuf, PTS: header.PTS, NoDuration: header.IsConfig}:
+		case da.AudioChan <- Frame{Data: payloadBuf, PTS: header.PTS, NoDuration: header.IsConfig}:
 		case <-da.Done():
 			return
 		}
@@ -97,7 +90,7 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 	}
 }
 
-func (da *ScrcpyDriver) transferControlMsg() {
+func (da *Session) transferControlMsg() {
 	defer da.markDead("控制通道中断")
 	for {
 		var kind [1]byte
@@ -143,7 +136,7 @@ func (da *ScrcpyDriver) transferControlMsg() {
 	}
 }
 
-func (da *ScrcpyDriver) sendVideo(frame sdriver.AVBox) {
+func (da *Session) sendVideo(frame Frame) {
 	select {
 	case da.VideoChan <- frame:
 	case <-da.Done():

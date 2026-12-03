@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"webscrcpy/sdriver"
+
 )
 
 const (
@@ -22,89 +22,6 @@ const (
 
 //go:embed bin/scrcpy-server-v5.0.1
 var scrcpyServerData []byte
-
-func ConfigDescription() []sdriver.ConfigParamDescription {
-	defaults := DefaultCaptureConfig()
-	encoderList := LocalVideoEncoderList()
-
-	return []sdriver.ConfigParamDescription{
-		{
-			Name:        "audio",
-			Type:        "boolean",
-			Required:    true,
-			Default:     defaults.Audio,
-			Badge:       true,
-			Description: "enable audio stream",
-		},
-		{
-			Name:        "control",
-			Type:        "boolean",
-			Required:    true,
-			Default:     defaults.Control,
-			Badge:       true,
-			Description: "enable control stream",
-		},
-		{
-			Name:        "video_codec",
-			Type:        "string",
-			Required:    true,
-			Default:     defaults.VideoCodec,
-			Options:     []string{"h264", "h265"},
-			Badge:       true,
-			Description: "video codec to use",
-		},
-		{
-			Name:        "video_encoder",
-			Type:        "string",
-			Required:    false,
-			Badge:       true,
-			Options:     encoderList,
-			Description: "video encoder to use (available Android MediaCodec encoders)",
-		},
-		{
-			Name:        "video_bit_rate",
-			Type:        "string",
-			Required:    true,
-			Default:     defaults.VideoBitrate,
-			Badge:       true,
-			Description: "video bit rate in bits per second, e.g. 20M for 20,000,000 bps",
-		},
-		{
-			Name:        "video_codec_options",
-			Type:        "string",
-			Required:    false,
-			Description: "additional options for the video codec, e.g. 'profile=1' for h264",
-		},
-		{
-			Name:        "max_size",
-			Type:        "integer",
-			Required:    false,
-			Default:     defaults.MaxSize,
-			Description: "maximum video dimension (width or height) in pixels, e.g. 1920",
-		},
-		{
-			Name:        "max_fps",
-			Type:        "integer",
-			Required:    false,
-			Default:     defaults.MaxFPS,
-			Description: "maximum video frames per second, e.g. 60",
-		},
-
-		{
-			Name:        "new_display",
-			Type:        "boolean",
-			Required:    false,
-			Default:     defaults.NewDisplay,
-			Description: "whether to create a new virtual display for the session (Android 10+)",
-		},
-		{
-			Name:        "resolution",
-			Type:        "string",
-			Required:    false,
-			Description: "new display resolution, e.g. 1920x1080",
-		},
-	}
-}
 
 type CaptureConfig struct {
 	Audio bool `json:"audio"`

@@ -45,7 +45,7 @@ func validateControl(p []byte) error {
 	return nil
 }
 
-func (d *ScrcpyDriver) HandleEvent(p []byte) error {
+func (d *Session) WriteControl(p []byte) error {
 	if err := validateControl(p); err != nil {
 		return err
 	}
@@ -65,9 +65,9 @@ func (d *ScrcpyDriver) HandleEvent(p []byte) error {
 	return err
 }
 
-func (d *ScrcpyDriver) KeyFrameRequest() error {
+func (d *Session) KeyFrameRequest() error {
 	if d.controlConn == nil {
 		return nil
 	}
-	return d.HandleEvent([]byte{17})
+	return d.WriteControl([]byte{17})
 }

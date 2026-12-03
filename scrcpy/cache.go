@@ -3,7 +3,6 @@ package scrcpy
 import (
 	"bytes"
 
-	"webscrcpy/sdriver"
 )
 
 var startCode = []byte{0, 0, 0, 1}
@@ -34,11 +33,8 @@ func annexB(data []byte) func(func([]byte) bool) {
 	}
 }
 
-func (da *ScrcpyDriver) videoFrame(payload []byte, header ScrcpyFrameHeader) sdriver.AVBox {
-	da.cacheMutex.Lock()
-	defer da.cacheMutex.Unlock()
-
-	frame := sdriver.AVBox{PTS: header.PTS, NoDuration: header.IsConfig}
+func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
+	frame := Frame{PTS: header.PTS, NoDuration: header.IsConfig}
 	hevc := da.mediaMeta.VideoCodec == "h265"
 	for nal := range annexB(payload) {
 		var slot int
@@ -64,9 +60,6 @@ func (da *ScrcpyDriver) videoFrame(payload []byte, header ScrcpyFrameHeader) sdr
 		if slot >= 0 && slot < len(da.cache.params) {
 			if !bytes.Equal(da.cache.params[slot], nal) {
 				da.cache.params[slot] = bytes.Clone(nal)
-				if slot == 1 {
-					da.updateVideoMetaFromSPS(nal, da.mediaMeta.VideoCodec)
-				}
 			}
 			continue
 		}

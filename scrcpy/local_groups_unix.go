@@ -22,7 +22,7 @@ func appendUniqueGroup(groups []uint32, g uint32) []uint32 {
 //
 // scrcpy drops privileges to the shell uid as soon as it starts, but it keeps
 // this process' supplementary groups, and /dev/uhid is 0660 uhid:uhid. Without
-// the uhid group, virtual mouse/keyboard/gamepad input fails with
+// the uhid group, virtual mouse/keyboard input fails with
 //
 //	open failed: EACCES (Permission denied)   (UhidManager.open)
 //

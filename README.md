@@ -36,6 +36,8 @@ make prepare-apk
 
 Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
 
+The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use a fixed HTML form backed by typed server defaults.
+
 The browser UI uses native CSS and follows the browser light/dark preference; no frontend build is required.
 
 ## Security and compatibility

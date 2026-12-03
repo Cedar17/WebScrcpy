@@ -3,108 +3,65 @@ const deviceName = document.getElementById('deviceName');
 const settings = document.getElementById('settingsButton');
 const stream = document.getElementById('startStream');
 const configError = document.getElementById('configError');
+const captureForm = document.getElementById('captureSettings');
+const playbackForm = document.getElementById('playbackSettings');
+let defaults, config;
 
-stream.addEventListener('click', () => location.assign('/screen'));
-configError.addEventListener('click', loadLocalDevice);
-const playbackFields = [
-    {name: 'av_sync', type: 'boolean', default: false, description: 'Enable A/V sync for video playback.'},
-    {name: 'use_local_timestamp', type: 'boolean', default: false, description: 'Use browser arrival timestamps instead of device timestamps.'}
-];
-let schema;
-let config;
+stream.onclick = () => location.assign('/screen');
+configError.onclick = loadLocalDevice;
+for (const form of [captureForm, playbackForm]) form.onsubmit = event => event.preventDefault();
 
 function renderBadges() {
-    document.getElementById('badges').replaceChildren(...schema.driver.flatMap(field => {
-        const value = config.capture[field.name] ?? field.default;
-        if (!field.badge || value === undefined || value === '') return [];
+    const values = {...defaults, ...config.capture};
+    const badges = ['audio', 'control', 'video_codec', 'video_encoder', 'video_bit_rate'].flatMap(name => {
+        const value = values[name];
+        if (value === undefined || value === '') return [];
         const badge = document.createElement('span');
         badge.className = 'badge';
-        if (field.type === 'boolean') {
-            badge.dataset.i18n = field.name;
-            badge.textContent = i18n.t(field.name);
-            if (String(value) !== 'true') badge.classList.add('inactive');
-        } else {
-            badge.textContent = field.name === 'video_codec' ? String(value).toUpperCase() : value;
-        }
+        if (typeof value === 'boolean') {
+            badge.dataset.i18n = name;
+            badge.textContent = i18n.t(name);
+            badge.classList.toggle('inactive', !value);
+        } else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
         return [badge];
-    }));
+    });
+    document.getElementById('badges').replaceChildren(...badges);
 }
 
-function renderSettings(fields, values, container, prefix) {
-    const panel = document.createElement('div');
-    panel.className = 'settings-panel';
-    for (const field of fields) {
-        const id = prefix + field.name;
-        const value = values[field.name] ?? field.default ?? '';
-        const label = document.createElement('label');
-        label.htmlFor = id;
-        label.dataset.i18n = field.name;
-        label.textContent = i18n.t(field.name);
-        label.className = 'setting-label';
-        const row = document.createElement('div');
-        row.className = 'setting-row';
-        row.append(label);
-
-        let input;
-        if (field.options?.length) {
-            input = document.createElement('select');
-            if (!field.required) input.add(new Option('—', ''));
-            for (const option of field.options) input.add(new Option(option, option));
-            if (value !== '' && !field.options.includes(value)) input.add(new Option(value, value));
-            input.value = value;
-        } else {
-            input = document.createElement('input');
-            input.type = {boolean: 'checkbox', integer: 'number'}[field.type] ?? 'text';
-            if (field.type === 'boolean') input.checked = String(value) === 'true';
-            else input.value = value;
+function fillForm(form, values) {
+    for (const input of form.elements) {
+        const value = values[input.name];
+        if (input.type === 'checkbox') input.checked = value === true;
+        else {
+            if (input.tagName === 'SELECT' && value && !Array.from(input.options).some(option => option.value === value)) {
+                input.add(new Option(value, value));
+            }
+            input.value = value ?? '';
         }
-        input.id = id;
-        if (field.type === 'boolean') {
-            const toggle = document.createElement('div');
-            toggle.className = 'setting-toggle';
-            input.className = 'md-switch';
-            toggle.append(label, input);
-            row.append(toggle);
-        } else {
-            input.className = 'md-input';
-            row.append(input);
-        }
-        if (field.description) {
-            const hint = document.createElement('p');
-            hint.className = 'setting-hint';
-            hint.textContent = field.description;
-            row.append(hint);
-        }
-        panel.append(row);
     }
-    document.getElementById(container).replaceChildren(panel);
 }
 
-settings.addEventListener('click', () => {
-    renderSettings(schema.driver, config.capture, 'dynamicSettings', 'driver-');
-    renderSettings(playbackFields, config, 'universalSettings', 'playback-');
+function readForm(form) {
+    const values = {};
+    for (const input of form.elements) {
+        if (input.type === 'checkbox') values[input.name] = input.checked;
+        else if (input.value.trim() !== '') values[input.name] = input.type === 'number' ? input.valueAsNumber : input.value.trim();
+    }
+    return values;
+}
+
+settings.onclick = () => {
+    fillForm(captureForm, {...defaults, ...config.capture});
+    fillForm(playbackForm, config);
     dialog.showModal();
-});
-
-function readSettings(fields, prefix) {
-    return Object.fromEntries(fields.flatMap(field => {
-        const input = document.getElementById(prefix + field.name);
-        if (field.type === 'boolean') return [[field.name, input.checked]];
-        const value = input.value.trim();
-        return value ? [[field.name, field.type === 'integer' ? Number(value) : value]] : [];
-    }));
-}
-
-document.getElementById('saveSettings').addEventListener('click', () => {
-    const driver = readSettings(schema.driver, 'driver-');
-    config = {
-        ...readSettings(playbackFields, 'playback-'),
-        capture: driver
-    };
+};
+document.getElementById('saveSettings').onclick = () => {
+    if (!captureForm.reportValidity() || !playbackForm.reportValidity()) return;
+    config = {...readForm(playbackForm), capture: readForm(captureForm)};
     localStorage.setItem('webscrcpy_settings', JSON.stringify(config));
     renderBadges();
     dialog.close();
-});
+};
 
 async function loadLocalDevice() {
     configError.hidden = true;
@@ -113,14 +70,14 @@ async function loadLocalDevice() {
     deviceName.textContent = i18n.t('loading_device');
     try {
         const response = await fetch('/api/local');
-        if (response.status === 401) {
-            location.replace('/unlock');
-            return;
-        }
+        if (response.status === 401) return location.replace('/unlock');
         if (!response.ok) throw new Error(response.status);
-        schema = await response.json();
+        const device = await response.json();
+        defaults = device.defaults;
+        const encoders = captureForm.elements.video_encoder;
+        encoders.replaceChildren(new Option('—', ''), ...device.encoders.map(name => new Option(name, name)));
         delete deviceName.dataset.i18n;
-        deviceName.textContent = deviceName.title = schema.name;
+        deviceName.textContent = deviceName.title = device.name;
         config = loadStreamConfig();
         renderBadges();
         settings.disabled = stream.disabled = false;
