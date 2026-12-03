@@ -47,7 +47,7 @@ const (
 
 var (
 	localEncodersOnce sync.Once
-	localOpus bool
+	localOpus         bool
 	localEncoders     []string
 	localNameOnce     sync.Once
 	localName         string
@@ -123,7 +123,6 @@ func (da *Session) startLocalScrcpyServer(classpath string, args []string) error
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start scrcpy server failed: %v", err)
 	}
-	da.localServerCmd = cmd
 	da.localServerDone = make(chan struct{})
 
 	go func() {
@@ -139,21 +138,6 @@ func (da *Session) startLocalScrcpyServer(classpath string, args []string) error
 
 	return nil
 }
-
-// stopLocalServer stops the locally started scrcpy server.
-func (da *Session) stopLocalServer() {
-	if da.localServerCmd != nil && da.localServerCmd.Process != nil {
-		_ = da.localServerCmd.Process.Kill()
-		<-da.localServerDone
-	}
-	// Deliberately no blanket `pkill -f com.genymobile.scrcpy.Server` here: the
-	// next session may start immediately and an
-	// asynchronous pkill would kill the freshly started server as well.
-}
-
-// ---------------------------------------------------------------------------
-// Local codec probing
-// ---------------------------------------------------------------------------
 
 func localCodecXMLPaths() []string {
 	patterns := []string{
@@ -205,6 +189,7 @@ func LocalVideoEncoderList() []string {
 		// entries (e.g. <Feature name="max-video-encoder-input-buffers">) out of
 		// the list, they can never be used as a video_encoder.
 		nameRe := regexp.MustCompile(`<MediaCodec name="([^"]*encoder[^"]*)"`)
+		seen := make(map[string]bool)
 		for _, line := range strings.Split(content, "\n") {
 			if !strings.Contains(strings.ToLower(line), "video/") {
 				continue
@@ -214,15 +199,9 @@ func LocalVideoEncoderList() []string {
 				continue
 			}
 			name := m[1]
-			dup := false
-			for _, e := range localEncoders {
-				if e == name {
-					dup = true
-					break
-				}
-			}
-			if !dup {
+			if !seen[name] {
 				localEncoders = append(localEncoders, name)
+				seen[name] = true
 			}
 		}
 		if localEncoders == nil {
@@ -246,4 +225,3 @@ func LocalDeviceName() string {
 	})
 	return localName
 }
-

@@ -3,15 +3,16 @@ package scrcpy
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"log"
 )
 
 // Frame owns its media payload; the consumer may retain it.
 type Frame struct {
-	Data []byte
-	PTS uint64
-	KeyFrame bool
+	Data       []byte
+	PTS        uint64
+	KeyFrame   bool
 	NoDuration bool
 }
 
@@ -19,100 +20,80 @@ type ScrcpyFrameHeader struct {
 	IsConfig   bool
 	IsKeyFrame bool
 	PTS        uint64
-	Size       uint32
 }
 
-func (da *Session) convertVideoFrame(send func(Frame) bool) {
-	var headerBuf [12]byte
-	header := ScrcpyFrameHeader{}
+func (s *Session) convertVideoFrame(send func(Frame) bool) {
 	var scratch []byte
 	ready := false
-
 	for {
-		// read frame header
-		if _, err := io.ReadFull(da.videoConn, headerBuf[:]); err != nil {
-			log.Println("Failed to read scrcpy frame header:", err)
-			da.markDead("视频流中断")
+		header, payload, err := readMediaPacket(s.videoConn, scratch, true)
+		if err != nil {
+			log.Printf("[scrcpy] video: %v", err)
+			s.markDead("视频流中断")
 			return
 		}
-
-		// Session packets carry dimensions; the browser uses the decoded video size.
-		if headerBuf[0]&0x80 != 0 {
-			continue
-		}
-
-		readScrcpyFrameHeader(headerBuf[:], &header)
-
-		frameSize := int(header.Size)
-
-		if frameSize > 20*1024*1024 {
-			da.markDead("视频帧过大")
-			return
-		}
-		if cap(scratch) < frameSize {
-			scratch = make([]byte, frameSize)
-		}
-		payloadBuf := scratch[:frameSize]
-
-		if _, err := io.ReadFull(da.videoConn, payloadBuf); err != nil {
-			log.Println("Failed to read video frame payload:", err)
-			da.markDead("视频流中断")
-			return
-		}
-
-		frame := da.videoFrame(payloadBuf, header)
+		scratch = payload
+		frame := s.videoFrame(payload, header)
 		ready = ready || frame.KeyFrame
-		if ready && !frame.NoDuration && len(frame.Data) > 0 && !send(frame) {
+		if ready && !frame.NoDuration && !send(frame) {
 			return
 		}
 	}
 }
 
-func (da *Session) convertAudioFrame(send func(Frame) bool) {
-	var headerBuf [12]byte
-	header := ScrcpyFrameHeader{}
+func (s *Session) convertAudioFrame(send func(Frame) bool) {
 	for {
-		// read frame header
-		if _, err := io.ReadFull(da.audioConn, headerBuf[:]); err != nil {
-			log.Println("Failed to read scrcpy audio frame header:", err)
-			da.markDead("音频流中断")
+		header, payload, err := readMediaPacket(s.audioConn, nil, false)
+		if err != nil {
+			log.Printf("[scrcpy] audio: %v", err)
+			s.markDead("音频流中断")
 			return
 		}
-		readScrcpyFrameHeader(headerBuf[:], &header)
-		frameSize := int(header.Size)
-		if frameSize > 4*1024*1024 {
-			da.markDead("音频帧过大")
+		if len(payload) > 0 && !send(Frame{Data: payload, PTS: header.PTS, NoDuration: header.IsConfig}) {
 			return
 		}
-		payloadBuf := make([]byte, frameSize)
-
-		// read frame payload
-		if _, err := io.ReadFull(da.audioConn, payloadBuf); err != nil {
-			da.markDead("音频流中断")
-			return
-		}
-		if len(payloadBuf) > 0 && !send(Frame{Data: payloadBuf, PTS: header.PTS, NoDuration: header.IsConfig}) {
-			return
-		}
-
 	}
 }
 
-func readScrcpyFrameHeader(headerBuf []byte, header *ScrcpyFrameHeader) {
-
-	ptsAndFlags := binary.BigEndian.Uint64(headerBuf[0:8])
-	packetSize := binary.BigEndian.Uint32(headerBuf[8:12])
-
-	header.IsConfig = headerBuf[0]&0x40 != 0
-	header.IsKeyFrame = headerBuf[0]&0x20 != 0
-	header.PTS = ptsAndFlags & 0x1FFFFFFFFFFFFFFF
-	header.Size = packetSize
+// Video assembly may reuse its input buffer. Audio transfers the freshly
+// allocated payload directly to the WebSocket queue.
+func readMediaPacket(r io.Reader, buffer []byte, video bool) (ScrcpyFrameHeader, []byte, error) {
+	var raw [12]byte
+	for {
+		if _, err := io.ReadFull(r, raw[:]); err != nil {
+			return ScrcpyFrameHeader{}, nil, err
+		}
+		// Video session packets carry dimensions in the header itself.
+		// The browser gets dimensions from the decoder.
+		if !video || raw[0]&0x80 == 0 {
+			break
+		}
+	}
+	header := ScrcpyFrameHeader{
+		IsConfig:   raw[0]&0x40 != 0,
+		IsKeyFrame: raw[0]&0x20 != 0,
+		PTS:        binary.BigEndian.Uint64(raw[:8]) & 0x1FFFFFFFFFFFFFFF,
+	}
+	limit := uint32(4 * 1024 * 1024)
+	if video {
+		limit = 20 * 1024 * 1024
+	}
+	size := binary.BigEndian.Uint32(raw[8:])
+	if size > limit {
+		return header, nil, fmt.Errorf("media payload exceeds limit: %d bytes", size)
+	}
+	if cap(buffer) < int(size) {
+		buffer = make([]byte, size)
+	}
+	payload := buffer[:size]
+	_, err := io.ReadFull(r, payload)
+	return header, payload, err
 }
 
 var startCode = []byte{0, 0, 0, 1}
 
 type videoCache struct {
-	params [3][]byte // VPS (HEVC only), SPS, PPS
+	params  [3][]byte // VPS (HEVC only), SPS, PPS
 	pending bool
 }
 
@@ -194,4 +175,3 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 	}
 	return frame
 }
-

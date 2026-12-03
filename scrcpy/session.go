@@ -8,20 +8,19 @@ import (
 	"io"
 	"log"
 	"net"
-	"os/exec"
 	"sync/atomic"
 	"time"
 )
 
 type MediaMeta struct {
 	VideoCodec string `json:"video_codec"`
-	FPS uint32 `json:"fps"`
+	FPS        uint32 `json:"fps"`
 	AudioCodec string `json:"audio_codec"`
-	Warning string `json:"warning,omitempty"`
+	Warning    string `json:"warning,omitempty"`
 }
 
 type Capabilities struct {
-	CanAudio bool `json:"can_audio"`
+	CanAudio   bool `json:"can_audio"`
 	CanControl bool `json:"can_control"`
 }
 
@@ -39,29 +38,32 @@ type Session struct {
 	cancel context.CancelFunc
 
 	// handle of the locally started scrcpy server
-	localServerCmd *exec.Cmd
 	localServerDone chan struct{}
 
 	// dead becomes true as soon as the scrcpy session is gone, so that a new
 	// session rebuilds the pipeline instead of reusing a dead one.
-	dead atomic.Bool
-	cache      videoCache
+	dead  atomic.Bool
+	cache videoCache
 }
 
 // 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
 func New(config CaptureConfig) (*Session, error) {
 	da := &Session{}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
+	setupOK := false
+	defer func() {
+		if !setupOK {
+			da.Stop()
+		}
+	}()
 	var id [4]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		da.cancel()
 		return nil, err
 	}
-	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:]) & 0x7fffffff)
+	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
 
 	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
 	if err != nil {
-		da.cancel()
 		return nil, err
 	}
 	if config.Audio && !LocalSupportsOpusAudio() {
@@ -69,13 +71,6 @@ func New(config CaptureConfig) (*Session, error) {
 		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
 		da.mediaMeta.Warning = "Device does not support Opus audio encoding; audio disabled."
 	}
-
-	setupOK := false
-	defer func() {
-		if !setupOK {
-			da.Stop()
-		}
-	}()
 
 	args, err := config.Args(scid)
 	if err != nil {
@@ -191,5 +186,7 @@ func (sd *Session) Stop() {
 	if sd.controlConn != nil {
 		sd.controlConn.Close()
 	}
-	sd.stopLocalServer()
+	if sd.localServerDone != nil {
+		<-sd.localServerDone
+	}
 }
