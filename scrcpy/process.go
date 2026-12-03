@@ -18,8 +18,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,25 +44,13 @@ const (
 // syscall.Credential and os.Getgroups only exist on unix, and the on-device
 // transport is only meaningful on Linux/Android anyway.
 
-var (
-	localEncodersOnce sync.Once
-	localOpus         bool
-	localEncoders     []string
-	localNameOnce     sync.Once
-	localName         string
-)
-
-// writeLocalScrcpyServer stores the embedded scrcpy-server on the device and
-// returns the absolute path to use as CLASSPATH.
-func writeLocalScrcpyServer(data []byte) (string, error) {
+// The APK bundles one immutable JAR for enumeration and capture.
+var installServer = sync.OnceValue(func() error {
 	if err := os.MkdirAll(LOCAL_WORK_DIR, 0755); err != nil {
-		return "", fmt.Errorf("create %s failed: %v", LOCAL_WORK_DIR, err)
+		return err
 	}
-	if err := os.WriteFile(LOCAL_SERVER_PATH, data, 0644); err != nil {
-		return "", fmt.Errorf("write %s failed: %v", LOCAL_SERVER_PATH, err)
-	}
-	return LOCAL_SERVER_PATH, nil
-}
+	return os.WriteFile(LOCAL_SERVER_PATH, scrcpyServerData, 0644)
+})
 
 // The server accepts every enabled socket before sending metadata.
 func dialLocal(ctx context.Context, name string) (net.Conn, error) {
@@ -100,25 +87,30 @@ func shellQuote(s string) string {
 // main class from the classpath environment prepared by the shell. Executing
 // app_process directly from the Go process makes ART abort with
 // ClassNotFoundException: com.genymobile.scrcpy.Server (verified on Android 16).
-func (da *Session) startLocalScrcpyServer(classpath string, args []string) error {
+func serverCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	if err := installServer(); err != nil {
+		return nil, err
+	}
 	argv := append([]string{"/", "com.genymobile.scrcpy.Server", SCRCPY_VERSION}, args...)
 	for i, a := range argv {
 		argv[i] = shellQuote(a)
 	}
-	cmdStr := fmt.Sprintf("CLASSPATH=%s ANDROID_ROOT=/system ANDROID_DATA=/data TMPDIR=%s exec %s %s",
-		shellQuote(classpath), LOCAL_WORK_DIR, appProcessPath(), strings.Join(argv, " "))
-	log.Printf("[scrcpy] starting local scrcpy server: %s", cmdStr)
-
-	cmd := exec.CommandContext(da.ctx, "/system/bin/sh", "-c", cmdStr)
-	cmd.Env = os.Environ()
+	command := fmt.Sprintf("CLASSPATH=%s ANDROID_ROOT=/system ANDROID_DATA=/data TMPDIR=%s exec %s %s",
+		shellQuote(LOCAL_SERVER_PATH), LOCAL_WORK_DIR, appProcessPath(), strings.Join(argv, " "))
+	cmd := exec.CommandContext(ctx, "/system/bin/sh", "-c", command)
 	cmd.Dir = LOCAL_WORK_DIR
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
 	if os.Geteuid() == 0 {
-		// Keep the uhid group (see localServerGroups) so that the virtual input
-		// devices can be created once scrcpy dropped to the shell uid.
 		cmd.SysProcAttr = localSysProcAttr(localServerGroups())
 	}
+	return cmd, nil
+}
+
+func (da *Session) startLocalScrcpyServer(args []string) error {
+	cmd, err := serverCommand(da.ctx, args...)
+	if err != nil {
+		return err
+	}
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start scrcpy server failed: %v", err)
@@ -139,89 +131,53 @@ func (da *Session) startLocalScrcpyServer(classpath string, args []string) error
 	return nil
 }
 
-func localCodecXMLPaths() []string {
-	patterns := []string{
-		"/system/etc/media_codecs*.xml",
-		"/system_ext/etc/media_codecs*.xml",
-		"/vendor/etc/media_codecs*.xml",
-		"/vendor/odm/etc/media_codecs*.xml",
-		"/odm/etc/media_codecs*.xml",
-		"/product/etc/media_codecs*.xml",
-		"/apex/com.android.media.swcodec/etc/media_codecs*.xml",
-		"/apex/com.android.media/etc/media_codecs*.xml",
-	}
-	var paths []string
-	for _, pattern := range patterns {
-		if matches, err := filepath.Glob(pattern); err == nil {
-			paths = append(paths, matches...)
-		}
-	}
-	return paths
+type encoderList struct {
+	video []string
+	opus  bool
+	known bool
 }
 
-func readLocalCodecXML() string {
-	var sb strings.Builder
-	for _, path := range localCodecXMLPaths() {
-		data, err := os.ReadFile(path)
-		if err != nil {
+func parseEncoderList(output string) encoderList {
+	result := encoderList{video: []string{}, known: strings.Contains(output, "List of audio encoders:")}
+	for line := range strings.SplitSeq(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
 			continue
 		}
-		sb.Write(data)
-		sb.WriteByte('\n')
+		if name, ok := strings.CutPrefix(fields[1], "--video-encoder="); ok && strings.HasPrefix(fields[0], "--video-codec=") {
+			name = strings.Trim(name, "'\"")
+			if !slices.Contains(result.video, name) {
+				result.video = append(result.video, name)
+			}
+		}
+		if fields[0] == "--audio-codec=opus" && strings.HasPrefix(fields[1], "--audio-encoder=") {
+			result.opus = true
+		}
 	}
-	return sb.String()
+	return result
 }
 
-// LocalSupportsOpusAudio reports whether the device exposes an opus encoder.
-func LocalSupportsOpusAudio() bool {
-	LocalVideoEncoderList()
-	return localOpus
-}
-
-// LocalVideoEncoderList parses the on-device media codec configuration files
-// and returns the available video encoders.
-func LocalVideoEncoderList() []string {
-	localEncodersOnce.Do(func() {
-		content := readLocalCodecXML()
-		localOpus = strings.Contains(content, "opus.encoder")
-		// Only <MediaCodec> entries whose name
-		// contains "encoder" and which are video codecs. This keeps non-encoder
-		// entries (e.g. <Feature name="max-video-encoder-input-buffers">) out of
-		// the list, they can never be used as a video_encoder.
-		nameRe := regexp.MustCompile(`<MediaCodec name="([^"]*encoder[^"]*)"`)
-		seen := make(map[string]bool)
-		for _, line := range strings.Split(content, "\n") {
-			if !strings.Contains(strings.ToLower(line), "video/") {
-				continue
-			}
-			m := nameRe.FindStringSubmatch(line)
-			if m == nil {
-				continue
-			}
-			name := m[1]
-			if !seen[name] {
-				localEncoders = append(localEncoders, name)
-				seen[name] = true
-			}
-		}
-		if localEncoders == nil {
-			localEncoders = []string{}
-		}
-		log.Printf("[scrcpy] local video encoders: %v", localEncoders)
-	})
-	return localEncoders
-}
-
-// LocalDeviceName returns a human readable name for this device, used by the single-device console.
-func LocalDeviceName() string {
-	localNameOnce.Do(func() {
-		out, err := exec.Command("/system/bin/getprop", "ro.product.model").Output()
+var localEncoders = sync.OnceValue(func() encoderList {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	cmd, err := serverCommand(ctx, "list_encoders=true")
+	if err == nil {
+		var output []byte
+		output, err = cmd.CombinedOutput()
 		if err == nil {
-			localName = strings.TrimSpace(string(out))
+			return parseEncoderList(string(output))
 		}
-		if localName == "" {
-			localName = "local"
-		}
-	})
-	return localName
-}
+	}
+	log.Printf("[scrcpy] could not enumerate device encoders: %v", err)
+	return encoderList{video: []string{}}
+})
+
+func LocalVideoEncoderList() []string { return localEncoders().video }
+
+var LocalDeviceName = sync.OnceValue(func() string {
+	out, err := exec.Command("/system/bin/getprop", "ro.product.model").Output()
+	if name := strings.TrimSpace(string(out)); err == nil && name != "" {
+		return name
+	}
+	return "local"
+})

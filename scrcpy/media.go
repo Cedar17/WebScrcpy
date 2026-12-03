@@ -23,16 +23,14 @@ type ScrcpyFrameHeader struct {
 }
 
 func (s *Session) convertVideoFrame(send func(Frame) bool) {
-	var scratch []byte
 	ready := false
 	for {
-		header, payload, err := readMediaPacket(s.videoConn, scratch, true)
+		header, payload, err := readMediaPacket(s.videoConn, true)
 		if err != nil {
 			log.Printf("[scrcpy] video: %v", err)
 			s.markDead("视频流中断")
 			return
 		}
-		scratch = payload
 		frame := s.videoFrame(payload, header)
 		ready = ready || frame.KeyFrame
 		if ready && !frame.NoDuration && !send(frame) {
@@ -43,7 +41,7 @@ func (s *Session) convertVideoFrame(send func(Frame) bool) {
 
 func (s *Session) convertAudioFrame(send func(Frame) bool) {
 	for {
-		header, payload, err := readMediaPacket(s.audioConn, nil, false)
+		header, payload, err := readMediaPacket(s.audioConn, false)
 		if err != nil {
 			log.Printf("[scrcpy] audio: %v", err)
 			s.markDead("音频流中断")
@@ -55,9 +53,8 @@ func (s *Session) convertAudioFrame(send func(Frame) bool) {
 	}
 }
 
-// Video assembly may reuse its input buffer. Audio transfers the freshly
-// allocated payload directly to the WebSocket queue.
-func readMediaPacket(r io.Reader, buffer []byte, video bool) (ScrcpyFrameHeader, []byte, error) {
+// A media packet owns its payload all the way to the WebSocket writer.
+func readMediaPacket(r io.Reader, video bool) (ScrcpyFrameHeader, []byte, error) {
 	var raw [12]byte
 	for {
 		if _, err := io.ReadFull(r, raw[:]); err != nil {
@@ -82,10 +79,7 @@ func readMediaPacket(r io.Reader, buffer []byte, video bool) (ScrcpyFrameHeader,
 	if size > limit {
 		return header, nil, fmt.Errorf("media payload exceeds limit: %d bytes", size)
 	}
-	if cap(buffer) < int(size) {
-		buffer = make([]byte, size)
-	}
-	payload := buffer[:size]
+	payload := make([]byte, size)
 	_, err := io.ReadFull(r, payload)
 	return header, payload, err
 }
@@ -97,32 +91,41 @@ type videoCache struct {
 	pending bool
 }
 
-// annexB walks NAL units with either a three- or four-byte start code.
-func annexB(data []byte) func(func([]byte) bool) {
-	return func(yield func([]byte) bool) {
+// annexB returns the original Annex B unit and its NAL payload.
+func annexB(data []byte) func(func([]byte, []byte) bool) {
+	return func(yield func([]byte, []byte) bool) {
 		delimiter := []byte{0, 0, 1}
-		index := bytes.Index(data, delimiter)
-		for index >= 0 {
-			data = data[index+3:]
-			index = bytes.Index(data, delimiter)
+		start := bytes.Index(data, delimiter)
+		if start < 0 {
+			return
+		}
+		prefix := start
+		if prefix > 0 && data[prefix-1] == 0 {
+			prefix--
+		}
+		for start >= 0 {
+			nalStart := start + len(delimiter)
+			next := bytes.Index(data[nalStart:], delimiter)
 			end := len(data)
-			if index >= 0 {
-				end = index
-				if end > 0 && data[end-1] == 0 {
+			if next >= 0 {
+				next += nalStart
+				end = next
+				if end > nalStart && data[end-1] == 0 {
 					end--
 				}
 			}
-			if end > 0 && !yield(data[:end]) {
+			if end > nalStart && !yield(data[prefix:end], data[nalStart:end]) {
 				return
 			}
+			start, prefix = next, end
 		}
 	}
 }
 
 func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
-	frame := Frame{PTS: header.PTS, NoDuration: header.IsConfig}
+	frame := Frame{Data: payload[:0], PTS: header.PTS, NoDuration: header.IsConfig}
 	hevc := da.mediaMeta.VideoCodec == "h265"
-	for nal := range annexB(payload) {
+	for unit, nal := range annexB(payload) {
 		var slot int
 		if hevc {
 			typ := nal[0] >> 1 & 63
@@ -150,12 +153,14 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 			}
 			continue
 		}
-		frame.Data = append(frame.Data, startCode...)
-		frame.Data = append(frame.Data, nal...)
+		// Compact into the owned packet. An ordinary frame needs no new buffer.
+		frame.Data = append(frame.Data, unit...)
 	}
 	frame.NoDuration = frame.NoDuration || len(frame.Data) == 0
-	if frame.NoDuration {
+	if frame.NoDuration && !frame.KeyFrame {
 		da.cache.pending = true
+		frame.Data = nil
+		return frame
 	}
 	if frame.KeyFrame || da.cache.pending {
 		var params []byte

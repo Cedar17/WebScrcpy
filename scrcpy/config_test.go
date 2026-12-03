@@ -27,3 +27,16 @@ func TestCaptureConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestParseNativeEncoders(t *testing.T) {
+	list := parseEncoderList(`[server] INFO: List of video encoders:
+    --video-codec=h264 --video-encoder=c2.vendor.avc.encoder (hw)
+    --video-codec=h265 --video-encoder='c2.vendor.hevc.encoder' [vendor]
+    --video-codec=h265 --video-encoder='c2.vendor.hevc.encoder'
+[server] INFO: List of audio encoders:
+    --audio-codec=opus --audio-encoder=c2.android.opus.encoder
+`)
+	if !list.known || !list.opus || len(list.video) != 2 || list.video[1] != "c2.vendor.hevc.encoder" {
+		t.Fatalf("unexpected encoder list: %+v", list)
+	}
+}

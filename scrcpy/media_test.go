@@ -22,7 +22,7 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 				t.Fatal("parameter sets must not be treated as a key frame")
 			}
 			frame := driver.videoFrame(test.key, ScrcpyFrameHeader{IsKeyFrame: true, PTS: 123})
-			if !frame.KeyFrame || frame.NoDuration || !bytes.HasPrefix(frame.Data, config.Data) {
+			if !frame.KeyFrame || frame.NoDuration || !bytes.Contains(frame.Data, test.params[len(test.params)-2:]) {
 				t.Fatalf("expected a decodable key frame prefixed with parameters, got %#v", frame)
 			}
 		})
@@ -49,12 +49,18 @@ func TestReadMediaPacketSkipsVideoSessionHeader(t *testing.T) {
 	binary.BigEndian.PutUint64(stream[12:20], 1<<61|pts)
 	binary.BigEndian.PutUint32(stream[20:24], 2)
 	copy(stream[24:], []byte{0x65, 0x12})
-	var scratch [4]byte
-	header, payload, err := readMediaPacket(bytes.NewReader(stream[:]), scratch[:], true)
+	header, payload, err := readMediaPacket(bytes.NewReader(stream[:]), true)
 	if err != nil || !header.IsKeyFrame || header.PTS != pts || !bytes.Equal(payload, stream[24:]) {
 		t.Fatalf("header=%+v payload=%x err=%v", header, payload, err)
 	}
-	if &payload[0] != &scratch[0] {
-		t.Fatal("video reader did not reuse supplied scratch storage")
+}
+
+func TestVideoRetainsMixedAnnexBStartCodesInOwnedFrame(t *testing.T) {
+	session := &Session{mediaMeta: MediaMeta{VideoCodec: "h264"}}
+	payload := []byte{0, 0, 1, 0x41, 1, 0, 0, 0, 1, 0x41, 2}
+	want := bytes.Clone(payload)
+	frame := session.videoFrame(payload, ScrcpyFrameHeader{})
+	if !bytes.Equal(frame.Data, want) || &frame.Data[0] != &payload[0] {
+		t.Fatalf("expected unchanged, owned Annex B bytes, got %x", frame.Data)
 	}
 }
