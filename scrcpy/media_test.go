@@ -2,6 +2,7 @@ package scrcpy
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 )
 
@@ -38,5 +39,22 @@ func TestParameterUpdatePrecedesNextFrame(t *testing.T) {
 	}
 	if next := d.videoFrame(picture, ScrcpyFrameHeader{PTS: 20}); !bytes.Equal(next.Data, picture) {
 		t.Fatalf("unexpected repeated parameter set: %x", next.Data)
+	}
+}
+
+func TestReadMediaPacketSkipsVideoSessionHeader(t *testing.T) {
+	const pts = 123456
+	var stream [26]byte
+	stream[0] = 0x80 // Video session packet, with no separate payload.
+	binary.BigEndian.PutUint64(stream[12:20], 1<<61|pts)
+	binary.BigEndian.PutUint32(stream[20:24], 2)
+	copy(stream[24:], []byte{0x65, 0x12})
+	var scratch [4]byte
+	header, payload, err := readMediaPacket(bytes.NewReader(stream[:]), scratch[:], true)
+	if err != nil || !header.IsKeyFrame || header.PTS != pts || !bytes.Equal(payload, stream[24:]) {
+		t.Fatalf("header=%+v payload=%x err=%v", header, payload, err)
+	}
+	if &payload[0] != &scratch[0] {
+		t.Fatal("video reader did not reuse supplied scratch storage")
 	}
 }
