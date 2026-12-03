@@ -153,9 +153,12 @@ function start(takeover = true) {
             if (typeof event.data==='string') {
                 const msg=JSON.parse(event.data);
                 if (typeof msg.clipboard === 'string') { copyDeviceClipboard(msg.clipboard); return; }
-                if (msg.session) s.id = msg.session;
-                if (msg.status==='error') { tcpFail(s,msg.message,false); return; }
-                if (msg.stage!=='tcp_metainfo' || s.muxer) return;
+                if (msg.error) { tcpFail(s, msg.error, false); return; }
+                if ('backlight_off' in msg || 'backlight_error' in msg) {
+                    window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: msg}));
+                    return;
+                }
+                if (!msg.media_meta || s.muxer) return;
                 const caps=msg.capabilities||{};
                 s.canControl = !!caps.can_control;
                 const meta=msg.media_meta||{};
@@ -270,10 +273,6 @@ function createKeyPacket(action, keyCode) {
     packet[1] = action;
     view.setUint32(2, keyCode);
     return packet;
-}
-
-function activeSessionID() {
-    return tcpCurrent?.id ?? 0;
 }
 
 function createUHIDDevice(id, name, descriptor, vendor, product) {

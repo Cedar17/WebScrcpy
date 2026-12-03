@@ -16,7 +16,6 @@ type WebMaster struct {
 	closing   bool
 	tcpMu     sync.Mutex
 	session   *tcpSession
-	sessionID uint64
 	backlight backlightState
 	pin       string
 	authMu    sync.Mutex
@@ -52,7 +51,6 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 			"defaults": scrcpy.DefaultCaptureConfig(),
 		})
 	}, false))
-	mux.HandleFunc("POST /api/screen/backlight", wm.requireAuth(wm.handleBacklight, false))
 	wm.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
@@ -62,9 +60,13 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 
 func (wm *WebMaster) Close() {
 	wm.tcpMu.Lock()
-	defer wm.tcpMu.Unlock()
 	wm.closing = true
-	wm.stopTCP(false)
+	session := wm.session
+	wm.tcpMu.Unlock()
+	if session != nil {
+		session.cancel(nil)
+		<-session.released
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {

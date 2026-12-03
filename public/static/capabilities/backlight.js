@@ -19,38 +19,24 @@
         btn.setAttribute('aria-label', label);
     }
 
-    async function setBacklight(off) {
-        const session = activeSessionID();
-        if (btn.disabled || !session) return;
-        btn.disabled = true;
-        showToast(i18n.t(off ? 'screen_turning_off' : 'screen_restoring'), 3000);
-        try {
-            const res = await fetch('/api/screen/backlight', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ off: !!off, session })
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.result !== 'success') {
-                throw new Error(data.message || ('HTTP ' + res.status));
-            }
-            if (activeSessionID() !== session) return;
-            screenOff = !!off;
-            updateButton();
-            showToast(i18n.t(screenOff ? 'screen_off_done' : 'screen_on_done'), 3000);
-        } catch (e) {
-            console.error('[backlight] 切换失败:', e);
-            showToast(i18n.t('screen_toggle_error', {message: e.message || String(e)}), 4000);
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
     updateButton();
-    btn.addEventListener('click', () => setBacklight(!screenOff));
-
-    // The server restores brightness when the active stream ends or is replaced.
+    btn.addEventListener('click', () => {
+        if (sendControlMessage(JSON.stringify({backlight_off: !screenOff}))) {
+            btn.disabled = true;
+        }
+    });
+    window.addEventListener('webscrcpy-backlight', ({detail}) => {
+        btn.disabled = false;
+        if (detail.backlight_error) {
+            showToast(i18n.t('screen_toggle_error', {message: detail.backlight_error}), 4000);
+            return;
+        }
+        screenOff = detail.backlight_off;
+        updateButton();
+        showToast(i18n.t(screenOff ? 'screen_off_done' : 'screen_on_done'), 3000);
+    });
     window.addEventListener('webscrcpy-control-closed', () => {
+        btn.disabled = false;
         screenOff = false;
         updateButton();
     });

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,9 +13,9 @@ import (
 // Access sysfs directly: the Go service is already root. The snapshot is
 // persisted before writes so a later service start can recover after a kill.
 type backlightState struct {
-	pattern string
+	pattern  string
 	snapshot string
-	saved map[string]string
+	saved    map[string]string
 }
 
 func (b *backlightState) persist() error {
@@ -124,39 +122,9 @@ func (b *backlightState) restore() error {
 	return errors.Join(result, b.persist())
 }
 
-// Caller holds tcpMu, which also protects the active session and brightness.
-func (wm *WebMaster) restoreBacklight() {
-	if len(wm.backlight.saved) != 0 {
-		if err := wm.backlight.restore(); err != nil {
-			log.Printf("[backlight] restore failed: %v", err)
-		}
+func (b *backlightState) setOff(off bool) error {
+	if off {
+		return b.off()
 	}
-}
-
-func (wm *WebMaster) handleBacklight(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Off *bool `json:"off"`
-		Session uint64 `json:"session"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil || req.Off == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"result":"error", "message":"invalid request"})
-		return
-	}
-	wm.tcpMu.Lock()
-	defer wm.tcpMu.Unlock()
-	if wm.session == nil || req.Session != wm.session.id {
-		writeJSON(w, http.StatusConflict, map[string]any{"result":"error", "message":"session no longer active"})
-		return
-	}
-	var err error
-	if *req.Off {
-		err = wm.backlight.off()
-	} else {
-		err = wm.backlight.restore()
-	}
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"result":"error", "message":err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"result":"success", "off":*req.Off})
+	return b.restore()
 }

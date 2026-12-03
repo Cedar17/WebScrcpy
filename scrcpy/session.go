@@ -47,9 +47,9 @@ type Session struct {
 }
 
 // 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func New(config CaptureConfig) (*Session, error) {
+func New(parent context.Context, config CaptureConfig) (*Session, error) {
 	da := &Session{}
-	da.ctx, da.cancel = context.WithCancel(context.Background())
+	da.ctx, da.cancel = context.WithCancel(parent)
 	setupOK := false
 	defer func() {
 		if !setupOK {
@@ -62,21 +62,18 @@ func New(config CaptureConfig) (*Session, error) {
 	}
 	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
 
-	scrcpyServerPath, err := writeLocalScrcpyServer(scrcpyServerData)
-	if err != nil {
-		return nil, err
-	}
-	if config.Audio && !LocalSupportsOpusAudio() {
-		config.Audio = false
-		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
-		da.mediaMeta.Warning = "Device does not support Opus audio encoding; audio disabled."
+	if config.Audio {
+		if encoders := localEncoders(); encoders.known && !encoders.opus {
+			config.Audio = false
+			da.mediaMeta.Warning = "Device does not support Opus audio encoding; audio disabled."
+		}
 	}
 
 	args, err := config.Args(scid)
 	if err != nil {
 		return nil, err
 	}
-	if err := da.startLocalScrcpyServer(scrcpyServerPath, args); err != nil {
+	if err := da.startLocalScrcpyServer(args); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(da.ctx, LOCAL_CONNECT_TIMEOUT)
@@ -101,6 +98,16 @@ func New(config CaptureConfig) (*Session, error) {
 		*stream.socket = conn
 		conn.SetReadDeadline(deadline)
 	}
+
+	conns := []net.Conn{da.videoConn, da.audioConn, da.controlConn}
+	stopReadTimeout := context.AfterFunc(ctx, func() {
+		for _, conn := range conns {
+			if conn != nil {
+				_ = conn.SetReadDeadline(time.Now())
+			}
+		}
+	})
+	defer stopReadTimeout()
 
 	var deviceName [64]byte
 	if _, err := io.ReadFull(da.videoConn, deviceName[:]); err != nil {
@@ -127,6 +134,10 @@ func New(config CaptureConfig) (*Session, error) {
 			da.audioConn.Close()
 			da.audioConn = nil
 		}
+	}
+	stopReadTimeout()
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	da.capabilities.CanControl = da.controlConn != nil
 	for _, conn := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
