@@ -36,9 +36,7 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("WebScrcpy ready"))
 	})
-	console := wm.requireAuth(page("console.html"), true)
-	mux.HandleFunc("GET /{$}", console)
-	mux.HandleFunc("GET /console", console)
+	mux.HandleFunc("GET /{$}", wm.requireAuth(page("console.html"), true))
 	mux.HandleFunc("GET /screen", wm.requireAuth(page("screen.html"), true))
 	mux.HandleFunc("GET /screen/ws", wm.requireAuth(wm.handleScreenTCP, false))
 	mux.HandleFunc("GET /api/local", wm.requireAuth(func(w http.ResponseWriter, r *http.Request) {

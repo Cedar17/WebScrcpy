@@ -1,100 +1,64 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
-
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>WebScrcpy</title>
     <link rel="manifest" href="/static/manifest.json">
-    <link rel="stylesheet" href="/static/ui.css">
     <link rel="stylesheet" href="/static/console.css">
     <script src="/static/common.js"></script>
     <script src="/static/console.js" defer></script>
 </head>
-
-<body class="console min-h-screen flex flex-col pb-20 md:pb-0">
-
-    <!-- Top App Bar -->
-    <header
-        class="sticky top-0 z-10 backdrop-blur-md bg-[#141414]/90 border-b border-[#28292a] px-4 py-4 md:px-8 md:py-5">
-        <div class="max-w-7xl mx-auto flex justify-between items-center">
-            <div class="flex items-center gap-3">
-                <svg class="w-7 h-7 text-[var(--md-sys-color-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="4" width="14" height="11" rx="1"/><path d="M1 18h13"/><rect x="17" y="9" width="5" height="11" rx="1"/></svg>
-                <h1 class="text-xl md:text-2xl font-semibold tracking-tight" data-i18n="app_title">WebScrcpy
-                </h1>
-
+<body class="console">
+    <header class="app-bar">
+        <div>
+            <div class="brand">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="4" width="14" height="11" rx="1"/><path d="M1 18h13"/><rect x="17" y="9" width="5" height="11" rx="1"/></svg>
+                <h1>WebScrcpy</h1>
             </div>
-            <div class="language-picker flex items-center gap-2">
-                    <button class="lang-btn text-xs font-medium text-gray-400 hover:text-white transition-colors"
-                        data-lang="en" onclick="i18n.setLang('en')">EN</button>
-                    <button class="lang-btn text-xs font-medium text-gray-400 hover:text-white transition-colors"
-                        data-lang="zh" onclick="i18n.setLang('zh')">中文</button>
-                    <button class="lang-btn text-xs font-medium text-gray-400 hover:text-white transition-colors"
-                        data-lang="ja" onclick="i18n.setLang('ja')">JP</button>
+            <div class="language-picker">
+                <button class="lang-btn" data-lang="en" onclick="i18n.setLang('en')">EN</button>
+                <button class="lang-btn" data-lang="zh" onclick="i18n.setLang('zh')">中文</button>
+                <button class="lang-btn" data-lang="ja" onclick="i18n.setLang('ja')">JP</button>
             </div>
         </div>
     </header>
-
-    <!-- Main Content -->
-    <main class="flex-1 w-full max-w-7xl mx-auto p-4 md:p-8">
-
-        <h2 class="text-2xl font-medium mb-1" data-i18n="local_device">本机</h2>
-        <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-8" data-i18n="local_device_subtitle">在浏览器中投屏并操控本机</p>
-        <div class="device-card">
-            <article class="card rounded-[24px] p-5 border border-transparent">
-                <div class="flex justify-between items-start mb-4">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 shrink-0 rounded-full bg-[var(--md-sys-color-secondary-container)] flex items-center justify-center text-[var(--md-sys-color-on-secondary-container)]">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
-                        </div>
-                        <div class="min-w-0">
-                            <h3 id="deviceName" class="font-medium text-lg leading-tight truncate" aria-live="polite" data-i18n="loading_device">Android</h3>
-                        </div>
+    <main>
+        <h2 data-i18n="local_device"></h2>
+        <p class="subtitle" data-i18n="local_device_subtitle"></p>
+        <article class="device-card">
+            <div class="device-heading">
+                <div class="device-identity">
+                    <div class="device-icon">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
                     </div>
-                    <button id="settingsButton" class="p-2 rounded-full hover:bg-white/10 text-gray-400" title="Settings" data-i18n-title="settings" aria-label="Settings" disabled>
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#1e1f20"/><circle cx="15" cy="17" r="2.5" fill="#1e1f20"/></svg>
-                    </button>
+                    <h3 id="deviceName" aria-live="polite" data-i18n="loading_device">Android</h3>
                 </div>
-                <div id="badges" class="flex flex-wrap gap-2 mb-6"></div>
-                <button id="startStream" type="button" disabled class="block text-center w-full py-3 rounded-full bg-[#2a2b2c] hover:bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] font-medium" data-i18n="start_stream">开始投屏</button>
-            </article>
-        </div>
-        <button id="configError" type="button" class="text-sm text-red-400 mt-4" hidden data-i18n="call_api_failed"></button>
-
-    </main>
-
-    <!-- Configuration Modal -->
-    <dialog id="configModal" aria-labelledby="configModalTitle" class="bg-transparent p-4 m-auto outline-none">
-        <div
-            class="dialog-panel w-full max-w-md bg-[#1e1f20] rounded-[28px] p-6 shadow-2xl border border-[#333] max-h-[85vh] overflow-y-auto">
-            <div class="flex justify-between items-center mb-6 sticky top-0 bg-[#1e1f20] z-10 py-2">
-                <div>
-                    <h3 class="text-xl font-medium" id="configModalTitle" data-i18n="configure_device">配置设备</h3>
-                    <p class="text-xs text-gray-400 mt-1" data-i18n="configure_subtitle">设置流传输参数</p>
-                </div>
-                <button onclick="this.closest('dialog').close()" class="p-1 rounded-full hover:bg-white/10" aria-label="Close">
-                    <span class="text-xl text-gray-400" aria-hidden="true">×</span>
+                <button id="settingsButton" class="icon-button" data-i18n-title="settings" aria-label="Settings" disabled>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--card)"/><circle cx="15" cy="17" r="2.5" fill="var(--card)"/></svg>
                 </button>
             </div>
-
-            <div class="space-y-6">
-                <!-- Dynamic Settings Container -->
-                <div id="dynamicSettings" class="space-y-6 flex flex-col min-h-[8rem] justify-center"></div>
-                <div id="universalSettings" class="space-y-6 flex flex-col min-h-[4rem] justify-center"></div>
-
+            <div id="badges" class="badges"></div>
+            <button id="startStream" class="primary-button" type="button" disabled data-i18n="start_stream"></button>
+        </article>
+        <button id="configError" type="button" hidden data-i18n="call_api_failed"></button>
+    </main>
+    <dialog id="configModal" aria-labelledby="configModalTitle">
+        <div class="dialog-panel">
+            <div class="dialog-heading">
+                <div>
+                    <h3 id="configModalTitle" data-i18n="configure_device"></h3>
+                    <p data-i18n="configure_subtitle"></p>
+                </div>
+                <button class="icon-button" onclick="this.closest('dialog').close()" data-i18n-title="cancel" aria-label="Close">×</button>
             </div>
-
-            <div class="flex justify-end gap-3 mt-8 pt-4 border-t border-[#333]">
-                <button onclick="this.closest('dialog').close()"
-                    class="px-5 py-2.5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-white/5 font-medium text-sm transition-colors"
-                    data-i18n="cancel">取消</button>
-                <button id="saveSettings"
-                    class="px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-medium text-sm shadow-sm hover:opacity-90 transition-opacity"
-                    data-i18n="save_settings">保存设置</button>
+            <div id="dynamicSettings"></div>
+            <div id="universalSettings"></div>
+            <div class="dialog-actions">
+                <button class="text-button" onclick="this.closest('dialog').close()" data-i18n="cancel"></button>
+                <button id="saveSettings" class="primary-button" data-i18n="save_settings"></button>
             </div>
         </div>
     </dialog>
-
 </body>
-
 </html>

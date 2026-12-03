@@ -1,197 +1,92 @@
 :root {
-    /* Material 3 Dark Colors Approximation */
-    --md-sys-color-surface: #141414;
-    --md-sys-color-surface-container: #1e1f20;
-    --md-sys-color-surface-container-high: #28292a;
-    --md-sys-color-primary: #a8c7fa;
-    --md-sys-color-on-primary: #062e6f;
-    --md-sys-color-secondary-container: #004a77;
-    --md-sys-color-on-secondary-container: #c2e7ff;
-    --md-sys-color-error: #ffb4ab;
-    --md-sys-color-on-surface: #e3e3e3;
-    --md-sys-color-on-surface-variant: #c4c7c5;
-    --md-sys-color-outline: #8e918f;
-    --md-sys-color-outline-variant: #444746;
+    color-scheme: dark;
+    --surface: #141414;
+    --card: #1e1f20;
+    --field: #28292a;
+    --primary: #a8c7fa;
+    --on-primary: #062e6f;
+    --secondary: #004a77;
+    --on-secondary: #c2e7ff;
+    --text: #e3e3e3;
+    --muted: #c4c7c5;
+    --outline: #444746;
+    --error: #ffb4ab;
 }
-
-body.console {
-    font-family: system-ui, sans-serif;
-    background-color: var(--md-sys-color-surface);
-    color: var(--md-sys-color-on-surface);
-    -webkit-tap-highlight-color: transparent;
+@media (prefers-color-scheme: light) {
+    :root {
+        color-scheme: light;
+        --surface: #f8f9fc;
+        --card: #edf0f6;
+        --field: #e2e7ef;
+        --primary: #315da8;
+        --on-primary: #fff;
+        --secondary: #d6e4ff;
+        --on-secondary: #153768;
+        --text: #191c20;
+        --muted: #44474f;
+        --outline: #c4c6ce;
+        --error: #ba1a1a;
+    }
 }
-
-/* Smooth Scrolling */
-html {
-    scroll-behavior: smooth;
-}
-
-/* Material Design 3 Elevation & Shapes */
-.card {
-    background-color: var(--md-sys-color-surface-container);
-}
-
-.device-card { max-width: 440px; }
-
-/* Inputs */
-.md-input {
-    background-color: var(--md-sys-color-surface-container-high);
-    border: 1px solid transparent;
-    transition: border-color 0.2s, background-color 0.2s;
-}
-
-.md-input:focus {
-    background-color: #333;
-    border-color: var(--md-sys-color-primary);
-    outline: none;
-}
-
-/* --- Material 3 Toggle Switch --- */
-.md-switch {
-    appearance: none;
-    -webkit-appearance: none;
-    position: relative;
-    width: 52px;
-    height: 32px;
-    background: transparent;
-    border: 2px solid var(--md-sys-color-outline);
-    border-radius: 100px;
-    cursor: pointer;
-    outline: none;
-    transition: all 0.2s ease-in-out;
-}
-
-/* Handle (Circle) */
-.md-switch::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 6px;
-    transform: translateY(-50%);
-    width: 16px;
-    height: 16px;
-    background: var(--md-sys-color-outline);
-    border-radius: 50%;
-    transition: all 0.2s cubic-bezier(0.4, 0.0, 0.2, 1);
-}
-
-/* Checked State - Track */
-.md-switch:checked {
-    background: var(--md-sys-color-primary);
-    border-color: var(--md-sys-color-primary);
-}
-
-/* Checked State - Handle */
-.md-switch:checked::after {
-    left: calc(100% - 22px); /* 52px width - 2px border - 16px handle - 6px padding approx */
-    background: var(--md-sys-color-on-primary);
-    width: 22px;
-    height: 22px;
-}
-
-/* Hover State */
-.md-switch:hover:not(:checked) {
-    border-color: var(--md-sys-color-on-surface-variant);
-}
-
-.md-switch:hover:not(:checked)::after {
-    background: var(--md-sys-color-on-surface-variant);
-}
-
-/* Active/Pressed State */
-.md-switch:active::after {
-    width: 24px; 
-}
-
-/* --- End Switch --- */
-
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-
-::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-    background: #444;
-    border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: #666;
-}
-
-/* Dialog Animation */
-dialog {
-    background: transparent;
-    border: none;
-    padding: 0;
-    margin: auto;
-    /* Important for native centering */
-    max-width: 100%;
-    max-height: 100%;
-    color: inherit;
-}
-
-/* Fix for Tailwind conflict: ensure hidden when not open */
-dialog:not([open]) {
-    display: none !important;
-}
-
-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-}
-
-dialog[open]::backdrop {
-    opacity: 1;
-}
-
-.dialog-panel {
-    opacity: 0;
-    transform: scale(0.9) translateY(20px);
-    transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.2, 0, 0, 1);
-}
-
-dialog[open] .dialog-panel {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-}
-
-#lock-screen { touch-action: manipulation; }
-.pin-dot { transition: background-color .2s, border-color .2s; }
-.key-btn:active { background-color: rgba(255, 255, 255, .2); }
-.animate-shake { animation: shake .4s ease both; }
-@keyframes shake {
-    20%, 60% { transform: translateX(-10px); }
-    40%, 80% { transform: translateX(10px); }
-}
-
-/* Keep ordinary browser navigation and keyboard focus usable. */
-body.console button:disabled { opacity: .45; cursor: not-allowed; }
-body.console button:focus-visible, .md-switch:focus-visible, #lock-screen button:focus-visible {
-    outline: 2px solid var(--md-sys-color-primary);
-    outline-offset: 3px;
-}
-#configError { text-align: left; text-decoration: underline; }
-.language-picker { flex-shrink: 0; }
-.language-picker button { min-height: 40px; padding-inline: 4px; }
-#lock-screen { overflow-y: auto; gap: 24px; }
-#lock-screen > div:not(#block-overlay) { flex-shrink: 0; }
-#block-overlay[hidden] { display: none; }
-#status-text { height: auto; min-height: 2.5em; }
-@media (max-height: 720px) {
-    #lock-screen { padding-block: 16px; gap: 16px; }
-    #lock-screen > div:first-child, #lock-screen > div:last-child { margin-block: 0; }
-    #lock-screen .grid { row-gap: 8px; }
-    #lock-screen .grid > * { width: 52px; height: 52px; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .animate-shake { animation: none; }
-    .dialog-panel, .pin-dot, .key-btn { transition: none; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px system-ui, sans-serif; background: var(--surface); color: var(--text); }
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.app-bar { position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--outline); }
+.app-bar > div, .console main { max-width: 1280px; margin: auto; padding: 20px 32px; }
+.app-bar > div, .brand, .language-picker, .device-heading, .device-identity, .dialog-heading, .dialog-actions, .setting-toggle { display: flex; align-items: center; gap: 12px; }
+.app-bar > div, .device-heading, .dialog-heading, .setting-toggle { justify-content: space-between; }
+.brand h1 { font-size: 24px; font-weight: 600; }
+.brand svg { width: 28px; height: 28px; color: var(--primary); }
+.language-picker { gap: 4px; flex-shrink: 0; }
+.lang-btn { font-size: 12px; color: var(--muted); min-height: 40px; padding: 4px; }
+.lang-btn[aria-pressed="true"] { color: var(--primary); font-weight: 700; }
+.console main h2 { font-size: 24px; font-weight: 500; margin-bottom: 4px; }
+.subtitle { font-size: 14px; color: var(--muted); margin-bottom: 28px; }
+.device-card { max-width: 440px; background: var(--card); border-radius: 24px; padding: 20px; }
+.device-heading { margin-bottom: 16px; }
+.device-identity { min-width: 0; }
+.device-icon, .lock-icon { display: grid; place-items: center; border-radius: 50%; background: var(--secondary); color: var(--on-secondary); flex-shrink: 0; }
+.device-icon { width: 40px; height: 40px; }
+#deviceName { font-size: 18px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-button { display: grid; place-items: center; border-radius: 50%; width: 40px; height: 40px; color: var(--muted); flex-shrink: 0; }
+.icon-button:hover, .text-button:hover { background: var(--field); }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.badge { padding: 3px 8px; border-radius: 6px; background: var(--field); font: 12px monospace; color: var(--muted); }
+.badge.inactive { text-decoration: line-through; opacity: .7; }
+.primary-button, .text-button { border-radius: 999px; padding: 12px 20px; font-weight: 500; }
+.primary-button { background: var(--primary); color: var(--on-primary); }
+.primary-button:hover:not(:disabled) { opacity: .9; }
+.text-button { color: var(--primary); }
+#startStream { width: 100%; }
+#configError { color: var(--error); text-decoration: underline; margin-top: 16px; text-align: left; }
+dialog { width: min(448px, calc(100% - 24px)); max-height: 85vh; padding: 0; border: 1px solid var(--outline); border-radius: 28px; background: var(--card); color: var(--text); }
+dialog::backdrop { background: #0009; }
+.dialog-panel { padding: 24px; }
+.dialog-heading { margin-bottom: 20px; }
+.dialog-heading h3 { font-size: 20px; font-weight: 500; }
+.dialog-heading p, .setting-label, .setting-hint { color: var(--muted); font-size: 12px; }
+.dialog-actions { justify-content: flex-end; border-top: 1px solid var(--outline); padding-top: 16px; margin-top: 24px; }
+.settings-panel { display: grid; gap: 16px; border-radius: 16px; background: var(--field); padding: 16px; margin-bottom: 12px; }
+.setting-row { display: grid; gap: 5px; }
+.setting-label { font-weight: 500; }
+.md-input { width: 100%; border: 1px solid var(--outline); background: var(--card); border-radius: 8px; padding: 8px 12px; }
+.md-switch { accent-color: var(--primary); width: 22px; height: 22px; margin: 0; }
+.unlock { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.lock-panel { width: min(100%, 340px); text-align: center; display: grid; gap: 20px; }
+.lock-icon { width: 64px; height: 64px; margin: auto; }
+.lock-panel h1 { font-size: 22px; font-weight: 500; }
+#status-text { color: var(--muted); font-size: 14px; min-height: 3em; overflow-wrap: anywhere; }
+#status-text.error { color: var(--error); }
+#pin { width: 100%; border: 1px solid var(--outline); border-radius: 12px; padding: 16px; background: var(--card); text-align: center; font: 28px monospace; letter-spacing: .45em; }
+.lock-panel form { display: grid; gap: 12px; }
+.lock-panel .primary-button { width: 100%; }
+.lock-panel .text-button { font-size: 14px; }
+@media (max-width: 600px) {
+    .app-bar > div, .console main { padding: 16px; }
+    .brand h1 { font-size: 20px; }
 }

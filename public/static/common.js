@@ -53,6 +53,7 @@ const translations = {
         loading_device: "Loading device…",
         connection_disconnected: "Connection lost. Reconnecting…",
 
+        unlock_submit: "Unlock",
         unlock_now_verifying: "Verifying...",
         unlock_please_enter_pin: "Please enter the PIN to unlock",
         unlock_enter_6_digits: "Please enter 6-digit PIN code",
@@ -120,6 +121,7 @@ const translations = {
         loading_device: "正在获取设备信息…",
         connection_disconnected: "连接已断开，正在重连…",
 
+        unlock_submit: "解锁",
         unlock_now_verifying: "正在验证...",
         unlock_please_enter_pin: "请输入 PIN 码以解锁",
         unlock_enter_6_digits: "请输入 6 位 PIN 码",
@@ -185,6 +187,7 @@ const translations = {
         loading_device: "端末情報を取得中…",
         connection_disconnected: "接続が切断されました。再接続中…",
 
+        unlock_submit: "ロック解除",
         unlock_now_verifying: "検証中...",
         unlock_please_enter_pin: "ロック解除するにはPINを入力してください",
         unlock_enter_6_digits: "6桁のPINコードを入力してください",
@@ -244,13 +247,7 @@ class I18n {
         // Update active state of language buttons if they exist
         document.querySelectorAll('.lang-btn').forEach(btn => {
             btn.setAttribute('aria-pressed', String(btn.dataset.lang === this.lang));
-            if (btn.dataset.lang === this.lang) {
-                btn.classList.add('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
-                btn.classList.remove('text-gray-400');
-            } else {
-                btn.classList.remove('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
-                btn.classList.add('text-gray-400');
-            }
+
         });
     }
 }

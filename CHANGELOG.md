@@ -2,6 +2,8 @@
 
 ## 1.5.0 — Local device (development)
 
+- Replace generated Tailwind styles and custom PIN keypad with native CSS, system light/dark mode and a numeric PIN field; remove the redundant console route.
+
 - Fix renamed root process detection and stopping; require a six-digit PIN before starting, remove legacy browser configuration migration, and copy the URL by tapping it.
 
 - Remove the nonfunctional automatic rotation path; keep explicit device rotation.

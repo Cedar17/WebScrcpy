@@ -36,7 +36,7 @@ make prepare-apk
 
 Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
 
-The checked-in `public/static/ui.css` is generated with Tailwind CSS 3.4.17 from an input containing `@tailwind base;` and `@tailwind utilities;`. When changing utility classes, regenerate it with `npx tailwindcss@3.4.17 -i input.css --content './public/{console,unlock}.html,./public/static/{console,common}.js' --minify -o output.css` and retain the license header.
+The browser UI uses native CSS and follows the browser light/dark preference; no frontend build is required.
 
 ## Security and compatibility
 

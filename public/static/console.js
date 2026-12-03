@@ -14,11 +14,11 @@ function renderBadges() {
         const value = config.driver_config[field.name] ?? field.default;
         if (!field.badge || value === undefined || value === '') return [];
         const badge = document.createElement('span');
-        badge.className = 'px-2 py-0.5 rounded-md bg-[#333] text-xs text-gray-300 font-mono';
+        badge.className = 'badge';
         if (field.type === 'boolean') {
             badge.dataset.i18n = field.name;
             badge.textContent = i18n.t(field.name);
-            if (String(value) !== 'true') badge.classList.add('line-through', 'opacity-70');
+            if (String(value) !== 'true') badge.classList.add('inactive');
         } else {
             badge.textContent = field.name === 'video_codec' ? String(value).toUpperCase() : value;
         }
@@ -28,7 +28,7 @@ function renderBadges() {
 
 function renderSettings(fields, values, container, prefix) {
     const panel = document.createElement('div');
-    panel.className = 'bg-[#2a2b2c] p-4 rounded-2xl space-y-4';
+    panel.className = 'settings-panel';
     for (const field of fields) {
         const id = prefix + field.name;
         const value = values[field.name] ?? field.default ?? '';
@@ -36,9 +36,9 @@ function renderSettings(fields, values, container, prefix) {
         label.htmlFor = id;
         label.dataset.i18n = field.name;
         label.textContent = i18n.t(field.name);
-        label.className = 'block text-xs font-medium text-gray-400';
+        label.className = 'setting-label';
         const row = document.createElement('div');
-        row.className = 'space-y-1';
+        row.className = 'setting-row';
         row.append(label);
 
         let input;
@@ -57,17 +57,17 @@ function renderSettings(fields, values, container, prefix) {
         input.id = id;
         if (field.type === 'boolean') {
             const toggle = document.createElement('div');
-            toggle.className = 'flex justify-between items-center';
+            toggle.className = 'setting-toggle';
             input.className = 'md-switch';
             toggle.append(label, input);
             row.append(toggle);
         } else {
-            input.className = 'md-input w-full px-3 py-2 rounded-lg text-white text-sm';
+            input.className = 'md-input';
             row.append(input);
         }
         if (field.description) {
             const hint = document.createElement('p');
-            hint.className = 'text-[10px] text-gray-500';
+            hint.className = 'setting-hint';
             hint.textContent = field.description;
             row.append(hint);
         }
