@@ -5,7 +5,7 @@ function setClipboard(text) {
     if (!controlReady() || text === null) return;
     const data = new TextEncoder().encode(text);
     if (data.length > 1024*1024-14) {
-        showToast('Clipboard text too large', 3000);
+        showToast(i18n.t('clipboard_too_large'), 3000);
         return;
     }
     const packet = new Uint8Array(14 + data.length);
@@ -27,3 +27,22 @@ document.getElementById('setClipboardButton').addEventListener('click', async ()
     setClipboard(text);
 });
 window.addEventListener('webscrcpy-control-open', () => sendControlMessage(Uint8Array.of(8, 0)));
+
+function copyDeviceClipboard(message) {
+    if (navigator.clipboard) navigator.clipboard.writeText(message).catch(() => copyFallback(message));
+    else copyFallback(message);
+}
+function copyFallback(message) {
+    const field = document.createElement('textarea');
+    field.value = message;
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (_) {}
+    field.remove();
+    if (!copied) window.prompt(i18n.t('copy_from_device'), message);
+}
+
+window.addEventListener('webscrcpy-clipboard', event => copyDeviceClipboard(event.detail));

@@ -1,5 +1,13 @@
 const translations = {
     en: {
+        storage_error: "Could not save settings",
+        copy_from_device: "Copy from device:",
+        clipboard_too_large: "Clipboard text too large",
+        control_congested: "Control connection congested",
+        h264_unavailable: "H.264 playback unavailable",
+        h265_fallback: "H.265 unavailable; using H.264",
+        video_start_failed: "Video player did not start",
+        audio_unavailable: "Audio codec unavailable",
         local_device: "This device",
         local_device_subtitle: "Mirror and control this device from the browser",
         settings: "Settings",
@@ -57,6 +65,14 @@ const translations = {
 
     },
     zh: {
+        storage_error: "无法保存设置",
+        copy_from_device: "从设备复制：",
+        clipboard_too_large: "剪贴板文本过长",
+        control_congested: "控制连接拥塞",
+        h264_unavailable: "浏览器不支持 H.264 播放",
+        h265_fallback: "不支持 H.265，已改用 H.264",
+        video_start_failed: "视频播放器未启动",
+        audio_unavailable: "浏览器不支持音频编码",
         local_device: "本机",
         local_device_subtitle: "在浏览器中投屏并操控本机",
         settings: "设置",
@@ -114,6 +130,14 @@ const translations = {
 
     },
     ja: {
+        storage_error: "設定を保存できません",
+        copy_from_device: "端末からコピー：",
+        clipboard_too_large: "クリップボードが長すぎます",
+        control_congested: "操作接続が混雑しています",
+        h264_unavailable: "H.264 を再生できません",
+        h265_fallback: "H.265 非対応、H.264 を使用します",
+        video_start_failed: "映像を開始できません",
+        audio_unavailable: "音声コーデック非対応",
         local_device: "この端末",
         local_device_subtitle: "ブラウザーでこの端末を表示・操作",
         settings: "設定",
@@ -174,7 +198,8 @@ const translations = {
 
 class I18n {
     constructor() {
-        this.lang = localStorage.getItem('webscrcpy_lang') || navigator.language.slice(0, 2);
+        try { this.lang = localStorage.getItem('webscrcpy_lang'); } catch (_) {}
+        this.lang ||= navigator.language.slice(0, 2);
         if (!['en', 'zh', 'ja'].includes(this.lang)) {
             this.lang = 'en';
         }
@@ -184,7 +209,7 @@ class I18n {
     setLang(lang) {
         if (!translations[lang]) return;
         this.lang = lang;
-        localStorage.setItem('webscrcpy_lang', lang);
+        try { localStorage.setItem('webscrcpy_lang', lang); } catch (_) {}
         this.apply();
     }
 

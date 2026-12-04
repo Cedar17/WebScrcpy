@@ -143,14 +143,19 @@ func (s *Session) startLocalScrcpyServer(args []string) error {
 	return nil
 }
 
+type VideoEncoder struct {
+	Name  string `json:"name"`
+	Codec string `json:"codec"`
+}
+
 type encoderList struct {
-	video []string
+	video []VideoEncoder
 	opus  bool
 	known bool
 }
 
 func parseEncoderList(output string) encoderList {
-	result := encoderList{video: []string{}, known: strings.Contains(output, "List of audio encoders:")}
+	result := encoderList{video: []VideoEncoder{}, known: strings.Contains(output, "List of audio encoders:")}
 	for line := range strings.SplitSeq(output, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
@@ -158,8 +163,9 @@ func parseEncoderList(output string) encoderList {
 		}
 		if name, ok := strings.CutPrefix(fields[1], "--video-encoder="); ok && strings.HasPrefix(fields[0], "--video-codec=") {
 			name = strings.Trim(name, "'\"")
-			if !slices.Contains(result.video, name) {
-				result.video = append(result.video, name)
+			encoder := VideoEncoder{Name: name, Codec: strings.TrimPrefix(fields[0], "--video-codec=")}
+			if !slices.Contains(result.video, encoder) {
+				result.video = append(result.video, encoder)
 			}
 		}
 		if fields[0] == "--audio-codec=opus" && strings.HasPrefix(fields[1], "--audio-encoder=") {
@@ -191,10 +197,10 @@ func localEncoders() encoderList {
 		}
 	}
 	log.Printf("[scrcpy] could not enumerate device encoders: %v", err)
-	return encoderList{video: []string{}}
+	return encoderList{video: []VideoEncoder{}}
 }
 
-func LocalVideoEncoderList() []string { return localEncoders().video }
+func LocalVideoEncoderList() []VideoEncoder { return localEncoders().video }
 
 var LocalDeviceName = sync.OnceValue(func() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

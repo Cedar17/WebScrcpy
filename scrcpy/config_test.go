@@ -39,7 +39,7 @@ func TestParseNativeEncoders(t *testing.T) {
 [server] INFO: List of audio encoders:
     --audio-codec=opus --audio-encoder=c2.android.opus.encoder
 `)
-	if !list.known || !list.opus || len(list.video) != 2 || list.video[1] != "c2.vendor.hevc.encoder" {
+	if !list.known || !list.opus || len(list.video) != 2 || list.video[1] != (VideoEncoder{Name: "c2.vendor.hevc.encoder", Codec: "h265"}) {
 		t.Fatalf("unexpected encoder list: %+v", list)
 	}
 }

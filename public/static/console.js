@@ -12,7 +12,16 @@ const stream = document.getElementById('startStream');
 const configError = document.getElementById('configError');
 const captureForm = document.getElementById('captureSettings');
 const playbackForm = document.getElementById('playbackSettings');
-let defaults, config;
+let defaults, config, videoEncoders = [];
+const codecInput = captureForm.elements.video_codec;
+const encoderInput = captureForm.elements.video_encoder;
+
+function filterEncoders(selected = encoderInput.value) {
+    const names = videoEncoders.filter(encoder => encoder.codec === codecInput.value).map(encoder => encoder.name);
+    encoderInput.replaceChildren(new Option('—', ''), ...names.map(name => new Option(name, name)));
+    encoderInput.value = names.includes(selected) ? selected : '';
+}
+codecInput.addEventListener('change', () => filterEncoders());
 
 stream.onclick = () => location.assign('/screen');
 configError.onclick = loadLocalDevice;
@@ -59,13 +68,17 @@ function readForm(form) {
 
 settings.onclick = () => {
     fillForm(captureForm, {...defaults, ...config.capture});
+    filterEncoders(config.capture.video_encoder);
     fillForm(playbackForm, config);
     dialog.showModal();
 };
 document.getElementById('saveSettings').onclick = () => {
     if (!captureForm.reportValidity() || !playbackForm.reportValidity()) return;
     config = {...readForm(playbackForm), capture: readForm(captureForm)};
-    saveStreamConfig(config);
+    if (!saveStreamConfig(config)) {
+        alert(i18n.t('storage_error'));
+        return;
+    }
     renderBadges();
     dialog.close();
 };
@@ -81,8 +94,7 @@ async function loadLocalDevice() {
         if (!response.ok) throw new Error(response.status);
         const device = await response.json();
         defaults = device.defaults;
-        const encoders = captureForm.elements.video_encoder;
-        encoders.replaceChildren(new Option('—', ''), ...device.encoders.map(name => new Option(name, name)));
+        videoEncoders = device.encoders;
         delete deviceName.dataset.i18n;
         deviceName.textContent = deviceName.title = device.name;
         config = loadStreamConfig();

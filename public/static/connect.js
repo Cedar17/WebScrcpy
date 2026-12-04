@@ -1,3 +1,5 @@
+import {uhidCreate, uhidDestroy} from './control.js';
+export {uhidInput, createKeyPacket} from './control.js';
 import {i18n} from './i18n.js';
 import {loadStreamConfig} from './stream-config.js';
 import {TCPAudio} from './tcp-audio.js';
@@ -21,29 +23,13 @@ export function sendControlMessage(data) {
     const socket = controlSocket();
     if (!socket) return false;
     if (socket.bufferedAmount > 1024*1024) {
-        tcpFail(tcpCurrent, 'TCP control connection congested');
+        tcpFail(tcpCurrent, i18n.t('control_congested'));
         return false;
     }
     socket.send(data);
     return true;
 }
 
-function copyDeviceClipboard(message) {
-    if (navigator.clipboard) navigator.clipboard.writeText(message).catch(() => tcpCopyFallback(message));
-    else tcpCopyFallback(message);
-}
-function tcpCopyFallback(message) {
-    const field = document.createElement('textarea');
-    field.value = message;
-    field.style.position = 'fixed';
-    field.style.opacity = '0';
-    document.body.appendChild(field);
-    field.select();
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch (_) {}
-    field.remove();
-    if (!copied) window.prompt('Copy from device:', message);
-}
 function tcpClose() {
     const s = tcpCurrent;
     tcpCurrent = null;
@@ -87,13 +73,14 @@ export function reconnect() {
 export function start(takeover = true) {
     if (tcpStopped || tcpCurrent) return;
     if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
-        showToast('This browser cannot play H.264 using Media Source Extensions.',5000);
+        showToast(i18n.t('h264_unavailable'),5000);
         return;
     }
     const config = loadStreamConfig();
     if (config.capture.video_codec === 'h265' && !tcpCodecSupported('h265')) {
         config.capture.video_codec = 'h264';
-        showToast('H.265 unavailable in this browser; using H.264.',3000);
+        delete config.capture.video_encoder;
+        showToast(i18n.t('h265_fallback'),3000);
     }
     const video = remoteVideo;
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/screen/ws');
@@ -121,7 +108,7 @@ export function start(takeover = true) {
     function feedVideo(payload, pts) {
         const arrival = performance.now();
         const stamp = config.use_local_timestamp ? arrival*1000 : pts;
-        const fps = Math.max(1,Number(config.capture.max_fps)||120);
+        const fps = s.fps;
         let duration = s.lastPTS===null ? 1000/fps : (stamp-s.lastPTS)/1000;
         s.lastPTS=stamp;
         // A static screen can have very large PTS gaps; do not create seconds of buffered video.
@@ -148,7 +135,7 @@ export function start(takeover = true) {
         try {
             if (typeof event.data==='string') {
                 const meta = JSON.parse(event.data);
-                if (typeof meta.clipboard === 'string') { copyDeviceClipboard(meta.clipboard); return; }
+                if (typeof meta.clipboard === 'string') { window.dispatchEvent(new CustomEvent('webscrcpy-clipboard', {detail: meta.clipboard})); return; }
                 if (meta.error) { tcpFail(s, meta.error, false); return; }
                 if ('backlight_off' in meta || 'backlight_error' in meta) {
                     window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: meta}));
@@ -156,12 +143,13 @@ export function start(takeover = true) {
                 }
                 if (!meta.video_codec || s.muxer) return;
                 s.canControl = meta.control;
+                s.fps = Math.max(1, Number(meta.fps) || Number(config.capture.max_fps) || 60);
                 if (meta.warning) showToast(meta.warning, 3000);
                 const codec=meta.video_codec.toLowerCase();
                 if (!tcpCodecSupported(codec)) { tcpFail(s,'Unsupported stream codec: '+codec,false); return; }
                 s.muxer=new JMuxer({
                     node:video,mode:'video',videoCodec:codec==='h265'?'H265':'H264',
-                    fps:Number(meta.fps)||Number(config.capture.max_fps)||120,
+                    fps: s.fps,
                     flushingTime:0,maxDelay:60000,clearBuffer:true,
                     onReady:() => {
                         if (tcpCurrent!==s) return;
@@ -177,7 +165,7 @@ export function start(takeover = true) {
                 if (meta.audio_codec) {
                     if(TCPAudio.supported() && meta.audio_codec === 'opus') {
                         s.audio=new TCPAudio(config.av_sync,video);
-                    } else showToast('Audio codec is not supported by this browser.',3000);
+                    } else showToast(i18n.t('audio_unavailable'),3000);
                 }
                 return;
             }
@@ -194,7 +182,7 @@ export function start(takeover = true) {
         if(tcpCurrent!==s) return;
         // Allow takeover cleanup, codec discovery, socket startup and first frame.
         if ((!s.firstFrame || !s.ready) && Date.now() - s.opened > 35000) {
-            tcpFail(s, 'Video player did not start');
+            tcpFail(s, i18n.t('video_start_failed'));
             return;
         }
         s.audio?.catchUp();
@@ -230,44 +218,6 @@ function setControlAvailable(available) {
         element.hidden = !available;
     });
     window.dispatchEvent(new Event(available ? 'webscrcpy-control-open' : 'webscrcpy-control-closed'));
-}
-
-function uhidCreate(id, name, descriptor, vendor = 0x18d1, product = 1) {
-    const encoded = new TextEncoder().encode('WebScrcpy ' + name).subarray(0, 255);
-    const packet = new Uint8Array(10 + encoded.length + descriptor.length);
-    const view = new DataView(packet.buffer);
-    packet[0] = 12;
-    view.setUint16(1, id);
-    view.setUint16(3, vendor);
-    view.setUint16(5, product);
-    packet[7] = encoded.length;
-    packet.set(encoded, 8);
-    view.setUint16(8 + encoded.length, descriptor.length);
-    packet.set(descriptor, 10 + encoded.length);
-    return packet;
-}
-
-export function uhidInput(id, report) {
-    const packet = new Uint8Array(5 + report.length);
-    const view = new DataView(packet.buffer);
-    packet[0] = 13;
-    view.setUint16(1, id);
-    view.setUint16(3, report.length);
-    packet.set(report, 5);
-    return packet;
-}
-
-function uhidDestroy(id) {
-    return Uint8Array.of(14, id >> 8, id);
-}
-
-// Native scrcpy inject-keycode packet (repeat and metastate default to zero).
-export function createKeyPacket(action, keyCode) {
-    const packet = new Uint8Array(14);
-    const view = new DataView(packet.buffer);
-    packet[1] = action;
-    view.setUint32(2, keyCode);
-    return packet;
 }
 
 export function createUHIDDevice(id, name, descriptor, vendor, product) {
