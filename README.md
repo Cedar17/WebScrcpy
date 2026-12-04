@@ -21,24 +21,26 @@ flowchart LR
   G <-->|"HTTP / WebSocket TCP"| B["Browser / MSE"]
 ```
 
-Video, audio and control share one WebSocket endpoint. Only one browser streams at a time; a new connection replaces the previous session. The displaced browser must reconnect manually. The APK runs a foreground service with optional boot startup. Touch, UHID keyboard/mouse/volume, clipboard and screen controls are retained where supported. Gamepads are not supported.
+Video, audio and control share one WebSocket endpoint. Only one browser streams at a time; an explicit connection replaces the previous session, whereas an automatic retry cannot take over another browser. The displaced browser must reconnect manually. The APK runs a foreground service with optional boot startup. Touch, UHID keyboard/mouse/volume, clipboard and screen controls are retained where supported. Gamepads are not supported.
 
 WebScrcpy is an independently maintained fork focused exclusively on rooted Android self-hosting. Desktop capture, NAS/fnOS, Docker and external ADB device management are not supported.
 
 ## Build
 
-Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34. A full Git clone is required to derive a monotonically increasing version code along the branch history:
+Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34. A full Git clone is required for local development builds:
 
 ```sh
 make prepare-apk
 ./gradlew assembleDebug
 ```
 
+CI version codes use `1000000 + GITHUB_RUN_NUMBER`, independent of branch commit counts. Local builds default to Git history count; set `WEBSCRCPY_VERSION_CODE` explicitly when building a compatible update to a CI APK. CI builds retain the existing public test certificate; local private signing uses `WEBSCRCPY_KEYSTORE` and its password/alias environment variables. Do not distribute the public test certificate as a production key.
+
 Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
 
 The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use a fixed HTML form backed by typed server defaults.
 
-Video playback uses JMuxer 2.1.4 with the local SourceBuffer queue-drain fix; audio uses Opus/WebM. The audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
+Video playback uses [JMuxer 2.1.4](https://github.com/samirkumardas/jmuxer) with the [local SourceBuffer queue-drain fix](https://github.com/Cedar17/WebScrcpy/commit/ecfcb06a5b6bb430d14ef4fde235c2f87cd65f0a); audio uses Opus/WebM. The audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
 
 The browser UI uses native CSS and follows the browser light/dark preference on the unlock and device pages; the screen player uses a dark theme. No frontend build is required.
 

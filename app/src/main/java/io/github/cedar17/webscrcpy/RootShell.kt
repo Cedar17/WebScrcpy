@@ -21,7 +21,7 @@ object RootShell {
 
     const val WORK_DIR = "/data/local/tmp/webscrcpy"
     const val REMOTE_BINARY = "$WORK_DIR/webscrcpy"
-    const val PROCESS_PATTERN = "$WORK_DIR/[w]ebscrcpy"
+    const val PROCESS_PATTERN = "^$REMOTE_BINARY( |$)"
 
     // Absolute paths first: /system/bin is not always part of an app's PATH.
     private val SU_CANDIDATES = listOf(
@@ -50,7 +50,7 @@ object RootShell {
     /** True when `su -c id` reports uid=0(root). */
     fun hasRoot(): Boolean {
         val result = run(listOf("id"), timeoutSeconds = 25)
-        val granted = result.ok && result.output.contains("uid=0")
+        val granted = result.ok && result.output.lineSequence().any { it.startsWith("uid=0(") || it.startsWith("uid=0 ") || it == "uid=0" }
         Log.i(
             TAG,
             "root check: su=${suBinary()} exit=${result.exitCode} timedOut=${result.timedOut} " +
@@ -59,14 +59,15 @@ object RootShell {
         return granted
     }
 
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+    fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    fun start(command: String): Process = ProcessBuilder(listOf(suBinary(), "-c", command))
+        .redirectErrorStream(true).start()
 
     fun run(command: List<String>, timeoutSeconds: Long = 60): Result {
         val su = suBinary()
         return try {
-            val process = ProcessBuilder(listOf(su, "-c", command.joinToString(" ", transform = ::shellQuote)))
-                .redirectErrorStream(true)
-                .start()
+            val process = start(command.joinToString(" ", transform = ::shellQuote))
             // Drain concurrently: waiting before reading can deadlock on a full pipe.
             val output = java.io.ByteArrayOutputStream()
             val reader = kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy root output") {
@@ -86,6 +87,7 @@ object RootShell {
             val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroyForcibly()
+                reader.join(1000)
                 Log.w(TAG, "su command timed out: ${command.firstOrNull()}")
                 return Result(-1, "Root command timed out", true)
             }

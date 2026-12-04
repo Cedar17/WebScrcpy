@@ -111,6 +111,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Verify bundled third-party binaries
+        run: |
+          test "$(git hash-object scrcpy/bin/scrcpy-server-v5.0.1)" = e50571a9b76e6141a8e5c71125b5b058a0317b7f
+          test "$(git hash-object public/static/vendor/jmuxer.min.js)" = cedb240928e0d7e07ea0e2b9a1cde6f4727da6a5
+
       - name: Verify Gradle wrapper
         run: echo 'cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
 
@@ -135,6 +140,7 @@ jobs:
         env:
           WEBSCRCPY_KEYSTORE: ${{ runner.temp }}/webscrcpy.p12
         run: |
+          export WEBSCRCPY_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
           ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon --stacktrace || {
             find app/build -name 'lint-results-debug.txt' -exec cat {} \\;
             exit 1
@@ -149,6 +155,7 @@ jobs:
           badging="$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk")"
           echo "$badging" | grep "^package: name='io.github.cedar17.webscrcpy' "
           echo "$badging" | grep "^native-code: 'arm64-v8a'$"
+          echo "$badging" | grep "versionCode='$((1000000 + GITHUB_RUN_NUMBER))'"
           version="$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
           if [[ -n "$RELEASE_TAG" && "v$version" != "$RELEASE_TAG" ]]; then
             echo "::error::APK versionName '$version' does not match '$RELEASE_TAG'"

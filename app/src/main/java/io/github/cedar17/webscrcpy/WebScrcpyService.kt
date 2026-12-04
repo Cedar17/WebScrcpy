@@ -77,19 +77,22 @@ class WebScrcpyService : Service() {
             check(healthPid() == null) { "端口 $SERVER_PORT 已被其他进程占用" }
             val binary = RootShell.packagedBinary(this)
             check(binary.isFile) { "APK 中缺少 WebScrcpy 二进制 (${binary.absolutePath})" }
-            val pin = Prefs(this).pin
+            val pin = Settings(this).pin
             check(validPin(pin)) { getString(R.string.invalid_pin) }
             val remote = RootShell.REMOTE_BINARY
-            val command = "mkdir -p '${RootShell.WORK_DIR}' && " +
-                "cp -f '${binary.absolutePath}' '$remote' && chmod 755 '$remote' && " +
-                "exec '$remote' -port $SERVER_PORT -pin $pin"
+            val work = RootShell.shellQuote(RootShell.WORK_DIR)
+            val source = RootShell.shellQuote(binary.absolutePath)
+            val target = RootShell.shellQuote(remote)
+            val command = "mkdir -p $work && cp -f $source $target && chmod 755 $target && " +
+                "exec $target -port $SERVER_PORT -pin $pin"
             ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
-            val process = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
-                .redirectErrorStream(true).start()
+            val process = RootShell.start(command)
             kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy log") {
                 try {
                     process.inputStream.bufferedReader().useLines { it.forEach(ServerState::append) }
-                    ServerState.append("[app] WebScrcpy exited with code ${process.waitFor()}")
+                    val exit = process.waitFor()
+                    ServerState.append("[app] WebScrcpy exited with code $exit")
+                    worker.execute { if (ServerState.status.phase == Phase.STARTING) probe() }
                 } catch (e: Exception) {
                     ServerState.append("[app] log reader stopped: ${e.message}")
                 }
@@ -133,7 +136,7 @@ class WebScrcpyService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val address = NetUtils.address()
+        val address = NetworkAddress.address()
 
         val openIntent = PendingIntent.getActivity(
             this,
@@ -255,7 +258,10 @@ class WebScrcpyService : Service() {
         }
 
         private fun isReady(): Boolean {
-            val pid = healthPid() ?: return false
+            val pid = healthPid() ?: run {
+                verifiedPid = null
+                return false
+            }
             if (pid == verifiedPid) return true
             val matches = runCatching { pid in runningPids() }.getOrDefault(false)
             if (matches) verifiedPid = pid

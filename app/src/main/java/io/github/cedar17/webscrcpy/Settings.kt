@@ -7,7 +7,7 @@ import java.net.NetworkInterface
 internal const val SERVER_PORT = 8079
 internal fun validPin(pin: String) = pin.length == 6 && pin.all { it in '0'..'9' }
 
-class Prefs(context: Context) {
+internal class Settings(context: Context) {
 
     private val sp = context.getSharedPreferences("webscrcpy", Context.MODE_PRIVATE)
 
@@ -21,7 +21,7 @@ class Prefs(context: Context) {
 
 }
 
-object NetUtils {
+internal object NetworkAddress {
 
     /** Best guess of the LAN address other devices can reach this phone at. */
     fun localIpAddress(): String? {
@@ -39,11 +39,9 @@ object NetUtils {
         } catch (e: Exception) {
             return null
         }
-        // prefer the usual Wi-Fi interface
+        // Prefer the usual Wi-Fi interface, then use the first reachable IPv4 candidate.
         for (preferred in listOf("wlan0", "wlan1", "ap0", "eth0")) {
-            for (candidate in candidates) {
-                if (candidate.first == preferred) return candidate.second
-            }
+            candidates.firstOrNull { it.first == preferred }?.let { return it.second }
         }
         return candidates.firstOrNull()?.second
     }

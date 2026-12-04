@@ -19,7 +19,7 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
 
-    private lateinit var prefs: Prefs
+    private lateinit var prefs: Settings
     private val handler = Handler(Looper.getMainLooper())
     private var logRevision = -1L
     private var nextAddressRefresh = 0L
@@ -45,7 +45,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        prefs = Prefs(this)
+        prefs = Settings(this)
 
         rootStatus = findViewById(R.id.rootStatus)
         serverStatus = findViewById(R.id.serverStatus)
@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        renderRoot(rootGranted)
         checkRoot()
         nextAddressRefresh = 0
         WebScrcpyService.observeServer()
@@ -107,12 +108,13 @@ class MainActivity : Activity() {
     }
 
     private fun onStopClicked() {
+        pendingStart = false
         WebScrcpyService.stop(this)
         renderServer()
     }
 
     private fun copyAddress() {
-        val address = NetUtils.address()
+        val address = NetworkAddress.address()
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("WebScrcpy", address))
         toast(getString(R.string.copied, address))
@@ -155,7 +157,7 @@ class MainActivity : Activity() {
             renderLog()
             val now = SystemClock.elapsedRealtime()
             if (now >= nextAddressRefresh) {
-                addressView.text = NetUtils.address()
+                addressView.text = NetworkAddress.address()
                 nextAddressRefresh = now + 5000
             }
             handler.postDelayed(this, 500)

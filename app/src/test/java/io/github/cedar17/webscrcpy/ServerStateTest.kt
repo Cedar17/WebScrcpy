@@ -7,6 +7,15 @@ import org.junit.Test
 
 class ServerStateTest {
     @Test
+    fun readinessMustIdentifyAnActualProcess() {
+        assertEquals(1234, parseHealthPid("WebScrcpy ready 1234"))
+        assertEquals(null, parseHealthPid("WebScrcpy ready"))
+        assertEquals(null, parseHealthPid("other server 1234"))
+        assertEquals(null, parseHealthPid("WebScrcpy ready -1"))
+        assertEquals(null, parseHealthPid("WebScrcpy ready 1234 extra"))
+    }
+
+    @Test
     fun startingWaitsForHealthOrItsDeadline() {
         val starting = Status(Phase.STARTING, deadline = 20)
         assertEquals(starting, starting.observe(false, 19))
