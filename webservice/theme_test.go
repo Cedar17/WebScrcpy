@@ -9,7 +9,7 @@ import (
 
 func TestThemeCSS(t *testing.T) {
 	palette := "121212,1e1f20,2c2e30,4db6ac,2f6e68,ececec,9aa0a6,d98b72"
-	srv := New(fstest.MapFS{}, "012345", palette)
+	srv := newServer(fstest.MapFS{}, "012345", palette, backlightState{})
 	defer srv.Close()
 	w := httptest.NewRecorder()
 	srv.ServeHTTP(w, httptest.NewRequest("GET", "/static/theme.css", nil))

@@ -10,7 +10,7 @@ import (
 )
 
 func TestPINSession(t *testing.T) {
-	wm := New(fstest.MapFS{"console.html": &fstest.MapFile{Data: []byte("console")}}, "012345", "")
+	wm := newServer(fstest.MapFS{"console.html": {Data: []byte("console")}}, "012345", "", backlightState{})
 	defer wm.Close()
 	request := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

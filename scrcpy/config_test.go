@@ -52,3 +52,13 @@ func TestUnlimitedCaptureHasNominalPlaybackFPS(t *testing.T) {
 		t.Fatalf("unlimited capture: %+v, %v", plan, err)
 	}
 }
+
+func TestVirtualDisplayUsesResolutionNotFPS(t *testing.T) {
+	config := DefaultCaptureConfig()
+	config.NewDisplay = true
+	config.Resolution = "1920x1080"
+	plan, err := config.Prepare()
+	if err != nil || !slices.Contains(plan.args, "new_display=1920x1080") {
+		t.Fatalf("virtual display: %+v, %v", plan, err)
+	}
+}

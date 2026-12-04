@@ -15,30 +15,15 @@ import (
 	"webscrcpy/scrcpy"
 )
 
-func TestTakeoverPolicy(t *testing.T) {
-	for _, tc := range []struct {
-		current, incoming string
-		explicit, want    bool
-	}{
-		{"a", "b", false, false},
-		{"a", "b", true, true},
-		{"a", "a", false, true},
-	} {
-		if got := canTakeover(tc.current, tc.incoming, tc.explicit); got != tc.want {
-			t.Fatalf("unexpected takeover policy: %+v", tc)
-		}
-	}
-}
-
 func TestMediaWireAndOwnership(t *testing.T) {
 	payload := bytes.Repeat([]byte{0x41, 0x42}, 10000)
 	frame := scrcpy.Frame{Data: payload, PTS: 123456, ConfigOnly: true}
-	message := tcpMedia(tcpAudio, frame)
-	if &message.data[0] != &payload[0] || message.size() != len(payload)+tcpHeaderSize {
+	message := mediaMessage(audioMessage, frame)
+	if &message.data[0] != &payload[0] || message.size() != len(payload)+mediaHeaderSize {
 		t.Fatal("media payload was copied or queue accounting is wrong")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := tcpUpgrader.Upgrade(w, r, nil)
+		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
@@ -58,7 +43,7 @@ func TestMediaWireAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	if kind != websocket.BinaryMessage || len(data) != message.size() ||
-		data[0] != tcpAudio || data[1] != 1 ||
+		data[0] != audioMessage || data[1] != 1 ||
 		binary.BigEndian.Uint64(data[2:10]) != frame.PTS ||
 		!bytes.Equal(data[10:], payload) {
 		t.Fatal("media wire format changed")
@@ -81,14 +66,15 @@ func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
 	if old, err := wm.reserve(second, true); old != first || err != nil || !errors.Is(context.Cause(first.ctx), sessionReplaced) {
 		t.Fatal("the second reservation did not immediately cancel the first", err)
 	}
-	if old, err := wm.reserve(third, true); old != second || err != nil || !errors.Is(context.Cause(second.ctx), sessionReplaced) {
+	third.browser = second.browser
+	if old, err := wm.reserve(third, false); old != second || err != nil || !errors.Is(context.Cause(second.ctx), sessionReplaced) {
 		t.Fatal("the third reservation did not inherit the second release barrier", err)
 	}
 }
 
 func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
 	wm := &Server{sessions: map[string]time.Time{"valid": time.Now().Add(time.Minute)}}
-	server := httptest.NewServer(http.HandlerFunc(wm.handleScreenTCP))
+	server := httptest.NewServer(http.HandlerFunc(wm.handleStream))
 	defer server.Close()
 	url := "ws" + strings.TrimPrefix(server.URL, "http")
 
@@ -123,11 +109,11 @@ func TestQueueCongestionCancelsSession(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	s := &streamSession{ctx: ctx, cancel: cancel, queue: make(chan streamMessage, 1)}
-	frame := tcpMedia(tcpVideo, scrcpy.Frame{Data: make([]byte, 20*1024*1024)})
+	frame := mediaMessage(videoMessage, scrcpy.Frame{Data: make([]byte, 20*1024*1024)})
 	if !s.enqueue(frame) {
 		t.Fatal("valid maximum-sized video packet rejected")
 	}
-	if s.enqueue(tcpMedia(tcpAudio, scrcpy.Frame{Data: []byte{1}})) || ctx.Err() == nil {
+	if s.enqueue(mediaMessage(audioMessage, scrcpy.Frame{Data: []byte{1}})) || ctx.Err() == nil {
 		t.Fatal("full queue did not terminate the session")
 	}
 	if s.bytes.Load() != int64(frame.size()) {

@@ -10,11 +10,7 @@ import (
 )
 
 const (
-	// ⚠️ scrcpy server 会强制校验客户端版本（server 端 Options.java 里比对
-	// BuildConfig.VERSION_NAME），本常量必须与内嵌 jar 的版本**精确一致**，
-	// 否则 server 会以 "The server version (X) does not match the client (Y)"
-	// 直接拒绝启动 —— 表现为所有串流全部失败。换 jar 时务必同步修改此处与
-	// 下面的 //go:embed 路径。
+	// Must match the embedded scrcpy server version.
 	scrcpyVersion  = "5.0.1"
 	defaultBitrate = "4M"
 	defaultMaxSize = 3840
@@ -105,7 +101,7 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 		args = append(args, "video_codec_options="+c.VideoCodecOptions)
 	}
 	if c.NewDisplay {
-		args = append(args, fmt.Sprintf("new_display=%s/%d", c.Resolution, c.MaxFPS))
+		args = append(args, "new_display="+c.Resolution)
 	}
 	fps := c.MaxFPS
 	if fps == 0 {

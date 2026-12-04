@@ -39,7 +39,7 @@ type Session struct {
 	cache   videoCache
 }
 
-// 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
+// Open starts one scrcpy instance and connects its enabled abstract sockets.
 func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	if err := parent.Err(); err != nil {
 		return nil, err
@@ -105,8 +105,7 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	})
 	defer stopReadTimeout()
 
-	var deviceName [64]byte
-	if _, err := io.ReadFull(s.videoConn, deviceName[:]); err != nil {
+	if _, err := io.CopyN(io.Discard, s.videoConn, 64); err != nil {
 		return nil, fmt.Errorf("reading scrcpy device metadata: %w", err)
 	}
 	codec, err := readCodecID(s.videoConn)

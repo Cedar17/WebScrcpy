@@ -16,7 +16,7 @@ import (
 type Server struct {
 	http.Handler
 	closing   bool
-	tcpMu     sync.Mutex
+	streamMu  sync.Mutex
 	session   *streamSession
 	backlight backlightState
 	pin       string
@@ -25,8 +25,11 @@ type Server struct {
 }
 
 func New(staticFS fs.FS, pin, palette string) *Server {
-	srv := &Server{pin: pin, sessions: make(map[string]time.Time)}
-	srv.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
+	return newServer(staticFS, pin, palette, backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"})
+}
+
+func newServer(staticFS fs.FS, pin, palette string, backlight backlightState) *Server {
+	srv := &Server{pin: pin, sessions: make(map[string]time.Time), backlight: backlight}
 	if err := srv.backlight.recover(); err != nil {
 		log.Printf("[backlight] recovery failed: %v", err)
 	}
@@ -49,7 +52,7 @@ func New(staticFS fs.FS, pin, palette string) *Server {
 	})
 	mux.HandleFunc("GET /{$}", srv.requireAuth(page("console.html"), true))
 	mux.HandleFunc("GET /screen", srv.requireAuth(page("screen.html"), true))
-	mux.HandleFunc("GET /screen/ws", srv.handleScreenTCP)
+	mux.HandleFunc("GET /screen/ws", srv.handleStream)
 	mux.HandleFunc("GET /api/local", srv.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":     scrcpy.LocalDeviceName(),
@@ -65,10 +68,10 @@ func New(staticFS fs.FS, pin, palette string) *Server {
 }
 
 func (srv *Server) Close() {
-	srv.tcpMu.Lock()
+	srv.streamMu.Lock()
 	srv.closing = true
 	session := srv.session
-	srv.tcpMu.Unlock()
+	srv.streamMu.Unlock()
 	if session != nil {
 		session.cancel(nil)
 		<-session.released

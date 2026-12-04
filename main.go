@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"webscrcpy/scrcpy"
 	"webscrcpy/webservice"
 )
 
@@ -21,7 +22,6 @@ import (
 var publicFS embed.FS
 
 func main() {
-	host := flag.String("host", "0.0.0.0", "host to bind the server to")
 	port := flag.Int("port", 0, "server port (required)")
 	pin := flag.String("pin", "", "initial PIN for web access")
 	theme := flag.String("theme", "", "Android theme palette (RGB hex values)")
@@ -38,6 +38,9 @@ func main() {
 		}
 	}
 
+	if err := scrcpy.Install(); err != nil {
+		log.Fatal(err)
+	}
 	log.Println("WebScrcpy: local Android mode (root, no adb)")
 
 	pub, err := fs.Sub(publicFS, "public")
@@ -46,7 +49,7 @@ func main() {
 	}
 	handler := webservice.New(pub, *pin, *theme)
 	server := &http.Server{
-		Addr: net.JoinHostPort(*host, strconv.Itoa(*port)), Handler: handler,
+		Addr: net.JoinHostPort("0.0.0.0", strconv.Itoa(*port)), Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

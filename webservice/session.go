@@ -3,7 +3,6 @@ package webservice
 import (
 	"context"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -20,24 +19,24 @@ import (
 // Server messages: JSON metadata/errors/clipboard; binary [kind, flags, uint64 PTS us, payload].
 // Client binary messages are the validated native scrcpy control packets.
 const (
-	tcpVideo      byte = 1
-	tcpAudio      byte = 2
-	tcpHeaderSize      = 10
-	tcpWriteWait       = 5 * time.Second
-	tcpPongWait        = 50 * time.Second
-	tcpPingPeriod      = 20 * time.Second
-	tcpQueueSize       = 64
-	tcpQueueBytes      = scrcpy.MaxVideoPacketBytes + 4*1024*1024
+	videoMessage    byte = 1
+	audioMessage    byte = 2
+	mediaHeaderSize      = 10
+	writeWait            = 5 * time.Second
+	pongWait             = 50 * time.Second
+	pingPeriod           = 20 * time.Second
+	queueSize            = 64
+	queueBytes           = scrcpy.MaxVideoPacketBytes + 4*1024*1024
 )
 
-var tcpUpgrader = websocket.Upgrader{
+var upgrader = websocket.Upgrader{
 	HandshakeTimeout: 10 * time.Second,
 	// Default CheckOrigin restricts browsers to the host serving the UI.
 }
 
 type streamMessage struct {
 	typ    int
-	header [tcpHeaderSize]byte
+	header [mediaHeaderSize]byte
 	data   []byte
 }
 
@@ -80,7 +79,7 @@ func (s *streamSession) enqueue(m streamMessage) bool {
 		return false
 	}
 	size := int64(m.size())
-	if s.bytes.Add(size) <= tcpQueueBytes {
+	if s.bytes.Add(size) <= queueBytes {
 		select {
 		case s.queue <- m:
 			return true
@@ -93,7 +92,7 @@ func (s *streamSession) enqueue(m streamMessage) bool {
 }
 
 func (s *streamSession) writeStream(capture *scrcpy.Session) {
-	ticker := time.NewTicker(tcpPingPeriod)
+	ticker := time.NewTicker(pingPeriod)
 	defer ticker.Stop()
 	for s.ctx.Err() == nil {
 		select {
@@ -104,13 +103,13 @@ func (s *streamSession) writeStream(capture *scrcpy.Session) {
 			return
 		case m := <-s.queue:
 			s.bytes.Add(-int64(m.size()))
-			_ = s.conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
+			_ = s.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := s.write(m); err != nil {
 				s.cancel(err)
 				return
 			}
 		case <-ticker.C:
-			if err := s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(tcpWriteWait)); err != nil {
+			if err := s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
 				s.cancel(err)
 				return
 			}
@@ -138,7 +137,7 @@ func (s *streamSession) write(m streamMessage) error {
 	return w.Close()
 }
 
-func tcpMedia(kind byte, frame scrcpy.Frame) streamMessage {
+func mediaMessage(kind byte, frame scrcpy.Frame) streamMessage {
 	m := streamMessage{typ: websocket.BinaryMessage, data: frame.Data}
 	m.header[0] = kind
 	if frame.ConfigOnly {
@@ -148,7 +147,7 @@ func tcpMedia(kind byte, frame scrcpy.Frame) streamMessage {
 	return m
 }
 
-func tcpJSON(v any) streamMessage {
+func jsonMessage(v any) streamMessage {
 	data, _ := json.Marshal(v)
 	return streamMessage{typ: websocket.TextMessage, data: data}
 }
@@ -159,22 +158,17 @@ const (
 	congestedCloseCode = 4002
 )
 
-// Automatic retries may resume the same browser, but cannot steal a new session.
-func canTakeover(current, incoming string, explicit bool) bool {
-	return explicit || current == incoming
-}
-
 // Only the reservation changes under the mutex. The successor waits for its
 // predecessor to release capture and restore brightness before starting.
 func (srv *Server) reserve(s *streamSession, takeover bool) (*streamSession, error) {
-	srv.tcpMu.Lock()
-	defer srv.tcpMu.Unlock()
+	srv.streamMu.Lock()
+	defer srv.streamMu.Unlock()
 	if srv.closing {
 		return nil, errors.New("server is stopping")
 	}
 	old := srv.session
 	if old != nil {
-		if !canTakeover(old.browser, s.browser, takeover) {
+		if !takeover && old.browser != s.browser {
 			return nil, sessionBusy
 		}
 		old.cancel(sessionReplaced)
@@ -183,13 +177,13 @@ func (srv *Server) reserve(s *streamSession, takeover bool) (*streamSession, err
 	return old, nil
 }
 
-func (srv *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
+func (srv *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	authorized := srv.authorized(r)
 	if !authorized && !websocket.IsWebSocketUpgrade(r) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	conn, err := tcpUpgrader.Upgrade(w, r, nil)
+	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
@@ -210,7 +204,7 @@ func (srv *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
-	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
+	_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 	request := struct {
 		scrcpy.CaptureConfig
 		Browser  string `json:"browser"`
@@ -220,7 +214,7 @@ func (srv *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		writeStreamError(conn, "invalid_config", "Invalid capture configuration")
 		return
 	}
-	if id, err := hex.DecodeString(request.Browser); err != nil || len(id) != 16 {
+	if request.Browser == "" {
 		writeStreamError(conn, "invalid_config", "Invalid browser identity")
 		return
 	}
@@ -237,7 +231,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	s := &streamSession{browser: browser, conn: conn, ctx: ctx, cancel: cancel,
-		released: make(chan struct{}), queue: make(chan streamMessage, tcpQueueSize)}
+		released: make(chan struct{}), queue: make(chan streamMessage, queueSize)}
 	previous, err := srv.reserve(s, takeover)
 	if err != nil {
 		code := "capture_failed"
@@ -262,8 +256,8 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	// Read during startup too, so a closed browser cancels socket initialization.
 	ready := make(chan *scrcpy.Session, 1)
 	readerDone := make(chan struct{})
-	_ = conn.SetReadDeadline(time.Now().Add(tcpPongWait))
-	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(tcpPongWait)) })
+	_ = conn.SetReadDeadline(time.Now().Add(pongWait))
+	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(pongWait)) })
 	go func() {
 		defer close(readerDone)
 		defer cancel(nil)
@@ -287,12 +281,12 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 				log.Printf("[backlight] restore failed: %v", err)
 			}
 		}
-		srv.tcpMu.Lock()
+		srv.streamMu.Lock()
 		if srv.session == s {
 			srv.session = nil
 		}
 		close(s.released)
-		srv.tcpMu.Unlock()
+		srv.streamMu.Unlock()
 	}()
 	if previous != nil {
 		<-previous.released
@@ -301,7 +295,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		return
 	}
 	capture, err = plan.Open(ctx)
-	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
+	_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 	if err != nil {
 		if ctx.Err() == nil {
 			writeStreamError(conn, "capture_failed", err.Error())
@@ -309,7 +303,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		return
 	}
 	_ = capture.KeyFrameRequest()
-	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
+	_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 	if conn.WriteJSON(capture.Info()) != nil {
 		return
 	}
@@ -320,9 +314,9 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	}
 	ready <- capture
 	capture.Run(
-		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpVideo, frame)) },
-		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpAudio, frame)) },
-		func(text string) bool { return s.enqueue(tcpJSON(map[string]string{"clipboard": text})) },
+		func(frame scrcpy.Frame) bool { return s.enqueue(mediaMessage(videoMessage, frame)) },
+		func(frame scrcpy.Frame) bool { return s.enqueue(mediaMessage(audioMessage, frame)) },
+		func(text string) bool { return s.enqueue(jsonMessage(map[string]string{"clipboard": text})) },
 	)
 	s.writeStream(capture)
 }
@@ -344,7 +338,7 @@ func (srv *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 		switch typ {
 		case websocket.BinaryMessage:
 			if err := capture.WriteControl(data); err != nil {
-				log.Printf("[tcp] control event rejected: %v", err)
+				log.Printf("[stream] control event rejected: %v", err)
 			}
 		case websocket.TextMessage:
 			var req struct {
@@ -359,7 +353,7 @@ func (srv *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 				reply["backlight_error"] = err.Error()
 				reply["backlight_pending"] = len(srv.backlight.saved) != 0 && !srv.backlight.isOff
 			}
-			s.enqueue(tcpJSON(reply))
+			s.enqueue(jsonMessage(reply))
 		}
 	}
 }
