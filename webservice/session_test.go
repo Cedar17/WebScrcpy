@@ -44,7 +44,7 @@ func TestMediaWireAndOwnership(t *testing.T) {
 		}
 		defer conn.Close()
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		_ = (&tcpSession{conn: conn}).write(message)
+		_ = (&streamSession{conn: conn}).write(message)
 	}))
 	defer server.Close()
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
@@ -67,9 +67,9 @@ func TestMediaWireAndOwnership(t *testing.T) {
 
 func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
 	wm := &Server{}
-	session := func(browser string) *tcpSession {
+	session := func(browser string) *streamSession {
 		ctx, cancel := context.WithCancelCause(context.Background())
-		return &tcpSession{ctx: ctx, cancel: cancel, browser: browser, released: make(chan struct{})}
+		return &streamSession{ctx: ctx, cancel: cancel, browser: browser, released: make(chan struct{})}
 	}
 	first, second, third := session("first"), session("second"), session("third")
 	if old, err := wm.reserve(first, true); old != nil || err != nil {

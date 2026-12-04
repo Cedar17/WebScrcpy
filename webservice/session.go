@@ -34,13 +34,13 @@ var tcpUpgrader = websocket.Upgrader{
 	// Default CheckOrigin restricts browsers to the host serving the UI.
 }
 
-type tcpMessage struct {
+type streamMessage struct {
 	typ    int
 	header [tcpHeaderSize]byte
 	data   []byte
 }
 
-func (m tcpMessage) size() int {
+func (m streamMessage) size() int {
 	if m.typ == websocket.BinaryMessage {
 		return len(m.header) + len(m.data)
 	}
@@ -49,19 +49,19 @@ func (m tcpMessage) size() int {
 
 var sessionReplaced = errors.New("session replaced")
 
-type tcpSession struct {
+type streamSession struct {
 	browser  string
 	conn     *websocket.Conn
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 	released chan struct{}
 
-	queue chan tcpMessage
+	queue chan streamMessage
 	bytes atomic.Int64
 }
 
 // Disconnect a slow reader instead of dropping dependent interframes.
-func (s *tcpSession) enqueue(m tcpMessage) bool {
+func (s *streamSession) enqueue(m streamMessage) bool {
 	if s.ctx.Err() != nil {
 		return false
 	}
@@ -78,7 +78,7 @@ func (s *tcpSession) enqueue(m tcpMessage) bool {
 	return false
 }
 
-func (s *tcpSession) writeStream(capture *scrcpy.Session) {
+func (s *streamSession) writeStream(capture *scrcpy.Session) {
 	ticker := time.NewTicker(tcpPingPeriod)
 	defer ticker.Stop()
 	for s.ctx.Err() == nil {
@@ -103,7 +103,7 @@ func (s *tcpSession) writeStream(capture *scrcpy.Session) {
 }
 
 // Write the header and owned payload directly without assembling a second copy.
-func (s *tcpSession) write(m tcpMessage) error {
+func (s *streamSession) write(m streamMessage) error {
 	if m.typ != websocket.BinaryMessage {
 		return s.conn.WriteMessage(m.typ, m.data)
 	}
@@ -122,8 +122,8 @@ func (s *tcpSession) write(m tcpMessage) error {
 	return w.Close()
 }
 
-func tcpMedia(kind byte, frame scrcpy.Frame) tcpMessage {
-	m := tcpMessage{typ: websocket.BinaryMessage, data: frame.Data}
+func tcpMedia(kind byte, frame scrcpy.Frame) streamMessage {
+	m := streamMessage{typ: websocket.BinaryMessage, data: frame.Data}
 	m.header[0] = kind
 	if frame.NoDuration {
 		m.header[1] = 1
@@ -132,9 +132,9 @@ func tcpMedia(kind byte, frame scrcpy.Frame) tcpMessage {
 	return m
 }
 
-func tcpJSON(v any) tcpMessage {
+func tcpJSON(v any) streamMessage {
 	data, _ := json.Marshal(v)
-	return tcpMessage{typ: websocket.TextMessage, data: data}
+	return streamMessage{typ: websocket.TextMessage, data: data}
 }
 
 const (
@@ -149,7 +149,7 @@ func canTakeover(current, incoming string, explicit bool) bool {
 
 // Only the reservation changes under the mutex. The successor waits for its
 // predecessor to release capture and restore brightness before starting.
-func (wm *Server) reserve(s *tcpSession, takeover bool) (*tcpSession, error) {
+func (wm *Server) reserve(s *streamSession, takeover bool) (*streamSession, error) {
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
 	if wm.closing {
@@ -211,8 +211,8 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
-	s := &tcpSession{browser: request.Browser, conn: conn, ctx: ctx, cancel: cancel,
-		released: make(chan struct{}), queue: make(chan tcpMessage, tcpQueueSize)}
+	s := &streamSession{browser: request.Browser, conn: conn, ctx: ctx, cancel: cancel,
+		released: make(chan struct{}), queue: make(chan streamMessage, tcpQueueSize)}
 	previous, err := wm.reserve(s, request.Takeover)
 	if err != nil {
 		_ = conn.WriteJSON(map[string]string{"error": err.Error()})
@@ -290,7 +290,7 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	s.writeStream(capture)
 }
 
-func (wm *Server) readControl(s *tcpSession, ready <-chan *scrcpy.Session) {
+func (wm *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 	var capture *scrcpy.Session
 	for s.ctx.Err() == nil {
 		typ, data, err := s.conn.ReadMessage()

@@ -15,7 +15,7 @@ type Server struct {
 	http.Handler
 	closing   bool
 	tcpMu     sync.Mutex
-	session   *tcpSession
+	session   *streamSession
 	backlight backlightState
 	pin       string
 	authMu    sync.Mutex

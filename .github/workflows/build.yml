@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, refactor/1.5 ]
+    branches: [ main, 'refactor/**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
@@ -72,7 +72,9 @@ jobs:
           go-version-file: go.mod
 
       - name: Test Go capture and transport
-        run: go test ./...
+        run: |
+          go vet ./...
+          go test -race ./...
 
       - name: Build and stage WebScrcpy for Android arm64
         run: make prepare-apk
@@ -104,7 +106,7 @@ jobs:
         env:
           WEBSCRCPY_KEYSTORE: ${{ runner.temp }}/webscrcpy.p12
         run: |
-          ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk WebScrcpy-debug-android-arm64.apk
 
       - name: Verify APK metadata and compression
@@ -127,6 +129,7 @@ jobs:
               if lib.compress_type != zipfile.ZIP_DEFLATED:
                   raise SystemExit("WebScrcpy server binary must be compressed inside the APK")
           EOF
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
           echo "APK bytes: $(stat -c%s "$apk")" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload WebScrcpy APK

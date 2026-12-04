@@ -13,9 +13,10 @@ fun gitVersionCode(): Int {
             .start()
         val text = proc.inputStream.bufferedReader().readText().trim()
         proc.waitFor()
-        text.toIntOrNull() ?: 1
+        check(proc.exitValue() == 0) { "git rev-list failed" }
+        text.toIntOrNull()?.takeIf { it > 0 } ?: error("Invalid Git version code")
     } catch (e: Exception) {
-        1
+        throw GradleException("Cannot derive versionCode from Git history", e)
     }
 }
 

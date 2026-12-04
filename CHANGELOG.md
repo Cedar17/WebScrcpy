@@ -2,47 +2,13 @@
 
 ## 1.5.0 — Local device (development)
 
-- Serialize Android lifecycle and HTTP readiness in one executor. Cancel scrcpy startup on browser disconnect or takeover, and send privacy backlight commands over the active WebSocket. Use native scrcpy encoder discovery, reuse owned video packet storage, and load browser controls as ES modules.
-
-- Give the gateway session sole ownership of its WebSocket and send queue. Share scrcpy packet reading, Android readiness transitions, and HID key mappings between the physical and on-screen keyboards.
-
-- Unify absolute input with Pointer Events and pointer capture; preserve distinct touch IDs and discard stale motion after release. Consolidate video geometry and Android command deduplication. Test pointer ordering and WebSocket framing without adding dependencies.
-
-- Route owned media directly into the single bounded WebSocket queue; write headers and payloads separately, remove three relay channels, consolidate parameter-set handling in Go, and use JSON clipboard feedback. Use the native WebSocket for browser control and track UHID devices per session.
-
-- Collapse the generic driver hierarchy into one `scrcpy` package and session. Remove redundant H.264/H.265 SPS dimension parsers; use decoded video dimensions in the browser. Replace runtime-generated capture settings with a fixed HTML form backed by typed defaults and the device encoder list.
-
-- Prevent automatic retries from taking over another browser, consolidate UHID device creation, simplify controls, styling, and the APK build pipeline; retain the tested UHID volume path.
-
-- Access backlight sysfs directly as root, persist the original brightness, restore it on disconnect/takeover/shutdown, and reject stale browser requests.
-
-- Use a typed capture configuration and direct scrcpy argument list; cache Opus and video encoder probing together and align browser FPS defaults.
-
-- Use native scrcpy control packets directly, validate allowed message types and exact lengths, remove intermediate event objects, and correctly handle clipboard acknowledgements and UHID output framing.
-
-- Replace shared streaming with one active browser session; a new connection takes over, the old browser stops automatic reconnect, and each session starts fresh capture.
-- Drop UHID gamepad support and cached replay frames; use on-demand video scratch storage and independently owned audio packets instead of fixed 24 MiB ring buffers.
-
-- Normalize capture defaults before session matching, align the displayed default bitrate with the actual 4 Mbps, and remove the redundant codec-options disable switch (leave the options field empty instead).
-- Use Android 12+ system dynamic colors without adding a UI dependency.
-
-- Remove the intermediate streamAgent package; use the concrete scrcpy driver from the TCP session, retain capture retry and feedback, and reject malformed clipboard packets.
-
-- Replace generated Tailwind styles with shared native CSS and responsive layouts. Center the device card and support the on-page PIN keypad alongside physical keyboard input.
-
-- Fix renamed root process detection and stopping; require a six-digit PIN before starting, remove legacy browser configuration migration, and copy the URL by tapping it.
-
-- Remove the nonfunctional automatic rotation path; keep explicit device rotation.
-- Refine player toolbar, manual reconnect, shared privacy-control feedback, and native button/log presentation.
-- Polish PIN entry, localized lockout countdown, device-loading/retry controls, and expired-session recovery while retaining the existing UI layout.
-
-- Compress the native server inside the APK and name all new CI and release artifacts WebScrcpy.
-- Connect the local scrcpy sockets directly and share parameter sets and key frames through a single capture cache.
-- Share browser input framing and trim Android root, address, and log refresh work.
-- Replace the multi-device console with one local Android card, a single capture session and shared browser connections.
-- Bundle the browser UI assets and return to the main page immediately after PIN unlock.
-- Use the Go standard HTTP server with Gorilla WebSocket and consolidate Android readiness checks in the service.
-- Set the Android application ID to `io.github.cedar17.webscrcpy`. Stop and uninstall v1.4 before installing this version and granting root again.
+- Rename the Android application to WebScrcpy (`io.github.cedar17.webscrcpy`); uninstall v1.4 before installing and granting root again.
+- Bundle the browser UI and scrcpy server in one Android arm64 APK; use native HTTP/WebSocket TCP and local abstract sockets.
+- Replace multi-device and shared streaming with one active capture session. Explicit connections take over; automatic retries cannot steal another browser's session.
+- Use native scrcpy control packets, bounded media queues, typed capture configuration, and decoder-provided video geometry. Remove gamepads and obsolete compatibility layers.
+- Consolidate Android readiness and root process management; preserve boot startup, privacy backlight recovery, clipboard and UHID input.
+- Use native responsive CSS, direct PIN unlock, a touch keypad, localized UI, and lightweight browser tests.
+- Harden session cleanup, input lifecycle, encoder selection, root command execution and CI validation.
 
 ## 1.4.0 — Cleanup
 

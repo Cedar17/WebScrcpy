@@ -16,6 +16,8 @@
     --muted: #c4c7c5;
     --outline: #444746;
     --error: #ffb4ab;
+    --layer-overlay: 2;
+    --layer-toast: 3;
 }
 @media (prefers-color-scheme: light) {
     :root:not(.screen-theme) {
@@ -43,7 +45,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 :focus-visible { outline: 0.125rem solid var(--primary); outline-offset: 0.1875rem; }
 .app-bar { position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 0.0625rem solid var(--outline); }
 .app-bar > div { max-inline-size: 80rem; margin-inline: auto; padding: var(--panel-space) var(--gutter); flex-wrap: wrap; }
-.console main { inline-size: min(var(--content-width), calc(100% - 2 * var(--gutter))); margin-inline: auto; padding-block: var(--panel-space); }
+.console { min-block-size: 100dvh; display: flex; flex-direction: column; }
+.console main { flex: 1; align-content: center; inline-size: min(var(--content-width), calc(100% - 2 * var(--gutter))); margin-inline: auto; padding-block: var(--panel-space); }
 .app-bar > div, .brand, .language-picker, .device-heading, .device-identity, .dialog-heading, .dialog-actions, .setting-toggle { display: flex; align-items: center; gap: 0.75rem; }
 .app-bar > div, .device-heading, .dialog-heading, .setting-toggle { justify-content: space-between; }
 .brand h1 { font-size: clamp(1.2rem, 4vi, 1.5rem); font-weight: 600; }

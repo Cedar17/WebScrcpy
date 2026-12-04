@@ -38,7 +38,7 @@ Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop 
 
 The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use a fixed HTML form backed by typed server defaults.
 
-The browser UI uses native CSS and follows the browser light/dark preference; no frontend build is required.
+The browser UI uses native CSS and follows the browser light/dark preference on the unlock and device pages; the screen player uses a dark theme. No frontend build is required.
 
 ## Security and compatibility
 
