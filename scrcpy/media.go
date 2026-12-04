@@ -16,22 +16,16 @@ type Frame struct {
 	ConfigOnly bool
 }
 
-type mediaHeader struct {
-	IsConfig   bool
-	IsKeyFrame bool
-	PTS        uint64
-}
-
 func (s *Session) readVideo(send func(Frame) bool) {
 	ready := false
 	for {
-		header, payload, err := readMediaPacket(s.videoConn, true)
+		frame, err := readMediaPacket(s.videoConn, true)
 		if err != nil {
 			log.Printf("[scrcpy] video: %v", err)
 			s.markDead("视频流中断")
 			return
 		}
-		frame := s.videoFrame(payload, header)
+		frame = s.videoFrame(frame)
 		if len(frame.Data) > MaxVideoPacketBytes {
 			s.markDead("video frame exceeds limit after parameter assembly")
 			return
@@ -45,24 +39,24 @@ func (s *Session) readVideo(send func(Frame) bool) {
 
 func (s *Session) readAudio(send func(Frame) bool) {
 	for {
-		header, payload, err := readMediaPacket(s.audioConn, false)
+		frame, err := readMediaPacket(s.audioConn, false)
 		if err != nil {
 			log.Printf("[scrcpy] audio: %v", err)
 			s.markDead("音频流中断")
 			return
 		}
-		if len(payload) > 0 && !send(Frame{Data: payload, PTS: header.PTS, ConfigOnly: header.IsConfig}) {
+		if len(frame.Data) > 0 && !send(frame) {
 			return
 		}
 	}
 }
 
 // A media packet owns its payload all the way to the WebSocket writer.
-func readMediaPacket(r io.Reader, video bool) (mediaHeader, []byte, error) {
+func readMediaPacket(r io.Reader, video bool) (Frame, error) {
 	var raw [12]byte
 	for {
 		if _, err := io.ReadFull(r, raw[:]); err != nil {
-			return mediaHeader{}, nil, err
+			return Frame{}, err
 		}
 		// Video session packets carry dimensions in the header itself.
 		// The browser gets dimensions from the decoder.
@@ -70,9 +64,9 @@ func readMediaPacket(r io.Reader, video bool) (mediaHeader, []byte, error) {
 			break
 		}
 	}
-	header := mediaHeader{
-		IsConfig:   raw[0]&0x40 != 0,
-		IsKeyFrame: raw[0]&0x20 != 0,
+	frame := Frame{
+		ConfigOnly: raw[0]&0x40 != 0,
+		KeyFrame:   raw[0]&0x20 != 0,
 		PTS:        binary.BigEndian.Uint64(raw[:8]) & 0x1FFFFFFFFFFFFFFF,
 	}
 	limit := uint32(4 * 1024 * 1024)
@@ -81,11 +75,11 @@ func readMediaPacket(r io.Reader, video bool) (mediaHeader, []byte, error) {
 	}
 	size := binary.BigEndian.Uint32(raw[8:])
 	if size > limit {
-		return header, nil, fmt.Errorf("media payload exceeds limit: %d bytes", size)
+		return Frame{}, fmt.Errorf("media payload exceeds limit: %d bytes", size)
 	}
-	payload := make([]byte, size)
-	_, err := io.ReadFull(r, payload)
-	return header, payload, err
+	frame.Data = make([]byte, size)
+	_, err := io.ReadFull(r, frame.Data)
+	return frame, err
 }
 
 const MaxVideoPacketBytes = 20 * 1024 * 1024
@@ -128,21 +122,22 @@ func annexB(data []byte) func(func([]byte, []byte) bool) {
 	}
 }
 
-func (s *Session) videoFrame(payload []byte, header mediaHeader) Frame {
-	frame := Frame{Data: payload[:0], PTS: header.PTS, ConfigOnly: header.IsConfig}
+func (s *Session) videoFrame(frame Frame) Frame {
+	payload, markedKey := frame.Data, frame.KeyFrame
+	frame.Data, frame.KeyFrame = payload[:0], false
 	hevc := s.info.VideoCodec == "h265"
 	for unit, nal := range annexB(payload) {
 		var slot int
 		if hevc {
 			typ := nal[0] >> 1 & 63
-			if header.IsKeyFrame && (typ == 35 || typ == 39 || typ == 40) {
+			if markedKey && (typ == 35 || typ == 39 || typ == 40) {
 				continue // HEVC AUD / SEI
 			}
 			slot = int(typ) - 32
 			frame.KeyFrame = frame.KeyFrame || typ >= 16 && typ <= 21
 		} else {
 			typ := nal[0] & 31
-			if header.IsKeyFrame && (typ == 6 || typ == 9) {
+			if markedKey && (typ == 6 || typ == 9) {
 				continue // AVC SEI / AUD
 			}
 			slot = -1

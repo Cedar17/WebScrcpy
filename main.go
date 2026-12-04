@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
@@ -26,6 +27,9 @@ func main() {
 	pin := flag.String("pin", "", "initial PIN for web access")
 	theme := flag.String("theme", "", "Android theme palette (RGB hex values)")
 	flag.Parse()
+	if os.Geteuid() != 0 {
+		log.Fatal("WebScrcpy requires root")
+	}
 	if *port < 1 || *port > 65535 {
 		log.Fatal("A valid -port is required")
 	}

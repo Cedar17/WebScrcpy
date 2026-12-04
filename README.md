@@ -21,13 +21,13 @@ flowchart LR
   G <-->|"HTTP / WebSocket TCP"| B["Browser / MSE"]
 ```
 
-Video, audio and control share one WebSocket endpoint. Media packets are written directly under a single writer lock; TCP supplies backpressure without an extra gateway queue. Only one browser streams at a time; an explicit connection replaces the previous session, whereas an automatic retry cannot take over another browser. The displaced browser must reconnect manually. The APK runs a foreground service with optional boot startup. Touch, UHID keyboard/mouse/volume, clipboard and screen controls are retained where supported. Gamepads are not supported.
+Video, audio and control share one WebSocket endpoint. Media packets are written directly under a single writer lock; TCP supplies backpressure without an extra gateway queue. Only one browser streams at a time; an explicit connection replaces the previous session, whereas an automatic retry cannot take over another browser. The displaced browser must reconnect manually. The APK uses one foreground-service strategy with optional boot startup. Touch, UHID keyboard/mouse/volume, clipboard and screen controls are retained where supported. Gamepads are not supported.
 
 WebScrcpy is an independently maintained fork focused exclusively on rooted Android self-hosting. Desktop capture, NAS/fnOS, Docker and external ADB device management are not supported.
 
 ## Build
 
-Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34. For local development builds:
+Use GitHub Actions **Build APK**, or build on Linux/WSL with Go, JDK 17 and Android SDK 34. For local development builds:
 
 ```sh
 make prepare-apk
@@ -40,7 +40,7 @@ Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop 
 
 The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use one native HTML form backed by typed server defaults; video bitrate is entered in kbps.
 
-Video playback uses [JMuxer 2.1.4](https://github.com/samirkumardas/jmuxer) with the [local SourceBuffer queue-drain fix](https://github.com/Cedar17/WebScrcpy/commit/ecfcb06a5b6bb430d14ef4fde235c2f87cd65f0a); audio uses Opus/WebM. The audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
+Video playback uses [JMuxer 2.1.4](https://github.com/samirkumardas/jmuxer) with the [local SourceBuffer queue-drain fix](https://github.com/Cedar17/WebScrcpy/commit/ecfcb06a5b6bb430d14ef4fde235c2f87cd65f0a); audio uses Opus/WebM. Video uses capture PTS; the audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
 
 All browser pages share the Android service's dark theme, using the actual system dynamic colors (Android 12+) resolved when the service starts. Restart the service after changing the system palette. The browser UI supports English and Chinese. No frontend build is required. A WebSocket upgrade is allowed for an unauthenticated browser only to deliver the PIN-required close code; it never reserves capture or accepts control packets.
 

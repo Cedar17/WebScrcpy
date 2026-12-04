@@ -8,8 +8,8 @@
 - Use native scrcpy control packets, serialized direct media writes, typed capture configuration, and decoder-provided video geometry. Remove gamepads and obsolete compatibility layers.
 - Consolidate Android readiness and root process management; preserve boot startup, privacy backlight recovery, clipboard and UHID input.
 - Remove PIN retry counters and lockouts; retain PIN validation and authenticated sessions.
-- Use native responsive CSS, a compact PIN unlock page, a touch keypad, English/Chinese UI, and the Android service's dynamic color palette.
-- Consolidate session cleanup, input lifecycle, encoder selection, root command execution and CI validation.
+- Use native responsive CSS, a compact PIN unlock page, a touch keypad, English/Chinese UI, one capture form, integer kbps bitrate and the Android service's dynamic color palette. Remove the local timestamp override and unused install manifest.
+- Consolidate session cleanup, input lifecycle, encoder selection, root command execution and CI validation. Use version tags for releases.
 
 ## 1.4.0 — Cleanup
 

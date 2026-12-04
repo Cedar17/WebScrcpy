@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -22,12 +23,7 @@ const (
 )
 
 // Install extracts the bundled server once, before accepting requests.
-func Install() error {
-	if err := os.MkdirAll(workDir, 0755); err != nil {
-		return err
-	}
-	return os.WriteFile(serverPath, scrcpyServerData, 0644)
-}
+func Install() error { return os.WriteFile(serverPath, scrcpyServerData, 0644) }
 
 // The server accepts every enabled socket before sending metadata.
 func dialLocal(ctx context.Context, name string) (net.Conn, error) {
@@ -58,13 +54,8 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// startLocalScrcpyServer runs the scrcpy server on this device.
-//
-// It is started through /system/bin/sh on purpose: app_process resolves the
-// main class from the classpath environment prepared by the shell. Executing
-// app_process directly from the Go process makes ART abort with
-// ClassNotFoundException: com.genymobile.scrcpy.Server (verified on Android 16).
-func serverCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
+// ART on Android 16 requires the classpath environment set through the shell.
+func serverCommand(ctx context.Context, args ...string) *exec.Cmd {
 	argv := append([]string{"/", "com.genymobile.scrcpy.Server", scrcpyVersion}, args...)
 	for i, a := range argv {
 		argv[i] = shellQuote(a)
@@ -73,17 +64,34 @@ func serverCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
 		shellQuote(serverPath), workDir, appProcessPath(), strings.Join(argv, " "))
 	cmd := exec.CommandContext(ctx, "/system/bin/sh", "-c", command)
 	cmd.Dir = workDir
-	if os.Geteuid() == 0 {
-		cmd.SysProcAttr = localSysProcAttr(localServerGroups())
+	cmd.SysProcAttr = localSysProcAttr()
+	return cmd
+}
+
+// Preserve supplementary groups after scrcpy drops to the shell uid.
+func localSysProcAttr() *syscall.SysProcAttr {
+	groups := []uint32{0}
+	if current, err := os.Getgroups(); err == nil {
+		for _, g := range current {
+			if !slices.Contains(groups, uint32(g)) {
+				groups = append(groups, uint32(g))
+			}
+		}
 	}
-	return cmd, nil
+	gid := uint32(aidUHID)
+	if fi, err := os.Stat(uhidDevice); err == nil {
+		if st := fi.Sys().(*syscall.Stat_t); st.Gid != 0 {
+			gid = st.Gid
+		}
+	}
+	if !slices.Contains(groups, gid) {
+		groups = append(groups, gid)
+	}
+	return &syscall.SysProcAttr{Credential: &syscall.Credential{Groups: groups}}
 }
 
 func (s *Session) startLocalScrcpyServer(args []string) error {
-	cmd, err := serverCommand(s.ctx, args...)
-	if err != nil {
-		return err
-	}
+	cmd := serverCommand(s.ctx, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 
 	if err := cmd.Start(); err != nil {
@@ -148,18 +156,14 @@ func localEncoders(parent context.Context) encoderList {
 	}
 	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
 	defer cancel()
-	cmd, err := serverCommand(ctx, "list_encoders=true")
+	output, err := serverCommand(ctx, "list_encoders=true").CombinedOutput()
 	if err == nil {
-		var output []byte
-		output, err = cmd.CombinedOutput()
-		if err == nil {
-			list := parseEncoderList(string(output))
-			if list.known || len(list.video) != 0 {
-				cachedEncoders = &list
-				return list
-			}
-			err = fmt.Errorf("empty encoder list")
+		list := parseEncoderList(string(output))
+		if list.known || len(list.video) != 0 {
+			cachedEncoders = &list
+			return list
 		}
+		err = fmt.Errorf("empty encoder list")
 	}
 	log.Printf("[scrcpy] could not enumerate device encoders: %v", err)
 	return encoderList{video: []VideoEncoder{}}
