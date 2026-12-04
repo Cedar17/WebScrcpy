@@ -7,6 +7,7 @@
 - Replace multi-device and shared streaming with one active capture session. Explicit connections take over; automatic retries cannot steal another browser's session.
 - Use native scrcpy control packets, bounded media queues, typed capture configuration, and decoder-provided video geometry. Remove gamepads and obsolete compatibility layers.
 - Consolidate Android readiness and root process management; preserve boot startup, privacy backlight recovery, clipboard and UHID input.
+- Remove PIN retry counters and lockouts; retain PIN validation and authenticated sessions.
 - Use native responsive CSS, a compact PIN unlock page, a touch keypad, English/Chinese UI, and the Android service's dynamic color palette.
 - Harden session cleanup, input lifecycle, encoder selection, root command execution and CI validation.
 

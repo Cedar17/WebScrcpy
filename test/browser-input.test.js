@@ -26,7 +26,7 @@ async function runModule(path, globals, imports) {
     return module.namespace;
 }
 
-test('PIN keypad and keyboard submit without attempt counters or countdowns', async () => {
+test('PIN keypad and keyboard can retry after failure', async () => {
     const listeners = new Map(),
         requests = [];
     const controls = {};

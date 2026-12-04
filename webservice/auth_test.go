@@ -43,13 +43,13 @@ func TestPINSession(t *testing.T) {
 	if w := request("GET", "/screen/ws", "", cookie); w.Code != http.StatusUnauthorized {
 		t.Fatalf("expired session: %d", w.Code)
 	}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 20; i++ {
 		w := request("POST", "/api/unlock", `{"pin":"999999"}`, nil)
-		if strings.TrimSpace(w.Body.String()) != `{"result":"failed"}` {
+		if w.Code != http.StatusOK || len(w.Result().Cookies()) != 0 || strings.TrimSpace(w.Body.String()) != `{"result":"failed"}` {
 			t.Fatalf("unlock failure exposed extra details: %s", w.Body.String())
 		}
 	}
-	if w := request("POST", "/api/unlock", `{"pin":"012345"}`, nil); len(w.Result().Cookies()) != 0 {
-		t.Fatal("accepted PIN during lockout")
+	if w := request("POST", "/api/unlock", `{"pin":"012345"}`, nil); len(w.Result().Cookies()) != 1 {
+		t.Fatal("correct PIN must succeed regardless of previous failures")
 	}
 }

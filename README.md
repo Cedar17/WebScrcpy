@@ -46,7 +46,7 @@ All browser pages share the Android service's dark theme, using the actual syste
 
 ## Security and compatibility
 
-HTTP/WS is unencrypted. A six-digit PIN is required. Authentication lasts two hours for new requests and reconnects; established streams can continue. Use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
+HTTP/WS is unencrypted. A six-digit PIN is required, with unlimited retries and no rate limiting. Authentication lasts two hours for new requests and reconnects; established streams can continue. Use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
 
 ## Credits and license
 

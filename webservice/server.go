@@ -21,13 +21,11 @@ type Server struct {
 	backlight backlightState
 	pin       string
 	authMu    sync.Mutex
-	pruneAt   time.Time
 	sessions  map[string]time.Time
-	attempts  map[string]unlockAttempt
 }
 
 func New(staticFS fs.FS, pin, palette string) *Server {
-	srv := &Server{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
+	srv := &Server{pin: pin, sessions: make(map[string]time.Time)}
 	srv.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
 	if err := srv.backlight.recover(); err != nil {
 		log.Printf("[backlight] recovery failed: %v", err)
