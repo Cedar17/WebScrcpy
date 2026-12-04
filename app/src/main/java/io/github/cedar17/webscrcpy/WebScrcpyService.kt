@@ -168,8 +168,11 @@ class WebScrcpyService : Service() {
         for (type in candidates) {
             try {
                 val notification = buildNotification()
-                if (type < 0) startForeground(NOTIFICATION_ID, notification)
-                else startForeground(NOTIFICATION_ID, notification, type)
+                if (Build.VERSION.SDK_INT >= 29 && type >= 0) {
+                    startForeground(NOTIFICATION_ID, notification, type)
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
                 return
             } catch (e: Exception) {
                 ServerState.append("[app] 前台服务类型 $type 被拒绝: ${e.message}")

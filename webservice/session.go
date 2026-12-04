@@ -86,6 +86,7 @@ func (s *streamSession) writeStream(capture *scrcpy.Session) {
 		case <-s.ctx.Done():
 			return
 		case <-capture.Done():
+			s.cancel(capture.Err())
 			return
 		case m := <-s.queue:
 			s.bytes.Add(-int64(m.size()))
@@ -125,7 +126,7 @@ func (s *streamSession) write(m streamMessage) error {
 func tcpMedia(kind byte, frame scrcpy.Frame) streamMessage {
 	m := streamMessage{typ: websocket.BinaryMessage, data: frame.Data}
 	m.header[0] = kind
-	if frame.NoDuration {
+	if frame.ConfigOnly {
 		m.header[1] = 1
 	}
 	binary.BigEndian.PutUint64(m.header[2:], frame.PTS)

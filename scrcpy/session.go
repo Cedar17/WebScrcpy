@@ -2,6 +2,7 @@ package scrcpy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -133,9 +134,9 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	return s, nil
 }
 
-// markDead flags the session as broken exactly once.
+// Cancellation retains the first termination cause.
 func (s *Session) markDead(reason string) {
-	s.cancel(fmt.Errorf("%s", reason))
+	s.cancel(errors.New(reason))
 }
 
 func readCodecID(conn net.Conn) (string, error) {
@@ -144,7 +145,7 @@ func readCodecID(conn net.Conn) (string, error) {
 	return string(codec[:]), err
 }
 
-// Start the three readers. Each callback transfers ownership of its payload to
+// Run starts the three readers. Each callback transfers ownership of its payload to
 // the sole consumer; false means the browser has closed or its queue is full.
 func (s *Session) Run(video, audio func(Frame) bool, clipboard func(string) bool) {
 	s.readers.Go(func() { s.readVideo(video) })
@@ -159,6 +160,8 @@ func (s *Session) Run(video, audio func(Frame) bool, clipboard func(string) bool
 func (s *Session) Info() StreamInfo { return s.info }
 
 func (s *Session) Done() <-chan struct{} { return s.ctx.Done() }
+
+func (s *Session) Err() error { return context.Cause(s.ctx) }
 
 func (s *Session) Stop() {
 	s.markDead("会话已停止")

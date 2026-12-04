@@ -13,10 +13,10 @@ type Frame struct {
 	Data       []byte
 	PTS        uint64
 	KeyFrame   bool
-	NoDuration bool
+	ConfigOnly bool
 }
 
-type ScrcpyFrameHeader struct {
+type mediaHeader struct {
 	IsConfig   bool
 	IsKeyFrame bool
 	PTS        uint64
@@ -33,7 +33,7 @@ func (s *Session) readVideo(send func(Frame) bool) {
 		}
 		frame := s.videoFrame(payload, header)
 		ready = ready || frame.KeyFrame
-		if ready && !frame.NoDuration && !send(frame) {
+		if ready && !frame.ConfigOnly && !send(frame) {
 			return
 		}
 	}
@@ -47,18 +47,18 @@ func (s *Session) readAudio(send func(Frame) bool) {
 			s.markDead("音频流中断")
 			return
 		}
-		if len(payload) > 0 && !send(Frame{Data: payload, PTS: header.PTS, NoDuration: header.IsConfig}) {
+		if len(payload) > 0 && !send(Frame{Data: payload, PTS: header.PTS, ConfigOnly: header.IsConfig}) {
 			return
 		}
 	}
 }
 
 // A media packet owns its payload all the way to the WebSocket writer.
-func readMediaPacket(r io.Reader, video bool) (ScrcpyFrameHeader, []byte, error) {
+func readMediaPacket(r io.Reader, video bool) (mediaHeader, []byte, error) {
 	var raw [12]byte
 	for {
 		if _, err := io.ReadFull(r, raw[:]); err != nil {
-			return ScrcpyFrameHeader{}, nil, err
+			return mediaHeader{}, nil, err
 		}
 		// Video session packets carry dimensions in the header itself.
 		// The browser gets dimensions from the decoder.
@@ -66,7 +66,7 @@ func readMediaPacket(r io.Reader, video bool) (ScrcpyFrameHeader, []byte, error)
 			break
 		}
 	}
-	header := ScrcpyFrameHeader{
+	header := mediaHeader{
 		IsConfig:   raw[0]&0x40 != 0,
 		IsKeyFrame: raw[0]&0x20 != 0,
 		PTS:        binary.BigEndian.Uint64(raw[:8]) & 0x1FFFFFFFFFFFFFFF,
@@ -122,8 +122,8 @@ func annexB(data []byte) func(func([]byte, []byte) bool) {
 	}
 }
 
-func (s *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
-	frame := Frame{Data: payload[:0], PTS: header.PTS, NoDuration: header.IsConfig}
+func (s *Session) videoFrame(payload []byte, header mediaHeader) Frame {
+	frame := Frame{Data: payload[:0], PTS: header.PTS, ConfigOnly: header.IsConfig}
 	hevc := s.info.VideoCodec == "h265"
 	for unit, nal := range annexB(payload) {
 		var slot int
@@ -156,8 +156,8 @@ func (s *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 		// Compact into the owned packet. An ordinary frame needs no new buffer.
 		frame.Data = append(frame.Data, unit...)
 	}
-	frame.NoDuration = frame.NoDuration || len(frame.Data) == 0
-	if frame.NoDuration && !frame.KeyFrame {
+	frame.ConfigOnly = frame.ConfigOnly || len(frame.Data) == 0
+	if frame.ConfigOnly && !frame.KeyFrame {
 		s.cache.pending = true
 		frame.Data = nil
 		return frame
@@ -173,9 +173,9 @@ func (s *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 		frame.Data = append(params, frame.Data...)
 	}
 	if frame.KeyFrame {
-		frame.NoDuration = false
+		frame.ConfigOnly = false
 	}
-	if !frame.NoDuration {
+	if !frame.ConfigOnly {
 		s.cache.pending = false
 	}
 	return frame

@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"slices"
+	"strings"
 )
 
 // Access sysfs directly: the Go service is already root. The snapshot is

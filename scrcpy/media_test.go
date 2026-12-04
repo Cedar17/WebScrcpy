@@ -17,12 +17,12 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 	} {
 		t.Run(test.codec, func(t *testing.T) {
 			driver := &Session{info: StreamInfo{VideoCodec: test.codec}}
-			config := driver.videoFrame(test.params, ScrcpyFrameHeader{IsConfig: true})
-			if !config.NoDuration || config.KeyFrame {
+			config := driver.videoFrame(test.params, mediaHeader{IsConfig: true})
+			if !config.ConfigOnly || config.KeyFrame {
 				t.Fatal("parameter sets must not be treated as a key frame")
 			}
-			frame := driver.videoFrame(test.key, ScrcpyFrameHeader{IsKeyFrame: true, PTS: 123})
-			if !frame.KeyFrame || frame.NoDuration || !bytes.Contains(frame.Data, test.params[len(test.params)-2:]) {
+			frame := driver.videoFrame(test.key, mediaHeader{IsKeyFrame: true, PTS: 123})
+			if !frame.KeyFrame || frame.ConfigOnly || !bytes.Contains(frame.Data, test.params[len(test.params)-2:]) {
 				t.Fatalf("expected a decodable key frame prefixed with parameters, got %#v", frame)
 			}
 		})
@@ -31,13 +31,13 @@ func TestKeyFrameCarriesParameters(t *testing.T) {
 
 func TestParameterUpdatePrecedesNextFrame(t *testing.T) {
 	d := &Session{info: StreamInfo{VideoCodec: "h264"}}
-	d.videoFrame([]byte{0, 0, 1, 0x68, 0xce}, ScrcpyFrameHeader{IsConfig: true})
+	d.videoFrame([]byte{0, 0, 1, 0x68, 0xce}, mediaHeader{IsConfig: true})
 	picture := []byte{0, 0, 0, 1, 0x41, 0x22}
-	frame := d.videoFrame(picture, ScrcpyFrameHeader{PTS: 10})
-	if frame.NoDuration || !bytes.HasPrefix(frame.Data, []byte{0, 0, 0, 1, 0x68, 0xce}) {
+	frame := d.videoFrame(picture, mediaHeader{PTS: 10})
+	if frame.ConfigOnly || !bytes.HasPrefix(frame.Data, []byte{0, 0, 0, 1, 0x68, 0xce}) {
 		t.Fatalf("missing updated parameter set: %x", frame.Data)
 	}
-	if next := d.videoFrame(picture, ScrcpyFrameHeader{PTS: 20}); !bytes.Equal(next.Data, picture) {
+	if next := d.videoFrame(picture, mediaHeader{PTS: 20}); !bytes.Equal(next.Data, picture) {
 		t.Fatalf("unexpected repeated parameter set: %x", next.Data)
 	}
 }
@@ -59,7 +59,7 @@ func TestVideoRetainsMixedAnnexBStartCodesInOwnedFrame(t *testing.T) {
 	session := &Session{info: StreamInfo{VideoCodec: "h264"}}
 	payload := []byte{0, 0, 1, 0x41, 1, 0, 0, 0, 1, 0x41, 2}
 	want := bytes.Clone(payload)
-	frame := session.videoFrame(payload, ScrcpyFrameHeader{})
+	frame := session.videoFrame(payload, mediaHeader{})
 	if !bytes.Equal(frame.Data, want) || &frame.Data[0] != &payload[0] {
 		t.Fatalf("expected unchanged, owned Annex B bytes, got %x", frame.Data)
 	}

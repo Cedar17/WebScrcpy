@@ -32,7 +32,7 @@ func TestTakeoverPolicy(t *testing.T) {
 
 func TestMediaWireAndOwnership(t *testing.T) {
 	payload := bytes.Repeat([]byte{0x41, 0x42}, 10000)
-	frame := scrcpy.Frame{Data: payload, PTS: 123456, NoDuration: true}
+	frame := scrcpy.Frame{Data: payload, PTS: 123456, ConfigOnly: true}
 	message := tcpMedia(tcpAudio, frame)
 	if &message.data[0] != &payload[0] || message.size() != len(payload)+tcpHeaderSize {
 		t.Fatal("media payload was copied or queue accounting is wrong")

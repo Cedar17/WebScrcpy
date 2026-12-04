@@ -61,6 +61,15 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      - name: Check WebScrcpy product naming
+        run: |
+          # Upstream repository names are retained only in the attribution.
+          if git grep -IinE 'webscreen|webdroid|web[ _-]scrcpy' -- . ':!README.md' ':!ci/signing/webscrcpy.p12.b64' ':!public/static/vendor' ':!scrcpy/bin' ':!.github/workflows/build.yml'; then
+            echo 'Unexpected legacy product name'
+            exit 1
+          fi
+          test "$(grep -icE 'webscreen|webdroid|web[ _-]scrcpy' README.md)" -eq 1
+
       - name: Check browser JavaScript
         run: |
           find public -name '*.js' -print0 | xargs -0 -n 1 node --check
@@ -73,6 +82,7 @@ jobs:
 
       - name: Test Go capture and transport
         run: |
+          gofmt -d main.go scrcpy webservice
           go vet ./...
           go test -race ./...
 
@@ -106,7 +116,10 @@ jobs:
         env:
           WEBSCRCPY_KEYSTORE: ${{ runner.temp }}/webscrcpy.p12
         run: |
-          ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon --stacktrace || {
+            find app/build -name 'lint-results-debug.txt' -exec cat {} \\;
+            exit 1
+          }
           cp app/build/outputs/apk/debug/app-debug.apk WebScrcpy-debug-android-arm64.apk
 
       - name: Verify APK metadata and compression
