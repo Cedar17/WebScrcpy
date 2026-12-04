@@ -175,3 +175,76 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
     windowEvents.get('webscrcpy-control-closed')();
     assert.equal(toggle.classList.contains('active'), false);
 });
+
+test('UHID mouse preserves excess movement and releases on pointer-lock loss', async () => {
+    const videoEvents = new Map(), documentEvents = new Map(), frames = new Map(), reports = [];
+    const buttonEvents = new Map();
+    let id = 0, destroyed = 0;
+    const remoteVideo = {addEventListener: (type, fn) => videoEvents.set(type, fn)};
+    const toggle = {
+        classList: {add() {}, remove() {}},
+        setAttribute() {},
+        addEventListener: (type, fn) => buttonEvents.set(type, fn)
+    };
+    const document = {getElementById: () => toggle, addEventListener: (type, fn) => documentEvents.set(type, fn)};
+    const mouse = await runModule('public/static/capabilities/uhid_mouse.js', {
+        document, window: {addEventListener() {}},
+        requestAnimationFrame: fn => { frames.set(++id, fn); return id; },
+        cancelAnimationFrame: id => frames.delete(id)
+    }, {
+        '../connect.js': {
+            createUHIDDevice: () => true, destroyUHIDDevice: () => { destroyed++; },
+            sendControlMessage: report => { reports.push(Array.from(report)); return true; },
+            uhidInput: (_, report) => report
+        },
+        '../viewport.js': {
+            remoteVideo, requestPointerLock: async () => { document.pointerLockElement = remoteVideo; },
+            exitPointerLock: () => { document.pointerLockElement = null; }
+        }
+    });
+    buttonEvents.get('click')();
+    assert.equal(mouse.isUHIDMouseEnabled, true);
+    videoEvents.get('mousemove')({movementX: 300, movementY: 0});
+    while (frames.size) {
+        const [key, fn] = frames.entries().next().value;
+        frames.delete(key);
+        fn();
+    }
+    assert.deepEqual(reports.map(report => report[1]), [127, 127, 46]);
+    document.pointerLockElement = null;
+    documentEvents.get('pointerlockchange')();
+    assert.equal(mouse.isUHIDMouseEnabled, false);
+    assert.equal(destroyed, 1);
+    assert.deepEqual(reports.at(-1), [0, 0, 0, 0, 0]);
+});
+
+test('UHID volume taps are serialized instead of overlapping releases', async () => {
+    const reports = [], channel = {};
+    const volume = await runModule('public/static/capabilities/uhid_volume.js', {
+        setTimeout: fn => setTimeout(fn, 0)
+    }, {'../connect.js': {
+        controlReady: () => true, controlSocket: () => channel,
+        createUHIDDevice: () => true,
+        sendControlMessage: report => { reports.push(report[0]); return true; },
+        uhidInput: (_, report) => report
+    }});
+    assert.equal(volume.uhidVolumePress('up'), true);
+    assert.equal(volume.uhidVolumePress('down'), true);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(reports, [1, 0, 2, 0]);
+});
+
+test('invalid persisted settings cannot override typed capture defaults', async () => {
+    const config = await runModule('public/static/stream-config.js', {
+        localStorage: {getItem: () => JSON.stringify({
+            av_sync: 'true', capture: {audio: 'false', control: false, video_codec: 'bad', max_fps: -2, max_size: 1920}
+        })}
+    }, {});
+    const value = config.loadStreamConfig();
+    assert.equal(value.av_sync, false);
+    assert.equal(value.capture.audio, undefined);
+    assert.equal(value.capture.control, false);
+    assert.equal(value.capture.video_codec, undefined);
+    assert.equal(value.capture.max_fps, undefined);
+    assert.equal(value.capture.max_size, 1920);
+});

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -51,8 +52,12 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 		}
 	}()
 	audio := plan.audio
-	if audio {
-		if encoders := localEncoders(); encoders.known && !encoders.opus {
+	if audio || plan.encoder.Name != "" {
+		encoders := localEncoders()
+		if plan.encoder.Name != "" && len(encoders.video) > 0 && !slices.Contains(encoders.video, plan.encoder) {
+			return nil, fmt.Errorf("encoder %q does not support %s", plan.encoder.Name, plan.encoder.Codec)
+		}
+		if audio && encoders.known && !encoders.opus {
 			audio = false
 			s.info.Warning = "Device does not support Opus audio encoding; audio disabled."
 		}

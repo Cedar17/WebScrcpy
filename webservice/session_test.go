@@ -118,3 +118,19 @@ func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
 		t.Fatalf("expected authenticated request to reach config validation: %v, %v", response, err)
 	}
 }
+
+func TestQueueCongestionCancelsSession(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	s := &streamSession{ctx: ctx, cancel: cancel, queue: make(chan streamMessage, 1)}
+	frame := tcpMedia(tcpVideo, scrcpy.Frame{Data: make([]byte, 20*1024*1024)})
+	if !s.enqueue(frame) {
+		t.Fatal("valid maximum-sized video packet rejected")
+	}
+	if s.enqueue(tcpMedia(tcpAudio, scrcpy.Frame{Data: []byte{1}})) || ctx.Err() == nil {
+		t.Fatal("full queue did not terminate the session")
+	}
+	if s.bytes.Load() != int64(frame.size()) {
+		t.Fatalf("incorrect queue accounting: %d", s.bytes.Load())
+	}
+}

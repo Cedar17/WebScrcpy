@@ -72,6 +72,7 @@ type CapturePlan struct {
 	audio   bool
 	control bool
 	fps     uint32
+	encoder VideoEncoder
 }
 
 func (c CaptureConfig) Prepare() (CapturePlan, error) {
@@ -106,5 +107,8 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	if c.NewDisplay {
 		args = append(args, fmt.Sprintf("new_display=%s/%d", c.Resolution, c.MaxFPS))
 	}
-	return CapturePlan{scid: scid, args: args, audio: c.Audio, control: c.Control, fps: uint32(c.MaxFPS)}, nil
+	return CapturePlan{
+		scid: scid, args: args, audio: c.Audio, control: c.Control, fps: uint32(c.MaxFPS),
+		encoder: VideoEncoder{Name: c.VideoEncoder, Codec: c.VideoCodec},
+	}, nil
 }
