@@ -12,14 +12,12 @@ const stream = document.getElementById('startStream');
 const configError = document.getElementById('configError');
 const captureForm = document.getElementById('captureSettings');
 const playbackForm = document.getElementById('playbackSettings');
-let defaults,
-    config,
-    videoEncoders = [];
+let device, config;
 const codecInput = captureForm.elements.video_codec;
 const encoderInput = captureForm.elements.video_encoder;
 
 function filterEncoders(selected = encoderInput.value) {
-    const names = videoEncoders
+    const names = device.encoders
         .filter((encoder) => encoder.codec === codecInput.value)
         .map((encoder) => encoder.name);
     encoderInput.replaceChildren(
@@ -29,14 +27,17 @@ function filterEncoders(selected = encoderInput.value) {
     encoderInput.value = names.includes(selected) ? selected : '';
 }
 codecInput.addEventListener('change', () => filterEncoders());
+function updateResolution() {
+    document.getElementById('resolutionSetting').hidden = !captureForm.elements.new_display.checked;
+}
+captureForm.elements.new_display.addEventListener('change', updateResolution);
 
 stream.onclick = () => location.assign('/screen');
 configError.onclick = loadLocalDevice;
-for (const form of [captureForm, playbackForm]) form.onsubmit = (event) => event.preventDefault();
 
 function renderBadges() {
-    const values = {...defaults, ...config.capture};
-    const badges = ['audio', 'control', 'video_codec', 'video_encoder', 'video_bit_rate'].flatMap(
+    const values = {...device.defaults, ...config.capture};
+    const badges = ['audio', 'control', 'video_codec', 'video_encoder', 'video_bit_rate_kbps'].flatMap(
         (name) => {
             const value = values[name];
             if (value === undefined || value === '') return [];
@@ -46,7 +47,8 @@ function renderBadges() {
                 badge.dataset.i18n = name;
                 badge.textContent = i18n.t(name);
                 badge.classList.toggle('inactive', !value);
-            } else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
+            } else if (name === 'video_bit_rate_kbps') badge.textContent = `${value / 1000} Mbps`;
+            else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
             return [badge];
         },
     );
@@ -77,10 +79,11 @@ settings.onclick = () => {
     fillForm(captureForm, {...defaults, ...config.capture});
     filterEncoders(config.capture.video_encoder);
     fillForm(playbackForm, config);
+    updateResolution();
     dialog.showModal();
 };
-document.getElementById('saveSettings').onclick = () => {
-    if (!captureForm.reportValidity() || !playbackForm.reportValidity()) return;
+document.getElementById('configForm').onsubmit = (event) => {
+    event.preventDefault();
     const next = {...readForm(playbackForm), capture: readForm(captureForm)};
     if (!saveStreamConfig(next)) {
         alert(i18n.t('storage_error'));
@@ -100,17 +103,15 @@ async function loadLocalDevice() {
         const response = await fetch('/api/local');
         if (response.status === 401) return location.replace('/unlock');
         if (!response.ok) throw new Error(response.status);
-        const device = await response.json();
-        defaults = device.defaults;
-        videoEncoders = device.encoders;
+        device = await response.json();
         delete deviceName.dataset.i18n;
         deviceName.textContent = deviceName.title = device.name;
         config = loadStreamConfig();
-        const codec = config.capture.video_codec || defaults.video_codec;
+        const codec = config.capture.video_codec || device.defaults.video_codec;
         if (
             config.capture.video_encoder &&
-            videoEncoders.length &&
-            !videoEncoders.some(
+            device.encoders.length &&
+            !device.encoders.some(
                 (encoder) =>
                     encoder.codec === codec && encoder.name === config.capture.video_encoder,
             )

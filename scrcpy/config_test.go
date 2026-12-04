@@ -23,10 +23,10 @@ func TestCaptureConfig(t *testing.T) {
 			t.Fatalf("missing %s in %v", arg, plan.args)
 		}
 	}
-	for _, value := range []string{"-1", "0", "999999999999999999G", "abc", "3.5M"} {
-		config.VideoBitrate = value
+	for _, value := range []int{-1, 0, 2147484} {
+		config.VideoBitrateKbps = value
 		if _, err := config.Prepare(); err == nil {
-			t.Fatalf("accepted invalid bitrate %q", value)
+			t.Fatalf("accepted invalid bitrate %d", value)
 		}
 	}
 }

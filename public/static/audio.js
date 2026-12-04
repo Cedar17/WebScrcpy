@@ -119,10 +119,7 @@ export class AudioPlayer {
         this.last = -1;
         this.lastDuration = 20;
         this.closed = false;
-        this.audio = document.createElement('audio');
-        this.audio.autoplay = true;
-        this.audio.style.display = 'none';
-        document.body.appendChild(this.audio);
+        this.audio = document.getElementById('remoteAudio');
         this.media = new MediaSource();
         this.url = URL.createObjectURL(this.media);
         this.audio.src = this.url;
@@ -212,7 +209,6 @@ export class AudioPlayer {
         this.audio.pause();
         this.audio.removeAttribute('src');
         this.audio.load();
-        this.audio.remove();
         URL.revokeObjectURL(this.url);
         this.queue.length = 0;
         this.queuedBytes = 0;

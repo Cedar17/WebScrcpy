@@ -152,7 +152,7 @@ export function start(takeover = true) {
                     failSession(s, i18n.t('video_codec_unavailable'), false);
                     return;
                 }
-                s.player = new VideoPlayer(video, meta, config, {
+                s.player = new VideoPlayer(video, meta, {
                     ready: () => {
                         if (current !== s) return;
                         setControlAvailable(s.canControl);
@@ -189,7 +189,7 @@ export function start(takeover = true) {
     s.watchdog = setInterval(() => {
         if (current !== s) return;
         // Allow takeover cleanup, codec discovery, socket startup and first frame.
-        if ((!s.player?.firstFrame || !s.player?.ready) && Date.now() - s.opened > 35000) {
+        if ((!s.player?.ready || !video.videoWidth) && Date.now() - s.opened > 35000) {
             failSession(s, i18n.t('video_start_failed'));
             return;
         }
@@ -217,9 +217,7 @@ export function controlReady() {
 }
 
 function setControlAvailable(available) {
-    document.querySelectorAll('.feature-control').forEach((element) => {
-        element.hidden = !available;
-    });
+    document.getElementById('controlActions').hidden = !available;
     window.dispatchEvent(
         new Event(available ? 'webscrcpy-control-open' : 'webscrcpy-control-closed'),
     );

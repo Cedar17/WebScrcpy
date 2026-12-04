@@ -6,15 +6,14 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strconv"
-	"strings"
 )
 
 const (
 	// Must match the embedded scrcpy server version.
-	scrcpyVersion  = "5.0.1"
-	defaultBitrate = "4M"
-	defaultMaxSize = 3840
-	defaultMaxFPS  = 120
+	scrcpyVersion      = "5.0.1"
+	defaultBitrateKbps = 4000
+	defaultMaxSize     = 3840
+	defaultMaxFPS      = 120
 )
 
 //go:embed bin/scrcpy-server-v5.0.1
@@ -25,7 +24,7 @@ type CaptureConfig struct {
 	Control           bool   `json:"control"`
 	VideoCodec        string `json:"video_codec"`
 	VideoEncoder      string `json:"video_encoder"`
-	VideoBitrate      string `json:"video_bit_rate"`
+	VideoBitrateKbps  int    `json:"video_bit_rate_kbps"`
 	VideoCodecOptions string `json:"video_codec_options"`
 	MaxSize           int    `json:"max_size"`
 	MaxFPS            int    `json:"max_fps"`
@@ -34,32 +33,7 @@ type CaptureConfig struct {
 }
 
 func DefaultCaptureConfig() CaptureConfig {
-	return CaptureConfig{Audio: true, Control: true, VideoCodec: "h264", VideoBitrate: defaultBitrate, MaxSize: defaultMaxSize, MaxFPS: defaultMaxFPS}
-}
-
-func parseBitrate(value string) (int64, error) {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		value = defaultBitrate
-	}
-	multiplier := int64(1)
-	switch value[len(value)-1] {
-	case 'k', 'K':
-		multiplier = 1000
-	case 'm', 'M':
-		multiplier = 1000000
-	case 'g', 'G':
-		multiplier = 1000000000
-	}
-	number := value
-	if multiplier != 1 {
-		number = value[:len(value)-1]
-	}
-	n, err := strconv.ParseInt(number, 10, 64)
-	if err != nil || n <= 0 || n > 2147483647/multiplier {
-		return 0, fmt.Errorf("invalid video bitrate %q", value)
-	}
-	return n * multiplier, nil
+	return CaptureConfig{Audio: true, Control: true, VideoCodec: "h264", VideoBitrateKbps: defaultBitrateKbps, MaxSize: defaultMaxSize, MaxFPS: defaultMaxFPS}
 }
 
 type CapturePlan struct {
@@ -78,9 +52,8 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	if c.MaxSize < 0 || c.MaxFPS < 0 || c.MaxSize > 65535 || c.MaxFPS > 2147483647 {
 		return CapturePlan{}, fmt.Errorf("max size or FPS outside supported range")
 	}
-	bitrate, err := parseBitrate(c.VideoBitrate)
-	if err != nil {
-		return CapturePlan{}, err
+	if c.VideoBitrateKbps <= 0 || c.VideoBitrateKbps > 2147483 {
+		return CapturePlan{}, fmt.Errorf("invalid video bitrate: %d kbps", c.VideoBitrateKbps)
 	}
 	var id [4]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -91,7 +64,7 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 		"audio_codec=opus", "scid=" + scid, "video=true", "cleanup=true", "log_level=info",
 		"tunnel_forward=true", "send_dummy_byte=false",
 		"control=" + strconv.FormatBool(c.Control),
-		"video_codec=" + c.VideoCodec, "video_bit_rate=" + strconv.FormatInt(bitrate, 10),
+		"video_codec=" + c.VideoCodec, "video_bit_rate=" + strconv.Itoa(c.VideoBitrateKbps*1000),
 		"max_size=" + strconv.Itoa(c.MaxSize), "max_fps=" + strconv.Itoa(c.MaxFPS),
 	}
 	if c.VideoEncoder != "" {

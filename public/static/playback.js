@@ -36,7 +36,7 @@ export function codecSupported(codec) {
 }
 
 export class VideoPlayer {
-    constructor(video, meta, config, callbacks) {
+    constructor(video, meta, callbacks) {
         if (
             !Number.isFinite(meta.fps) ||
             meta.fps <= 0 ||
@@ -46,14 +46,11 @@ export class VideoPlayer {
             throw new Error('Invalid video metadata');
         }
         this.video = video;
-        this.avSync = config.av_sync;
         this.fps = meta.fps;
         this.queueLimit = meta.max_video_packet_bytes * 2;
         this.queue = [];
         this.queueBytes = 0;
         this.lastPTS = null;
-        this.lastArrival = null;
-        this.firstFrame = false;
         this.ready = false;
         this.closed = false;
         this.muxer = new JMuxer({
@@ -62,7 +59,7 @@ export class VideoPlayer {
             videoCodec: meta.video_codec === 'h265' ? 'H265' : 'H264',
             fps: this.fps,
             flushingTime: 0,
-            maxDelay: 60000,
+            maxDelay: Infinity, // The shared live-buffer policy owns latency.
             clearBuffer: true,
             onReady: () => {
                 if (this.closed) return;
@@ -83,24 +80,11 @@ export class VideoPlayer {
 
     feed(payload, pts) {
         if (this.closed) return;
-        const arrival = performance.now();
         const nominal = 1000 / this.fps;
         let duration = this.lastPTS === null ? nominal : (pts - this.lastPTS) / 1000;
-        const idle = this.lastArrival === null ? 0 : arrival - this.lastArrival;
         this.lastPTS = pts;
-        this.lastArrival = arrival;
         // Do not turn a static screen's long timestamp gap into buffered video.
-        if (
-            duration <= 0 ||
-            duration > Math.max(120, 4 * nominal) ||
-            idle > Math.max(120, 4 * nominal)
-        ) {
-            duration = nominal;
-        }
-        duration = Math.min(
-            duration,
-            this.avSync ? Math.max(120, nominal) : Math.max(40, 2 * nominal),
-        );
+        if (duration <= 0 || duration > Math.max(120, 4 * nominal)) duration = nominal;
         const item = {
             video: payload,
             duration: Math.max(1, Math.round(duration)),
@@ -114,7 +98,6 @@ export class VideoPlayer {
             }
             this.queue.push(item);
         }
-        this.firstFrame = true;
     }
 
     catchUp(policy) {

@@ -38,7 +38,7 @@ CI version codes use `1000000 + GITHUB_RUN_NUMBER`, independent of branch commit
 
 Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
 
-The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use a fixed HTML form backed by typed server defaults.
+The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use one native HTML form backed by typed server defaults; video bitrate is entered in kbps.
 
 Video playback uses [JMuxer 2.1.4](https://github.com/samirkumardas/jmuxer) with the [local SourceBuffer queue-drain fix](https://github.com/Cedar17/WebScrcpy/commit/ecfcb06a5b6bb430d14ef4fde235c2f87cd65f0a); audio uses Opus/WebM. The audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
 

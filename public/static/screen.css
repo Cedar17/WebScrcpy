@@ -42,7 +42,11 @@ body {
     scrollbar-width: thin;
 }
 
-.control-btn {
+#controlActions {
+    display: contents;
+}
+
+.controls-container :is(button, a) {
     inline-size: var(--control-size);
     aspect-ratio: 1;
     flex: none;
@@ -56,26 +60,26 @@ body {
     cursor: pointer;
 }
 
-.control-btn svg {
+.controls-container :is(button, a) svg {
     inline-size: 55%;
     block-size: auto;
 }
-.control-btn:focus-visible {
+.controls-container :is(button, a):focus-visible {
     outline-offset: -0.125em;
 }
-.control-btn.primary,
-.control-btn.active {
+.controls-container :is(button, a).primary,
+.controls-container :is(button, a).active {
     background: var(--secondary);
     color: var(--on-secondary);
 }
-.control-btn:hover:not(:disabled) {
+.controls-container :is(button, a):hover:not(:disabled) {
     filter: brightness(1.15);
 }
 .separator {
     inline-size: 100%;
     border-block-start: thin solid var(--outline);
 }
-a.control-btn {
+.controls-container a {
     text-decoration: none;
 }
 

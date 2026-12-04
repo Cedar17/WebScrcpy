@@ -8,14 +8,16 @@ function validatedCapture(value) {
         if (['audio', 'control', 'new_display'].includes(key) && typeof item === 'boolean')
             capture[key] = item;
         if (
-            ['video_encoder', 'video_bit_rate', 'video_codec_options', 'resolution'].includes(
-                key,
-            ) &&
+            ['video_encoder', 'video_codec_options', 'resolution'].includes(key) &&
             typeof item === 'string'
         )
             capture[key] = item;
         if (key === 'video_codec' && ['h264', 'h265'].includes(item)) capture[key] = item;
-        if (['max_size', 'max_fps'].includes(key) && Number.isSafeInteger(item) && item >= 0)
+        if (
+            ['max_size', 'max_fps', 'video_bit_rate_kbps'].includes(key) &&
+            Number.isSafeInteger(item) &&
+            item >= 0
+        )
             capture[key] = item;
     }
     return capture;

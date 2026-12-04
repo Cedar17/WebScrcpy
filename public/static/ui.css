@@ -251,7 +251,6 @@ dialog::backdrop {
     font-size: 1.25rem;
     font-weight: 500;
 }
-.dialog-heading p,
 .setting-label,
 .setting-hint {
     color: var(--muted);
@@ -270,7 +269,9 @@ dialog::backdrop {
     border-radius: 1rem;
     background: var(--field);
     padding: 1rem;
-    margin-bottom: 0.75rem;
+    margin: 0 0 0.75rem;
+    border: 0;
+    min-inline-size: 0;
 }
 .setting-row {
     display: grid;
