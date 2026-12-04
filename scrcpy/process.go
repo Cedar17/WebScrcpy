@@ -192,8 +192,11 @@ func localEncoders() encoderList {
 		output, err = cmd.CombinedOutput()
 		if err == nil {
 			list := parseEncoderList(string(output))
-			cachedEncoders = &list
-			return list
+			if list.known || len(list.video) != 0 {
+				cachedEncoders = &list
+				return list
+			}
+			err = fmt.Errorf("empty encoder list")
 		}
 	}
 	log.Printf("[scrcpy] could not enumerate device encoders: %v", err)

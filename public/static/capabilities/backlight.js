@@ -10,11 +10,13 @@ import {showToast} from '../viewport.js';
 const btn = document.getElementById('backlightToggleBtn');
 
 let screenOff = false;
+let recoveryPending = false;
 
 function updateButton() {
-    btn.classList.toggle('active', screenOff);
-    btn.setAttribute('aria-pressed', String(screenOff));
-    btn.dataset.i18nTitle = screenOff ? 'screen_restore' : 'screen_off';
+    const restore = screenOff || recoveryPending;
+    btn.classList.toggle('active', restore);
+    btn.setAttribute('aria-pressed', String(restore));
+    btn.dataset.i18nTitle = restore ? 'screen_restore' : 'screen_off';
     const label = i18n.t(btn.dataset.i18nTitle);
     btn.title = label;
     btn.setAttribute('aria-label', label);
@@ -22,22 +24,23 @@ function updateButton() {
 
 updateButton();
 btn.addEventListener('click', () => {
-    if (sendControlMessage(JSON.stringify({backlight_off: !screenOff}))) {
+    if (sendControlMessage(JSON.stringify({backlight_off: !screenOff && !recoveryPending}))) {
         btn.disabled = true;
     }
 });
 window.addEventListener('webscrcpy-backlight', ({detail}) => {
     btn.disabled = false;
+    screenOff = detail.backlight_off === true;
+    recoveryPending = detail.backlight_pending === true;
+    updateButton();
     if (detail.backlight_error) {
         showToast(i18n.t('screen_toggle_error', {message: detail.backlight_error}), 4000);
         return;
     }
-    screenOff = detail.backlight_off;
-    updateButton();
     showToast(i18n.t(screenOff ? 'screen_off_done' : 'screen_on_done'), 3000);
 });
 window.addEventListener('webscrcpy-control-closed', () => {
     btn.disabled = false;
-    screenOff = false;
+    screenOff = recoveryPending = false;
     updateButton();
 });

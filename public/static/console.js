@@ -74,11 +74,12 @@ settings.onclick = () => {
 };
 document.getElementById('saveSettings').onclick = () => {
     if (!captureForm.reportValidity() || !playbackForm.reportValidity()) return;
-    config = {...readForm(playbackForm), capture: readForm(captureForm)};
-    if (!saveStreamConfig(config)) {
+    const next = {...readForm(playbackForm), capture: readForm(captureForm)};
+    if (!saveStreamConfig(next)) {
         alert(i18n.t('storage_error'));
         return;
     }
+    config = next;
     renderBadges();
     dialog.close();
 };

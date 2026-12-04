@@ -278,11 +278,16 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = capture.KeyFrameRequest()
-	ready <- capture
 	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 	if conn.WriteJSON(capture.Info()) != nil {
 		return
 	}
+	if capture.Info().Control && len(wm.backlight.saved) != 0 {
+		if conn.WriteJSON(map[string]any{"backlight_off": wm.backlight.isOff, "backlight_pending": true, "backlight_error": "brightness recovery pending"}) != nil {
+			return
+		}
+	}
+	ready <- capture
 	capture.Run(
 		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpVideo, frame)) },
 		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpAudio, frame)) },
@@ -317,12 +322,13 @@ func (wm *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 			if json.Unmarshal(data, &req) != nil || req.Backlight == nil || !capture.Info().Control {
 				continue
 			}
-			off := *req.Backlight
-			if err := wm.backlight.setOff(off); err != nil {
-				s.enqueue(tcpJSON(map[string]string{"backlight_error": err.Error()}))
-			} else {
-				s.enqueue(tcpJSON(map[string]bool{"backlight_off": off}))
+			err := wm.backlight.setOff(*req.Backlight)
+			reply := map[string]any{"backlight_off": wm.backlight.isOff}
+			if err != nil {
+				reply["backlight_error"] = err.Error()
+				reply["backlight_pending"] = len(wm.backlight.saved) != 0 && !wm.backlight.isOff
 			}
+			s.enqueue(tcpJSON(reply))
 		}
 	}
 }

@@ -114,4 +114,3 @@ func (s *Session) readControl(clipboard func(string) bool) {
 		}
 	}
 }
-
