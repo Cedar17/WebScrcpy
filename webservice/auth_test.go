@@ -10,7 +10,7 @@ import (
 )
 
 func TestPINSession(t *testing.T) {
-	wm := New(fstest.MapFS{"console.html": &fstest.MapFile{Data: []byte("console")}}, "012345")
+	wm := New(fstest.MapFS{"console.html": &fstest.MapFile{Data: []byte("console")}}, "012345", "")
 	defer wm.Close()
 	request := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -44,7 +44,10 @@ func TestPINSession(t *testing.T) {
 		t.Fatalf("expired session: %d", w.Code)
 	}
 	for i := 0; i < 5; i++ {
-		request("POST", "/api/unlock", `{"pin":"999999"}`, nil)
+		w := request("POST", "/api/unlock", `{"pin":"999999"}`, nil)
+		if strings.TrimSpace(w.Body.String()) != `{"result":"failed"}` {
+			t.Fatalf("unlock failure exposed extra details: %s", w.Body.String())
+		}
 	}
 	if w := request("POST", "/api/unlock", `{"pin":"012345"}`, nil); len(w.Result().Cookies()) != 0 {
 		t.Fatal("accepted PIN during lockout")

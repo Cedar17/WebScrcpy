@@ -67,8 +67,8 @@ body {
     outline-offset: -0.125em;
 }
 .control-btn.primary {
-    background: var(--primary);
-    color: var(--on-primary);
+    background: var(--secondary);
+    color: var(--on-secondary);
 }
 .control-btn.primary:hover:not(:disabled) {
     opacity: 0.9;

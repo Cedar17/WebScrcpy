@@ -26,7 +26,7 @@ type Server struct {
 	attempts  map[string]unlockAttempt
 }
 
-func New(staticFS fs.FS, pin string) *Server {
+func New(staticFS fs.FS, pin, palette string) *Server {
 	srv := &Server{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
 	srv.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
 	if err := srv.backlight.recover(); err != nil {
@@ -34,6 +34,11 @@ func New(staticFS fs.FS, pin string) *Server {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(staticFS))
+	theme := themeCSS(palette)
+	mux.HandleFunc("GET /static/theme.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		fmt.Fprint(w, theme)
+	})
 	page := func(name string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, staticFS, name)

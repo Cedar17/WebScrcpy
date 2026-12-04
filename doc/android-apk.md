@@ -15,7 +15,7 @@
 
 内嵌 scrcpy-server 5.0.1 经 app_process 在本机启动，通过抽象 Unix socket 与 Go 服务通信。浏览器通过同源 /screen/ws WebSocket 交换视频、音频和控制消息，采用 JMuxer 2.1.4/MSE（含本地队列修复）与 WebM/Opus。音画延迟对齐选项控制缓冲延迟，不是逐帧时间戳同步。保留原有低延迟策略及 UHID 键盘、鼠标和音量键；不再支持游戏手柄。
 
-HTTP/WS 默认不加密，PIN 不替代 TLS；仅在可信私网或安全 VPN 使用，不直接暴露公网。网页资源均由 APK 内置服务提供，无需访问 CDN。
+HTTP/WS 默认不加密，PIN 不替代 TLS；仅在可信私网或安全 VPN 使用，不直接暴露公网。网页资源均由 APK 内置服务提供，无需访问 CDN。网页仅保留中英文，统一使用 Android 服务启动时解析的系统动态色（Android 12+），修改壁纸取色后重启服务即可更新。
 
 构建见 [README](../README.md)。应用包名为 `io.github.cedar17.webscrcpy`。从 1.4 升级时，先停止服务并卸载旧版。公开固定 CI 签名仅供测试；正式分发须使用私有签名，迁移签名需卸载旧包。
 

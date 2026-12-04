@@ -83,8 +83,12 @@ class WebScrcpyService : Service() {
             val work = RootShell.shellQuote(RootShell.WORK_DIR)
             val source = RootShell.shellQuote(binary.absolutePath)
             val target = RootShell.shellQuote(remote)
+            val palette = listOf(
+                R.color.bg, R.color.card, R.color.card_stroke, R.color.accent,
+                R.color.accent_dim, R.color.text_primary, R.color.text_secondary, R.color.status_error
+            ).joinToString(",") { (getColor(it) and 0xFFFFFF).toString(16).padStart(6, '0') }
             val command = "mkdir -p $work && cp -f $source $target && chmod 755 $target && " +
-                "exec $target -port $SERVER_PORT -pin $pin"
+                "exec $target -port $SERVER_PORT -pin $pin -theme ${RootShell.shellQuote(palette)}"
             ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
             val process = RootShell.start(command)
             kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy log") {

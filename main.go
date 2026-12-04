@@ -24,6 +24,7 @@ func main() {
 	host := flag.String("host", "0.0.0.0", "host to bind the server to")
 	port := flag.Int("port", 0, "server port (required)")
 	pin := flag.String("pin", "", "initial PIN for web access")
+	theme := flag.String("theme", "", "Android theme palette (RGB hex values)")
 	flag.Parse()
 	if *port < 1 || *port > 65535 {
 		log.Fatal("A valid -port is required")
@@ -43,7 +44,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	handler := webservice.New(pub, *pin)
+	handler := webservice.New(pub, *pin, *theme)
 	server := &http.Server{
 		Addr: net.JoinHostPort(*host, strconv.Itoa(*port)), Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second,

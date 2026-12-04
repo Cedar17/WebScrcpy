@@ -26,17 +26,13 @@ async function runModule(path, globals, imports) {
     return module.namespace;
 }
 
-test('PIN keypad and keyboard share submission and respect the lockout', async () => {
+test('PIN keypad and keyboard submit without attempt counters or countdowns', async () => {
     const listeners = new Map(),
         requests = [];
     const controls = {};
-    const pin = {value: '', focus() {}};
-    const status = {dataset: {}, classList: {toggle() {}}};
-    let submission,
-        finishRequest,
-        tick,
-        now = 0,
-        destination;
+    const pin = {value: '', focus() {}, setAttribute() {}};
+    const button = {dataset: {}, classList: {toggle() {}}};
+    let submission, finishRequest, destination;
     const form = {
         requestSubmit() {
             submission = listeners.get('unlockForm:submit')({preventDefault() {}});
@@ -47,8 +43,7 @@ test('PIN keypad and keyboard share submission and respect the lockout', async (
         pin,
         pinControls: controls,
         pinKeypad: {},
-        'status-text': status,
-        forgotPin: {},
+        unlockButton: button,
     };
     for (const [id, element] of Object.entries(elements)) {
         element.addEventListener = (type, listener) => listeners.set(id + ':' + type, listener);
@@ -68,14 +63,6 @@ test('PIN keypad and keyboard share submission and respect the lockout', async (
                     destination = url;
                 },
             },
-            performance: {now: () => now},
-            setInterval: (fn) => {
-                tick = fn;
-                return 1;
-            },
-            clearInterval() {
-                tick = undefined;
-            },
         },
         {'./i18n.js': {i18n: {t: (key) => key}}},
     );
@@ -91,23 +78,16 @@ test('PIN keypad and keyboard share submission and respect the lockout', async (
     assert.deepEqual(requests, ['012345']);
     assert.equal(controls.disabled, true);
     tap('6');
-    finishRequest({
-        headers: {get: () => 'Fri, 04 Dec 2026 10:00:00 GMT'},
-        json: () => ({result: 'failed', leftTries: 0, lockUntil: '2026-12-04T10:00:02Z'}),
-    });
+    finishRequest({ok: true, json: () => ({result: 'failed'})});
     await submission;
-    assert.equal(status.textContent, 'unlock_retry_seconds');
-    tap('backspace');
-    assert.equal(pin.value, '012345');
-    now = 2000;
-    tick();
+    assert.equal(button.textContent, 'unlock_failed');
     assert.equal(controls.disabled, false);
     assert.equal(pin.value, '');
 
     pin.value = '1a23456';
     listeners.get('pin:input')();
     assert.deepEqual(requests, ['012345', '123456']);
-    finishRequest({json: () => ({result: 'success'})});
+    finishRequest({ok: true, json: () => ({result: 'success'})});
     await submission;
     assert.equal(destination, '/');
 });

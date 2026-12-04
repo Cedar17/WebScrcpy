@@ -86,9 +86,7 @@ func (srv *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 			srv.attempts[ip] = attempt
 		}
 		srv.authMu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"result": "failed", "leftTries": 5 - attempt.count, "lockUntil": attempt.until,
-		})
+		writeJSON(w, http.StatusOK, map[string]string{"result": "failed"})
 		return
 	}
 
