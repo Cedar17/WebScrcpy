@@ -92,7 +92,7 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	}
 	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
 	args := []string{
-		"scid=" + scid, "video=true", "cleanup=true", "log_level=info",
+		"audio_codec=opus", "scid=" + scid, "video=true", "cleanup=true", "log_level=info",
 		"tunnel_forward=true", "send_dummy_byte=false",
 		"control=" + strconv.FormatBool(c.Control),
 		"video_codec=" + c.VideoCodec, "video_bit_rate=" + strconv.FormatInt(bitrate, 10),

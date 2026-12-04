@@ -3,13 +3,8 @@ export {uhidInput, createKeyPacket} from './control.js';
 import {i18n} from './i18n.js';
 import {loadStreamConfig} from './stream-config.js';
 import {TCPAudio} from './tcp-audio.js';
+import {VideoPlayer, latencyPolicy, bufferLag, codecSupported} from './playback.js';
 import {remoteVideo, showToast} from './viewport.js';
-// TCP/MSE live playback settings in seconds.
-const tcpLatency = (sync) =>
-    sync
-        ? {target: 0.18, accelerate: 0.3, seek: 0.65, rate: 1.1}
-        : {target: 0.08, accelerate: 0.15, seek: 0.35, rate: 1.15};
-
 // Same-origin WebSocket: original control packets and timestamped media.
 let tcpCurrent = null;
 let tcpRetry = 0;
@@ -43,7 +38,7 @@ function tcpClose() {
     clearInterval(s.watchdog);
     s.socket.onclose = null;
     s.socket.close();
-    if (s.muxer) s.muxer.destroy();
+    s.player?.destroy();
     if (s.audio) s.audio.destroy();
 }
 function tcpRequestKey(s) {
@@ -65,15 +60,6 @@ function tcpFail(s, message, retry = true) {
     tcpClose();
     if (retry) tcpScheduleRetry();
 }
-function tcpCodecSupported(codec) {
-    if (codec === 'h265')
-        return ['hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0', 'hvc1.1.6.L153.B0'].some((c) =>
-            MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"'),
-        );
-    return ['avc1.640033', 'avc1.42E01E', 'avc1.4D401E'].some((c) =>
-        MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"'),
-    );
-}
 export function reconnect() {
     if (tcpStopped) return;
     clearTimeout(tcpReconnect);
@@ -85,12 +71,12 @@ export function reconnect() {
 
 export function start(takeover = true) {
     if (tcpStopped || tcpCurrent) return;
-    if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
+    if (!window.MediaSource || !window.JMuxer || !codecSupported('h264')) {
         showToast(i18n.t('h264_unavailable'), 5000);
         return;
     }
     const config = loadStreamConfig();
-    if (config.capture.video_codec === 'h265' && !tcpCodecSupported('h265')) {
+    if (config.capture.video_codec === 'h265' && !codecSupported('h265')) {
         config.capture.video_codec = 'h264';
         delete config.capture.video_encoder;
         showToast(i18n.t('h265_fallback'), 3000);
@@ -102,16 +88,11 @@ export function start(takeover = true) {
     socket.binaryType = 'arraybuffer';
     const s = {
         socket,
-        muxer: null,
+        player: null,
         audio: null,
         ready: false,
-        lastPTS: null,
-        lastArrival: null,
-        queue: [],
-        queueBytes: 0,
         opened: Date.now(),
         watchdog: null,
-        firstFrame: false,
         uhid: new Set(),
     };
     tcpCurrent = s;
@@ -125,6 +106,10 @@ export function start(takeover = true) {
             tcpFail(s, i18n.t('session_replaced'), false);
             return;
         }
+        if (event.code === 4002) {
+            tcpFail(s, i18n.t('stream_congested'));
+            return;
+        }
         if (event.code === 4401) {
             tcpStopped = true;
             tcpClose();
@@ -133,40 +118,6 @@ export function start(takeover = true) {
         }
         tcpFail(s, i18n.t('connection_disconnected'));
     };
-    function feedVideo(payload, pts) {
-        const arrival = performance.now();
-        const stamp = config.use_local_timestamp ? arrival * 1000 : pts;
-        const fps = s.fps;
-        let duration = s.lastPTS === null ? 1000 / fps : (stamp - s.lastPTS) / 1000;
-        s.lastPTS = stamp;
-        // A static screen can have very large PTS gaps; do not create seconds of buffered video.
-        const nominal = 1000 / fps;
-        const idle = s.lastArrival === null ? 0 : arrival - s.lastArrival;
-        s.lastArrival = arrival;
-        if (
-            duration <= 0 ||
-            duration > Math.max(120, 4 * nominal) ||
-            idle > Math.max(120, 4 * nominal)
-        )
-            duration = nominal;
-        duration = Math.min(
-            duration,
-            config.av_sync ? Math.max(120, nominal) : Math.max(40, 2 * nominal),
-        );
-        duration = Math.max(1, Math.round(duration));
-        const item = {video: payload, duration, isLastVideoFrameComplete: true};
-        if (!s.ready) {
-            s.queueBytes += payload.length;
-            if (s.queueBytes > 16 * 1024 * 1024 || s.queue.length >= 120)
-                throw Error('Video player initialization timed out');
-            s.queue.push(item);
-        } else {
-            s.muxer.feed(item);
-        }
-        s.firstFrame = true;
-        tcpRetry = 0;
-        if (video.paused) video.play().catch(() => {});
-    }
     socket.onmessage = (event) => {
         if (tcpCurrent !== s) return;
         try {
@@ -178,50 +129,35 @@ export function start(takeover = true) {
                     );
                     return;
                 }
-                if (meta.error) {
-                    tcpFail(s, meta.error, false);
+                if (meta.error_code) {
+                    console.warn('[stream]', meta.error);
+                    tcpFail(s, i18n.t(meta.error_code), false);
                     return;
                 }
                 if ('backlight_off' in meta || 'backlight_error' in meta) {
                     window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: meta}));
                     return;
                 }
-                if (!meta.video_codec || s.muxer) return;
+                if (!meta.video_codec || s.player) return;
                 s.canControl = meta.control;
-                s.fps = Math.max(1, Number(meta.fps) || Number(config.capture.max_fps) || 60);
-                if (meta.warning) showToast(meta.warning, 3000);
+                if (meta.warning_code) showToast(i18n.t(meta.warning_code), 3000);
                 const codec = meta.video_codec.toLowerCase();
-                if (!tcpCodecSupported(codec)) {
-                    tcpFail(s, 'Unsupported stream codec: ' + codec, false);
+                if (!codecSupported(codec)) {
+                    tcpFail(s, i18n.t('video_codec_unavailable'), false);
                     return;
                 }
-                s.muxer = new JMuxer({
-                    node: video,
-                    mode: 'video',
-                    videoCodec: codec === 'h265' ? 'H265' : 'H264',
-                    fps: s.fps,
-                    flushingTime: 0,
-                    maxDelay: 60000,
-                    clearBuffer: true,
-                    onReady: () => {
+                s.player = new VideoPlayer(video, meta, config, {
+                    ready: () => {
                         if (tcpCurrent !== s) return;
                         s.ready = true;
                         setControlAvailable(s.canControl);
-                        for (const item of s.queue) s.muxer.feed(item);
-                        s.queue = [];
-                        s.queueBytes = 0;
-                        video.play().catch(() => {});
                     },
-                    onUnsupportedCodec: (codec) =>
-                        tcpFail(s, 'Unsupported video codec: ' + codec, false),
-                    onError: (e) => {
-                        console.warn('[tcp video]', e);
-                        tcpRequestKey(s);
-                    },
+                    unsupported: () => tcpFail(s, i18n.t('video_codec_unavailable'), false),
+                    error: () => tcpRequestKey(s),
                 });
                 if (meta.audio_codec) {
                     if (TCPAudio.supported() && meta.audio_codec === 'opus') {
-                        s.audio = new TCPAudio(config.av_sync, video, (error) => {
+                        s.audio = new TCPAudio((error) => {
                             console.warn('[audio]', error);
                             if (tcpCurrent === s) showToast(i18n.t('audio_unavailable'), 3000);
                         });
@@ -235,37 +171,27 @@ export function start(takeover = true) {
                 new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(2, false),
             );
             const payload = data.subarray(10);
-            if (data[0] === 1 && s.muxer) feedVideo(payload, pts);
+            if (data[0] === 1 && s.player) {
+                s.player.feed(payload, pts);
+                tcpRetry = 0;
+            }
             else if (data[0] === 2 && s.audio) s.audio.feed(payload, pts, !!(data[1] & 1));
         } catch (e) {
             console.error('[tcp]', e);
-            tcpFail(s, e.message);
+            tcpFail(s, i18n.t('stream_failed'));
         }
     };
-    const latency = tcpLatency(config.av_sync);
+    const latency = latencyPolicy(config.av_sync);
     s.watchdog = setInterval(() => {
         if (tcpCurrent !== s) return;
         // Allow takeover cleanup, codec discovery, socket startup and first frame.
-        if ((!s.firstFrame || !s.ready) && Date.now() - s.opened > 35000) {
+        if ((!s.player?.firstFrame || !s.ready) && Date.now() - s.opened > 35000) {
             tcpFail(s, i18n.t('video_start_failed'));
             return;
         }
-        s.audio?.catchUp();
-        if (s.ready && video.buffered.length) {
-            const end = video.buffered.end(video.buffered.length - 1);
-            const lag = end - video.currentTime;
-            const p = latency;
-            if (!video.seeking && lag > p.seek) {
-                video.playbackRate = 1;
-                video.currentTime = Math.max(
-                    video.buffered.start(video.buffered.length - 1),
-                    end - p.target,
-                );
-            } else if (!video.seeking) {
-                const rate = lag > p.accelerate ? p.rate : 1;
-                if (video.playbackRate !== rate) video.playbackRate = rate;
-            }
-        }
+        s.player?.catchUp(latency);
+        const target = config.av_sync ? Math.max(latency.target, bufferLag(video) || 0) : latency.target;
+        s.audio?.catchUp(latency, target);
     }, 100);
 }
 window.addEventListener('pagehide', () => {

@@ -58,13 +58,6 @@ function fillForm(form, values) {
         const value = values[input.name];
         if (input.type === 'checkbox') input.checked = value === true;
         else {
-            if (
-                input.tagName === 'SELECT' &&
-                value &&
-                !Array.from(input.options).some((option) => option.value === value)
-            ) {
-                input.add(new Option(value, value));
-            }
             input.value = value ?? '';
         }
     }
@@ -113,6 +106,11 @@ async function loadLocalDevice() {
         delete deviceName.dataset.i18n;
         deviceName.textContent = deviceName.title = device.name;
         config = loadStreamConfig();
+        const codec = config.capture.video_codec || defaults.video_codec;
+        if (config.capture.video_encoder && videoEncoders.length && !videoEncoders.some((encoder) => encoder.codec === codec && encoder.name === config.capture.video_encoder)) {
+            delete config.capture.video_encoder;
+            saveStreamConfig(config);
+        }
         renderBadges();
         settings.disabled = stream.disabled = false;
     } catch (error) {

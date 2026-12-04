@@ -17,7 +17,8 @@ type StreamInfo struct {
 	FPS        uint32 `json:"fps"`
 	AudioCodec string `json:"audio_codec,omitempty"`
 	Control    bool   `json:"control"`
-	Warning    string `json:"warning,omitempty"`
+	Warning    string `json:"warning_code,omitempty"`
+	MaxPacket  int    `json:"max_video_packet_bytes"`
 }
 
 // Session owns one local scrcpy process and its sockets.
@@ -59,7 +60,7 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 		}
 		if audio && encoders.known && !encoders.opus {
 			audio = false
-			s.info.Warning = "Device does not support Opus audio encoding; audio disabled."
+			s.info.Warning = "audio_unavailable"
 		}
 	}
 	if err := s.ctx.Err(); err != nil {
@@ -117,6 +118,7 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	}
 	s.info.VideoCodec = codec
 	s.info.FPS = plan.fps
+	s.info.MaxPacket = MaxVideoPacketBytes
 	if s.audioConn != nil {
 		codec, err := readCodecID(s.audioConn)
 		if err != nil {
@@ -127,7 +129,7 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 		} else {
 			s.audioConn.Close()
 			s.audioConn = nil
-			s.info.Warning = "Device audio codec is unsupported; audio disabled."
+			s.info.Warning = "audio_unavailable"
 		}
 	}
 	if !stopReadTimeout() {

@@ -1,5 +1,5 @@
 /* Wrap scrcpy Opus packets from the WebSocket in WebM for MSE. */
-'use strict';
+import {catchUp} from './playback.js';
 const mime = 'audio/webm; codecs="opus"';
 const cat = (...parts) => {
     const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -109,10 +109,8 @@ export class TCPAudio {
     static supported() {
         return !!window.MediaSource && MediaSource.isTypeSupported(mime);
     }
-    constructor(sync, video, onError) {
+    constructor(onError) {
         this.onError = onError;
-        this.sync = sync;
-        this.video = video;
         this.queue = [];
         this.queuedBytes = 0;
         this.head = opusHead();
@@ -155,7 +153,7 @@ export class TCPAudio {
         if (this.closed || !packet.length) return;
         // Android MediaCodec may send OpusHead as a separate codec packet.
         if (packet.length >= 19 && String.fromCharCode(...packet.subarray(0, 8)) === 'OpusHead') {
-            if (!this.started) this.head = packet.slice(0, 19);
+            if (!this.started && packet[9] > 0) this.head = packet.slice();
             return;
         }
         if (config) return;
@@ -198,21 +196,8 @@ export class TCPAudio {
             this.fail(e);
         }
     }
-    catchUp() {
-        if (this.closed || this.audio.seeking || !this.audio.buffered.length) return;
-        const end = this.audio.buffered.end(this.audio.buffered.length - 1);
-        const lag = end - this.audio.currentTime;
-        const target =
-            this.sync && this.video.buffered.length
-                ? Math.max(
-                      0.08,
-                      this.video.buffered.end(this.video.buffered.length - 1) -
-                          this.video.currentTime,
-                  )
-                : 0.1;
-        if (lag > target + 0.35)
-            this.audio.currentTime = Math.max(this.audio.buffered.start(0), end - target);
-        else this.audio.playbackRate = lag > target + 0.12 ? 1.08 : 1;
+    catchUp(policy, target) {
+        if (!this.closed) catchUp(this.audio, policy, target);
     }
     fail(error) {
         if (this.closed) return;

@@ -13,7 +13,7 @@
 
 ## 架构与测试
 
-内嵌 scrcpy-server 5.0.1 经 app_process 在本机启动，通过抽象 Unix socket 与 Go 服务通信。浏览器通过同源 /screen/ws WebSocket 交换视频、音频和控制消息，采用 JMuxer/MSE 与 WebM/Opus。保留原有低延迟策略及 UHID 键盘、鼠标和音量键；不再支持游戏手柄。
+内嵌 scrcpy-server 5.0.1 经 app_process 在本机启动，通过抽象 Unix socket 与 Go 服务通信。浏览器通过同源 /screen/ws WebSocket 交换视频、音频和控制消息，采用 JMuxer 2.1.4/MSE（含本地队列修复）与 WebM/Opus。音画延迟对齐选项控制缓冲延迟，不是逐帧时间戳同步。保留原有低延迟策略及 UHID 键盘、鼠标和音量键；不再支持游戏手柄。
 
 HTTP/WS 默认不加密，PIN 不替代 TLS；仅在可信私网或安全 VPN 使用，不直接暴露公网。网页资源均由 APK 内置服务提供，无需访问 CDN。
 

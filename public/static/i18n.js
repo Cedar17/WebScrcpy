@@ -1,5 +1,11 @@
 const translations = {
     en: {
+        invalid_config: 'Invalid capture settings',
+        capture_failed: 'Capture could not start; check device logs',
+        session_busy: 'Another browser owns the session. Reconnect manually to take over.',
+        stream_congested: 'Stream congested; reconnecting',
+        stream_failed: 'Stream failed; reconnecting',
+        video_codec_unavailable: 'Video codec unavailable',
         storage_error: 'Could not save settings',
         copy_from_device: 'Copy from device:',
         clipboard_too_large: 'Clipboard text too large',
@@ -18,7 +24,7 @@ const translations = {
         control: 'Control',
         video_encoder: 'Video Encoder',
         video_bit_rate: 'Video Bitrate',
-        av_sync: 'AV Sync',
+        av_sync: 'Match audio/video latency',
         use_local_timestamp: 'Use Local Timestamp',
         max_fps: 'Max FPS',
         resolution: 'Resolution',
@@ -64,6 +70,12 @@ const translations = {
         unlock_network_error: 'Network error, please try again',
     },
     zh: {
+        invalid_config: '串流参数无效',
+        capture_failed: '捕获启动失败，请检查设备日志',
+        session_busy: '其他浏览器正在控制设备，请手动重连接管',
+        stream_congested: '串流拥塞，正在重连',
+        stream_failed: '串流异常，正在重连',
+        video_codec_unavailable: '浏览器不支持视频编码',
         storage_error: '无法保存设置',
         copy_from_device: '从设备复制：',
         clipboard_too_large: '剪贴板文本过长',
@@ -80,7 +92,7 @@ const translations = {
         configure_subtitle: '设置流传输参数',
         audio: '音频',
         control: '控制',
-        av_sync: '音画同步',
+        av_sync: '音画延迟对齐',
         use_local_timestamp: '使用本地时间戳',
         max_fps: '最大 FPS',
         resolution: '分辨率',
@@ -128,6 +140,12 @@ const translations = {
         unlock_network_error: '网络错误，请重试',
     },
     ja: {
+        invalid_config: 'キャプチャ設定が無効です',
+        capture_failed: 'キャプチャを開始できません。端末ログを確認してください',
+        session_busy: '別のブラウザーが操作中です。手動で再接続してください',
+        stream_congested: '配信が混雑しています。再接続中',
+        stream_failed: '配信エラー。再接続中',
+        video_codec_unavailable: '映像コーデック非対応',
         storage_error: '設定を保存できません',
         copy_from_device: '端末からコピー：',
         clipboard_too_large: 'クリップボードが長すぎます',
@@ -144,7 +162,7 @@ const translations = {
         configure_subtitle: 'ストリーミングパラメータの設定',
         audio: '音声',
         control: '操作',
-        av_sync: 'AV同期',
+        av_sync: '音声・映像の遅延を揃える',
         use_local_timestamp: 'ローカルタイムスタンプを使用',
         max_fps: '最大 FPS',
         resolution: '解像度',
@@ -193,62 +211,44 @@ const translations = {
     },
 };
 
-class I18n {
-    constructor() {
-        try {
-            this.lang = localStorage.getItem('webscrcpy_lang');
-        } catch (_) {}
-        this.lang ||= navigator.language.slice(0, 2);
-        if (!['en', 'zh', 'ja'].includes(this.lang)) {
-            this.lang = 'en';
-        }
-        // Initial apply will be called manually or on DOMContentLoaded
+let lang;
+try {
+    lang = localStorage.getItem('webscrcpy_lang');
+} catch (_) {}
+lang ||= navigator.language.slice(0, 2);
+if (!Object.hasOwn(translations, lang)) lang = 'en';
+
+function t(key, params = {}) {
+    let text = translations[lang]?.[key] || translations.en[key] || key;
+    for (const [name, value] of Object.entries(params)) text = text.replace('{' + name + '}', () => String(value));
+    return text;
+}
+
+function apply() {
+    document.documentElement.lang = lang;
+    for (const el of document.querySelectorAll('[data-i18n]')) {
+        const value = t(el.dataset.i18n);
+        if (el.tagName === 'INPUT' && el.hasAttribute('placeholder')) el.placeholder = value;
+        else el.textContent = value;
     }
-
-    setLang(lang) {
-        if (!translations[lang]) return;
-        this.lang = lang;
-        try {
-            localStorage.setItem('webscrcpy_lang', lang);
-        } catch (_) {}
-        this.apply();
+    for (const el of document.querySelectorAll('[data-i18n-title]')) {
+        const value = t(el.dataset.i18nTitle);
+        el.title = value;
+        el.setAttribute('aria-label', value);
     }
-
-    t(key, params = {}) {
-        let str = translations[this.lang]?.[key] || translations['en']?.[key] || key;
-        Object.keys(params).forEach((k) => {
-            str = str.replace(`{${k}}`, params[k]);
-        });
-        return str;
-    }
-
-    apply() {
-        document.documentElement.lang = this.lang;
-        document.querySelectorAll('[data-i18n]').forEach((el) => {
-            const key = el.getAttribute('data-i18n');
-            if (el.tagName === 'INPUT' && el.getAttribute('placeholder')) {
-                el.setAttribute('placeholder', this.t(key));
-            } else {
-                el.textContent = this.t(key);
-            }
-        });
-
-        document.querySelectorAll('[data-i18n-title]').forEach((el) => {
-            const key = el.getAttribute('data-i18n-title');
-            el.setAttribute('title', this.t(key));
-            el.setAttribute('aria-label', this.t(key));
-        });
-
-        // Update active state of language buttons if they exist
-        document.querySelectorAll('.lang-btn').forEach((btn) => {
-            btn.setAttribute('aria-pressed', String(btn.dataset.lang === this.lang));
-        });
+    for (const button of document.querySelectorAll('.lang-btn')) {
+        button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
     }
 }
 
-export const i18n = new I18n();
+function setLang(value) {
+    if (!Object.hasOwn(translations, value)) return;
+    lang = value;
+    try {
+        localStorage.setItem('webscrcpy_lang', value);
+    } catch (_) {}
+    apply();
+}
 
-// Auto-apply on load
-document.addEventListener('DOMContentLoaded', () => {
-    i18n.apply();
-});
+export const i18n = {t, apply, setLang};
+document.addEventListener('DOMContentLoaded', apply);
