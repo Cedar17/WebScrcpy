@@ -21,7 +21,7 @@ flowchart LR
   G <-->|"HTTP / WebSocket TCP"| B["Browser / MSE"]
 ```
 
-Video, audio and control share one WebSocket endpoint. Only one browser streams at a time; an explicit connection replaces the previous session, whereas an automatic retry cannot take over another browser. The displaced browser must reconnect manually. The APK runs a foreground service with optional boot startup. Touch, UHID keyboard/mouse/volume, clipboard and screen controls are retained where supported. Gamepads are not supported.
+Video, audio and control share one WebSocket endpoint. Media packets are written directly under a single writer lock; TCP supplies backpressure without an extra gateway queue. Only one browser streams at a time; an explicit connection replaces the previous session, whereas an automatic retry cannot take over another browser. The displaced browser must reconnect manually. The APK runs a foreground service with optional boot startup. Touch, UHID keyboard/mouse/volume, clipboard and screen controls are retained where supported. Gamepads are not supported.
 
 WebScrcpy is an independently maintained fork focused exclusively on rooted Android self-hosting. Desktop capture, NAS/fnOS, Docker and external ADB device management are not supported.
 

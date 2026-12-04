@@ -125,6 +125,16 @@ func (b *backlightState) restore() error {
 	return errors.Join(result, b.persist())
 }
 
+func (b *backlightState) status() string {
+	if b.isOff {
+		return "off"
+	}
+	if len(b.saved) != 0 {
+		return "pending"
+	}
+	return "on"
+}
+
 func (b *backlightState) setOff(off bool) error {
 	if off {
 		return b.off()

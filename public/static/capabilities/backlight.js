@@ -9,11 +9,10 @@ import {showToast} from '../viewport.js';
  */
 const btn = document.getElementById('backlightToggleBtn');
 
-let screenOff = false;
-let recoveryPending = false;
+let state = 'on';
 
 function updateButton() {
-    const restore = screenOff || recoveryPending;
+    const restore = state !== 'on';
     btn.classList.toggle('active', restore);
     btn.setAttribute('aria-pressed', String(restore));
     btn.dataset.i18nTitle = restore ? 'screen_restore' : 'screen_off';
@@ -24,23 +23,22 @@ function updateButton() {
 
 updateButton();
 btn.addEventListener('click', () => {
-    if (sendControlMessage(JSON.stringify({backlight_off: !screenOff && !recoveryPending}))) {
+    if (sendControlMessage(JSON.stringify({backlight_off: state === 'on'}))) {
         btn.disabled = true;
     }
 });
 window.addEventListener('webscrcpy-backlight', ({detail}) => {
     btn.disabled = false;
-    screenOff = detail.backlight_off === true;
-    recoveryPending = detail.backlight_pending === true;
+    state = detail.backlight;
     updateButton();
     if (detail.backlight_error) {
         showToast(i18n.t('screen_toggle_error', {message: detail.backlight_error}), 4000);
         return;
     }
-    showToast(i18n.t(screenOff ? 'screen_off_done' : 'screen_on_done'), 3000);
+    showToast(i18n.t(state === 'off' ? 'screen_off_done' : 'screen_on_done'), 3000);
 });
 window.addEventListener('webscrcpy-control-closed', () => {
     btn.disabled = false;
-    screenOff = recoveryPending = false;
+    state = 'on';
     updateButton();
 });

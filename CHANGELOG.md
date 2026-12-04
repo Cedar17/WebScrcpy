@@ -5,11 +5,11 @@
 - Rename the Android application to WebScrcpy (`io.github.cedar17.webscrcpy`); uninstall v1.4 before installing and granting root again.
 - Bundle the browser UI and scrcpy server in one Android arm64 APK; use native HTTP/WebSocket TCP and local abstract sockets.
 - Replace multi-device and shared streaming with one active capture session. Explicit connections take over; automatic retries cannot steal another browser's session.
-- Use native scrcpy control packets, bounded media queues, typed capture configuration, and decoder-provided video geometry. Remove gamepads and obsolete compatibility layers.
+- Use native scrcpy control packets, serialized direct media writes, typed capture configuration, and decoder-provided video geometry. Remove gamepads and obsolete compatibility layers.
 - Consolidate Android readiness and root process management; preserve boot startup, privacy backlight recovery, clipboard and UHID input.
 - Remove PIN retry counters and lockouts; retain PIN validation and authenticated sessions.
 - Use native responsive CSS, a compact PIN unlock page, a touch keypad, English/Chinese UI, and the Android service's dynamic color palette.
-- Harden session cleanup, input lifecycle, encoder selection, root command execution and CI validation.
+- Consolidate session cleanup, input lifecycle, encoder selection, root command execution and CI validation.
 
 ## 1.4.0 — Cleanup
 

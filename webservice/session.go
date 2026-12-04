@@ -7,7 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -25,8 +25,6 @@ const (
 	writeWait            = 5 * time.Second
 	pongWait             = 50 * time.Second
 	pingPeriod           = 20 * time.Second
-	queueSize            = 64
-	queueBytes           = scrcpy.MaxVideoPacketBytes + 4*1024*1024
 )
 
 var upgrader = websocket.Upgrader{
@@ -34,23 +32,9 @@ var upgrader = websocket.Upgrader{
 	// Default CheckOrigin restricts browsers to the host serving the UI.
 }
 
-type streamMessage struct {
-	typ    int
-	header [mediaHeaderSize]byte
-	data   []byte
-}
-
-func (m streamMessage) size() int {
-	if m.typ == websocket.BinaryMessage {
-		return len(m.header) + len(m.data)
-	}
-	return len(m.data)
-}
-
 var (
 	sessionReplaced = errors.New("session replaced")
 	sessionBusy     = errors.New("another browser owns the active session")
-	queueCongested  = errors.New("stream queue congested")
 )
 
 type streamError struct {
@@ -69,45 +53,62 @@ type streamSession struct {
 	cancel   context.CancelCauseFunc
 	released chan struct{}
 
-	queue chan streamMessage
-	bytes atomic.Int64
+	writeMu sync.Mutex
 }
 
-// Disconnect a slow reader instead of dropping dependent interframes.
-func (s *streamSession) enqueue(m streamMessage) bool {
+// One writer lock serializes media and control replies without a gateway queue.
+func (s *streamSession) send(write func() error) bool {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	if s.ctx.Err() != nil {
 		return false
 	}
-	size := int64(m.size())
-	if s.bytes.Add(size) <= queueBytes {
-		select {
-		case s.queue <- m:
-			return true
-		default:
-		}
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeWait))
+	if err := write(); err != nil {
+		s.cancel(err)
+		return false
 	}
-	s.bytes.Add(-size)
-	s.cancel(queueCongested)
-	return false
+	return true
 }
 
-func (s *streamSession) writeStream(capture *scrcpy.Session) {
+func (s *streamSession) sendMedia(kind byte, frame scrcpy.Frame) bool {
+	var header [mediaHeaderSize]byte
+	header[0] = kind
+	if frame.ConfigOnly {
+		header[1] = 1
+	}
+	binary.BigEndian.PutUint64(header[2:], frame.PTS)
+	return s.send(func() error {
+		w, err := s.conn.NextWriter(websocket.BinaryMessage)
+		if err != nil {
+			return err
+		}
+		if _, err = w.Write(header[:]); err != nil {
+			_ = w.Close()
+			return err
+		}
+		if _, err = w.Write(frame.Data); err != nil {
+			_ = w.Close()
+			return err
+		}
+		return w.Close()
+	})
+}
+
+func (s *streamSession) sendJSON(v any) bool {
+	return s.send(func() error { return s.conn.WriteJSON(v) })
+}
+
+func (s *streamSession) waitStream(capture *scrcpy.Session) {
 	ticker := time.NewTicker(pingPeriod)
 	defer ticker.Stop()
-	for s.ctx.Err() == nil {
+	for {
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-capture.Done():
 			s.cancel(capture.Err())
 			return
-		case m := <-s.queue:
-			s.bytes.Add(-int64(m.size()))
-			_ = s.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := s.write(m); err != nil {
-				s.cancel(err)
-				return
-			}
 		case <-ticker.C:
 			if err := s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
 				s.cancel(err)
@@ -117,45 +118,9 @@ func (s *streamSession) writeStream(capture *scrcpy.Session) {
 	}
 }
 
-// Write the header and owned payload directly without assembling a second copy.
-func (s *streamSession) write(m streamMessage) error {
-	if m.typ != websocket.BinaryMessage {
-		return s.conn.WriteMessage(m.typ, m.data)
-	}
-	w, err := s.conn.NextWriter(m.typ)
-	if err != nil {
-		return err
-	}
-	if _, err = w.Write(m.header[:]); err != nil {
-		_ = w.Close()
-		return err
-	}
-	if _, err = w.Write(m.data); err != nil {
-		_ = w.Close()
-		return err
-	}
-	return w.Close()
-}
-
-func mediaMessage(kind byte, frame scrcpy.Frame) streamMessage {
-	m := streamMessage{typ: websocket.BinaryMessage, data: frame.Data}
-	m.header[0] = kind
-	if frame.ConfigOnly {
-		m.header[1] = 1
-	}
-	binary.BigEndian.PutUint64(m.header[2:], frame.PTS)
-	return m
-}
-
-func jsonMessage(v any) streamMessage {
-	data, _ := json.Marshal(v)
-	return streamMessage{typ: websocket.TextMessage, data: data}
-}
-
 const (
-	replacedCloseCode  = 4001
-	unlockCloseCode    = 4401
-	congestedCloseCode = 4002
+	replacedCloseCode = 4001
+	unlockCloseCode   = 4401
 )
 
 // Only the reservation changes under the mutex. The successor waits for its
@@ -231,7 +196,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	s := &streamSession{browser: browser, conn: conn, ctx: ctx, cancel: cancel,
-		released: make(chan struct{}), queue: make(chan streamMessage, queueSize)}
+		released: make(chan struct{})}
 	previous, err := srv.reserve(s, takeover)
 	if err != nil {
 		code := "capture_failed"
@@ -246,8 +211,6 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		switch context.Cause(ctx) {
 		case sessionReplaced:
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
-		case queueCongested:
-			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(congestedCloseCode, "Stream queue congested"), time.Now().Add(time.Second))
 		}
 		_ = conn.Close()
 		close(connClosed)
@@ -308,17 +271,17 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		return
 	}
 	if capture.Info().Control && len(srv.backlight.saved) != 0 {
-		if conn.WriteJSON(map[string]any{"backlight_off": srv.backlight.isOff, "backlight_pending": true, "backlight_error": "brightness recovery pending"}) != nil {
+		if conn.WriteJSON(map[string]string{"backlight": srv.backlight.status(), "backlight_error": "brightness recovery pending"}) != nil {
 			return
 		}
 	}
 	ready <- capture
 	capture.Run(
-		func(frame scrcpy.Frame) bool { return s.enqueue(mediaMessage(videoMessage, frame)) },
-		func(frame scrcpy.Frame) bool { return s.enqueue(mediaMessage(audioMessage, frame)) },
-		func(text string) bool { return s.enqueue(jsonMessage(map[string]string{"clipboard": text})) },
+		func(frame scrcpy.Frame) bool { return s.sendMedia(videoMessage, frame) },
+		func(frame scrcpy.Frame) bool { return s.sendMedia(audioMessage, frame) },
+		func(text string) bool { return s.sendJSON(map[string]string{"clipboard": text}) },
 	)
-	s.writeStream(capture)
+	s.waitStream(capture)
 }
 
 func (srv *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
@@ -348,12 +311,11 @@ func (srv *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 				continue
 			}
 			err := srv.backlight.setOff(*req.Backlight)
-			reply := map[string]any{"backlight_off": srv.backlight.isOff}
+			reply := map[string]string{"backlight": srv.backlight.status()}
 			if err != nil {
 				reply["backlight_error"] = err.Error()
-				reply["backlight_pending"] = len(srv.backlight.saved) != 0 && !srv.backlight.isOff
 			}
-			s.enqueue(jsonMessage(reply))
+			s.sendJSON(reply)
 		}
 	}
 }

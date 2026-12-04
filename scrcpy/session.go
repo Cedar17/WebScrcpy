@@ -160,7 +160,7 @@ func readCodecID(conn net.Conn) (string, error) {
 }
 
 // Run starts the three readers. Each callback transfers ownership of its payload to
-// the sole consumer; false means the browser has closed or its queue is full.
+// the sole consumer; false means the browser has closed or the write failed.
 func (s *Session) Run(video, audio func(Frame) bool, clipboard func(string) bool) {
 	s.readers.Go(func() { s.readVideo(video) })
 	if s.audioConn != nil {

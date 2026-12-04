@@ -114,10 +114,6 @@ export function start(takeover = true) {
             failSession(s, i18n.t('session_replaced'), false);
             return;
         }
-        if (event.code === 4002) {
-            failSession(s, i18n.t('stream_congested'));
-            return;
-        }
         if (event.code === 4401) {
             stopped = true;
             closeSession();
@@ -142,7 +138,7 @@ export function start(takeover = true) {
                     failSession(s, i18n.t(meta.error_code), false);
                     return;
                 }
-                if ('backlight_off' in meta || 'backlight_error' in meta) {
+                if ('backlight' in meta) {
                     window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: meta}));
                     return;
                 }

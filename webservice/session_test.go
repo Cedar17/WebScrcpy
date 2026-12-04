@@ -15,13 +15,9 @@ import (
 	"webscrcpy/scrcpy"
 )
 
-func TestMediaWireAndOwnership(t *testing.T) {
+func TestMediaWire(t *testing.T) {
 	payload := bytes.Repeat([]byte{0x41, 0x42}, 10000)
 	frame := scrcpy.Frame{Data: payload, PTS: 123456, ConfigOnly: true}
-	message := mediaMessage(audioMessage, frame)
-	if &message.data[0] != &payload[0] || message.size() != len(payload)+mediaHeaderSize {
-		t.Fatal("media payload was copied or queue accounting is wrong")
-	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -29,7 +25,9 @@ func TestMediaWireAndOwnership(t *testing.T) {
 		}
 		defer conn.Close()
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		_ = (&streamSession{conn: conn}).write(message)
+		ctx, cancel := context.WithCancelCause(context.Background())
+		defer cancel(nil)
+		(&streamSession{conn: conn, ctx: ctx, cancel: cancel}).sendMedia(audioMessage, frame)
 	}))
 	defer server.Close()
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
@@ -42,7 +40,7 @@ func TestMediaWireAndOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kind != websocket.BinaryMessage || len(data) != message.size() ||
+	if kind != websocket.BinaryMessage || len(data) != len(payload)+mediaHeaderSize ||
 		data[0] != audioMessage || data[1] != 1 ||
 		binary.BigEndian.Uint64(data[2:10]) != frame.PTS ||
 		!bytes.Equal(data[10:], payload) {
@@ -102,21 +100,5 @@ func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
 	var response map[string]string
 	if err := authorized.ReadJSON(&response); err != nil || response["error_code"] != "invalid_config" || !strings.Contains(response["error"], "unsupported video codec") {
 		t.Fatalf("expected authenticated request to reach config validation: %v, %v", response, err)
-	}
-}
-
-func TestQueueCongestionCancelsSession(t *testing.T) {
-	ctx, cancel := context.WithCancelCause(context.Background())
-	defer cancel(nil)
-	s := &streamSession{ctx: ctx, cancel: cancel, queue: make(chan streamMessage, 1)}
-	frame := mediaMessage(videoMessage, scrcpy.Frame{Data: make([]byte, 20*1024*1024)})
-	if !s.enqueue(frame) {
-		t.Fatal("valid maximum-sized video packet rejected")
-	}
-	if s.enqueue(mediaMessage(audioMessage, scrcpy.Frame{Data: []byte{1}})) || ctx.Err() == nil {
-		t.Fatal("full queue did not terminate the session")
-	}
-	if s.bytes.Load() != int64(frame.size()) {
-		t.Fatalf("incorrect queue accounting: %d", s.bytes.Load())
 	}
 }
