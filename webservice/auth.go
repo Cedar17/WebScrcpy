@@ -17,7 +17,7 @@ type unlockAttempt struct {
 	until time.Time
 }
 
-func (wm *WebMaster) authorized(r *http.Request) bool {
+func (wm *Server) authorized(r *http.Request) bool {
 	cookie, err := r.Cookie("auth_token")
 	if err != nil {
 		return false
@@ -27,7 +27,7 @@ func (wm *WebMaster) authorized(r *http.Request) bool {
 	return time.Now().Before(wm.sessions[cookie.Value])
 }
 
-func (wm *WebMaster) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
+func (wm *Server) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if wm.authorized(r) {
 			next(w, r)
@@ -41,7 +41,7 @@ func (wm *WebMaster) requireAuth(next http.HandlerFunc, page bool) http.HandlerF
 	}
 }
 
-func (wm *WebMaster) handleUnlock(w http.ResponseWriter, r *http.Request) {
+func (wm *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		PIN string `json:"pin"`
 	}

@@ -22,7 +22,7 @@ type ScrcpyFrameHeader struct {
 	PTS        uint64
 }
 
-func (s *Session) convertVideoFrame(send func(Frame) bool) {
+func (s *Session) readVideo(send func(Frame) bool) {
 	ready := false
 	for {
 		header, payload, err := readMediaPacket(s.videoConn, true)
@@ -39,7 +39,7 @@ func (s *Session) convertVideoFrame(send func(Frame) bool) {
 	}
 }
 
-func (s *Session) convertAudioFrame(send func(Frame) bool) {
+func (s *Session) readAudio(send func(Frame) bool) {
 	for {
 		header, payload, err := readMediaPacket(s.audioConn, false)
 		if err != nil {
@@ -122,9 +122,9 @@ func annexB(data []byte) func(func([]byte, []byte) bool) {
 	}
 }
 
-func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
+func (s *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 	frame := Frame{Data: payload[:0], PTS: header.PTS, NoDuration: header.IsConfig}
-	hevc := da.info.VideoCodec == "h265"
+	hevc := s.info.VideoCodec == "h265"
 	for unit, nal := range annexB(payload) {
 		var slot int
 		if hevc {
@@ -146,10 +146,10 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 			frame.KeyFrame = frame.KeyFrame || typ == 5
 		}
 
-		if slot >= 0 && slot < len(da.cache.params) {
-			if !bytes.Equal(da.cache.params[slot], nal) {
-				da.cache.params[slot] = bytes.Clone(nal)
-				da.cache.pending = true
+		if slot >= 0 && slot < len(s.cache.params) {
+			if !bytes.Equal(s.cache.params[slot], nal) {
+				s.cache.params[slot] = bytes.Clone(nal)
+				s.cache.pending = true
 			}
 			continue
 		}
@@ -158,13 +158,13 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 	}
 	frame.NoDuration = frame.NoDuration || len(frame.Data) == 0
 	if frame.NoDuration && !frame.KeyFrame {
-		da.cache.pending = true
+		s.cache.pending = true
 		frame.Data = nil
 		return frame
 	}
-	if frame.KeyFrame || da.cache.pending {
+	if frame.KeyFrame || s.cache.pending {
 		var params []byte
-		for _, nal := range da.cache.params {
+		for _, nal := range s.cache.params {
 			if len(nal) > 0 {
 				params = append(params, startCode...)
 				params = append(params, nal...)
@@ -176,7 +176,7 @@ func (da *Session) videoFrame(payload []byte, header ScrcpyFrameHeader) Frame {
 		frame.NoDuration = false
 	}
 	if !frame.NoDuration {
-		da.cache.pending = false
+		s.cache.pending = false
 	}
 	return frame
 }

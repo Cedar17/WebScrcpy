@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"strconv"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
@@ -28,42 +27,40 @@ type Session struct {
 	controlConn net.Conn
 
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 
 	// handle of the locally started scrcpy server
 	localServerDone chan struct{}
 
-	// dead becomes true as soon as the scrcpy session is gone, so that a new
-	// session rebuilds the pipeline instead of reusing a dead one.
-	dead  atomic.Bool
-	cache videoCache
+	readers sync.WaitGroup
+	cache   videoCache
 }
 
 // 一个Session对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func (plan CapturePlan) Start(parent context.Context) (*Session, error) {
+func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	if err := parent.Err(); err != nil {
 		return nil, err
 	}
-	da := &Session{}
-	da.ctx, da.cancel = context.WithCancel(parent)
+	s := &Session{}
+	s.ctx, s.cancel = context.WithCancelCause(parent)
 	setupOK := false
 	defer func() {
 		if !setupOK {
-			da.Stop()
+			s.Stop()
 		}
 	}()
 	audio := plan.audio
 	if audio {
 		if encoders := localEncoders(); encoders.known && !encoders.opus {
 			audio = false
-			da.info.Warning = "Device does not support Opus audio encoding; audio disabled."
+			s.info.Warning = "Device does not support Opus audio encoding; audio disabled."
 		}
 	}
 	args := append([]string{"audio=" + strconv.FormatBool(audio)}, plan.args...)
-	if err := da.startLocalScrcpyServer(args); err != nil {
+	if err := s.startLocalScrcpyServer(args); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(da.ctx, LOCAL_CONNECT_TIMEOUT)
+	ctx, cancel := context.WithTimeout(s.ctx, connectTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	name := "scrcpy_" + plan.scid
@@ -71,9 +68,9 @@ func (plan CapturePlan) Start(parent context.Context) (*Session, error) {
 		on     bool
 		socket *net.Conn
 	}{
-		{true, &da.videoConn},
-		{audio, &da.audioConn},
-		{plan.control, &da.controlConn},
+		{true, &s.videoConn},
+		{audio, &s.audioConn},
+		{plan.control, &s.controlConn},
 	} {
 		if !stream.on {
 			continue
@@ -86,7 +83,7 @@ func (plan CapturePlan) Start(parent context.Context) (*Session, error) {
 		conn.SetReadDeadline(deadline)
 	}
 
-	conns := []net.Conn{da.videoConn, da.audioConn, da.controlConn}
+	conns := []net.Conn{s.videoConn, s.audioConn, s.controlConn}
 	stopReadTimeout := context.AfterFunc(ctx, func() {
 		for _, conn := range conns {
 			if conn != nil {
@@ -97,51 +94,48 @@ func (plan CapturePlan) Start(parent context.Context) (*Session, error) {
 	defer stopReadTimeout()
 
 	var deviceName [64]byte
-	if _, err := io.ReadFull(da.videoConn, deviceName[:]); err != nil {
+	if _, err := io.ReadFull(s.videoConn, deviceName[:]); err != nil {
 		return nil, fmt.Errorf("reading scrcpy device metadata: %w", err)
 	}
-	codec, err := readCodecID(da.videoConn)
+	codec, err := readCodecID(s.videoConn)
 	if err != nil {
 		return nil, fmt.Errorf("reading video codec: %w", err)
 	}
 	if codec != "h264" && codec != "h265" {
 		return nil, fmt.Errorf("unexpected video codec %q", codec)
 	}
-	da.info.VideoCodec = codec
-	da.info.FPS = plan.fps
-	if da.audioConn != nil {
-		codec, err := readCodecID(da.audioConn)
+	s.info.VideoCodec = codec
+	s.info.FPS = plan.fps
+	if s.audioConn != nil {
+		codec, err := readCodecID(s.audioConn)
 		if err != nil {
 			return nil, fmt.Errorf("reading audio codec: %w", err)
 		}
 		if codec == "opus" || codec == "aac " {
-			da.info.AudioCodec = codec
+			s.info.AudioCodec = codec
 		} else {
-			da.audioConn.Close()
-			da.audioConn = nil
+			s.audioConn.Close()
+			s.audioConn = nil
 		}
 	}
 	stopReadTimeout()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	da.info.Control = da.controlConn != nil
-	for _, conn := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
+	s.info.Control = s.controlConn != nil
+	for _, conn := range []net.Conn{s.videoConn, s.audioConn, s.controlConn} {
 		if conn != nil {
 			conn.SetReadDeadline(time.Time{})
 		}
 	}
 
 	setupOK = true
-	return da, nil
+	return s, nil
 }
 
 // markDead flags the session as broken exactly once.
-func (da *Session) markDead(reason string) {
-	if da.dead.CompareAndSwap(false, true) {
-		log.Printf("[scrcpy] session is dead: %s", reason)
-		da.cancel()
-	}
+func (s *Session) markDead(reason string) {
+	s.cancel(fmt.Errorf("%s", reason))
 }
 
 func readCodecID(conn net.Conn) (string, error) {
@@ -152,32 +146,33 @@ func readCodecID(conn net.Conn) (string, error) {
 
 // Start the three readers. Each callback transfers ownership of its payload to
 // the sole consumer; false means the browser has closed or its queue is full.
-func (sd *Session) Start(video, audio func(Frame) bool, clipboard func(string) bool) {
-	go sd.convertVideoFrame(video)
-	if sd.audioConn != nil {
-		go sd.convertAudioFrame(audio)
+func (s *Session) Run(video, audio func(Frame) bool, clipboard func(string) bool) {
+	s.readers.Go(func() { s.readVideo(video) })
+	if s.audioConn != nil {
+		s.readers.Go(func() { s.readAudio(audio) })
 	}
-	if sd.controlConn != nil {
-		go sd.transferControlMsg(clipboard)
+	if s.controlConn != nil {
+		s.readers.Go(func() { s.readControl(clipboard) })
 	}
 }
 
-func (sd *Session) Info() StreamInfo { return sd.info }
+func (s *Session) Info() StreamInfo { return s.info }
 
-func (sd *Session) Done() <-chan struct{} { return sd.ctx.Done() }
+func (s *Session) Done() <-chan struct{} { return s.ctx.Done() }
 
-func (sd *Session) Stop() {
-	sd.markDead("会话已停止")
-	if sd.videoConn != nil {
-		sd.videoConn.Close()
+func (s *Session) Stop() {
+	s.markDead("会话已停止")
+	if s.videoConn != nil {
+		s.videoConn.Close()
 	}
-	if sd.audioConn != nil {
-		sd.audioConn.Close()
+	if s.audioConn != nil {
+		s.audioConn.Close()
 	}
-	if sd.controlConn != nil {
-		sd.controlConn.Close()
+	if s.controlConn != nil {
+		s.controlConn.Close()
 	}
-	if sd.localServerDone != nil {
-		<-sd.localServerDone
+	s.readers.Wait()
+	if s.localServerDone != nil {
+		<-s.localServerDone
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"webscrcpy/scrcpy"
 )
 
-type WebMaster struct {
+type Server struct {
 	http.Handler
 	closing   bool
 	tcpMu     sync.Mutex
@@ -23,8 +23,8 @@ type WebMaster struct {
 	attempts  map[string]unlockAttempt
 }
 
-func New(staticFS fs.FS, pin string) *WebMaster {
-	wm := &WebMaster{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
+func New(staticFS fs.FS, pin string) *Server {
+	wm := &Server{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
 	wm.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
 	if err := wm.backlight.recover(); err != nil {
 		log.Printf("[backlight] recovery failed: %v", err)
@@ -58,7 +58,7 @@ func New(staticFS fs.FS, pin string) *WebMaster {
 	return wm
 }
 
-func (wm *WebMaster) Close() {
+func (wm *Server) Close() {
 	wm.tcpMu.Lock()
 	wm.closing = true
 	session := wm.session

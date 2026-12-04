@@ -4,15 +4,14 @@ package scrcpy
 
 import (
 	"os"
+	"slices"
 	"syscall"
 )
 
 // appendUniqueGroup appends g unless it is already present.
 func appendUniqueGroup(groups []uint32, g uint32) []uint32 {
-	for _, existing := range groups {
-		if existing == g {
-			return groups
-		}
+	if slices.Contains(groups, g) {
+		return groups
 	}
 	return append(groups, g)
 }
@@ -35,8 +34,8 @@ func localServerGroups() []uint32 {
 			groups = appendUniqueGroup(groups, uint32(g))
 		}
 	}
-	gid := uint32(AID_UHID)
-	if fi, err := os.Stat(UHID_DEVICE); err == nil {
+	gid := uint32(aidUHID)
+	if fi, err := os.Stat(uhidDevice); err == nil {
 		if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Gid != 0 {
 			gid = st.Gid
 		}

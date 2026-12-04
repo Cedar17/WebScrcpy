@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"slices"
 )
 
 // Access sysfs directly: the Go service is already root. The snapshot is
@@ -16,6 +17,7 @@ type backlightState struct {
 	pattern  string
 	snapshot string
 	saved    map[string]string
+	isOff    bool
 }
 
 func (b *backlightState) persist() error {
@@ -59,8 +61,13 @@ func (b *backlightState) recover() error {
 }
 
 func (b *backlightState) off() error {
+	if b.isOff {
+		return nil
+	}
 	if len(b.saved) != 0 {
-		return nil // repeated requests must not overwrite the original brightness
+		if err := b.restore(); err != nil {
+			return err
+		}
 	}
 	paths, err := filepath.Glob(b.pattern)
 	if err != nil {
@@ -90,10 +97,12 @@ func (b *backlightState) off() error {
 			return errors.Join(err, b.restore())
 		}
 	}
+	b.isOff = true
 	return nil
 }
 
 func (b *backlightState) restore() error {
+	b.isOff = false
 	var result error
 	// Only restore current sysfs backlight paths, never arbitrary snapshot paths.
 	paths, err := filepath.Glob(b.pattern)
@@ -101,13 +110,7 @@ func (b *backlightState) restore() error {
 		return err
 	}
 	for path, value := range b.saved {
-		allowed := false
-		for _, p := range paths {
-			if p == path {
-				allowed = true
-				break
-			}
-		}
+		allowed := slices.Contains(paths, path)
 		n, err := strconv.Atoi(value)
 		if !allowed || err != nil || n <= 0 {
 			delete(b.saved, path)

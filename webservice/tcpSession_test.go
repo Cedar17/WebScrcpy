@@ -66,7 +66,7 @@ func TestMediaWireAndOwnership(t *testing.T) {
 }
 
 func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
-	wm := &WebMaster{}
+	wm := &Server{}
 	session := func(browser string) *tcpSession {
 		ctx, cancel := context.WithCancelCause(context.Background())
 		return &tcpSession{ctx: ctx, cancel: cancel, browser: browser, released: make(chan struct{})}
@@ -87,7 +87,7 @@ func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
 }
 
 func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
-	wm := &WebMaster{sessions: map[string]time.Time{"valid": time.Now().Add(time.Minute)}}
+	wm := &Server{sessions: map[string]time.Time{"valid": time.Now().Add(time.Minute)}}
 	server := httptest.NewServer(http.HandlerFunc(wm.handleScreenTCP))
 	defer server.Close()
 	url := "ws" + strings.TrimPrefix(server.URL, "http")

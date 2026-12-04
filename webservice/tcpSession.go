@@ -26,7 +26,7 @@ const (
 	tcpPongWait        = 50 * time.Second
 	tcpPingPeriod      = 20 * time.Second
 	tcpQueueSize       = 64
-	tcpQueueBytes      = 16 * 1024 * 1024
+	tcpQueueBytes      = 24 * 1024 * 1024
 )
 
 var tcpUpgrader = websocket.Upgrader{
@@ -74,7 +74,7 @@ func (s *tcpSession) enqueue(m tcpMessage) bool {
 		}
 	}
 	s.bytes.Add(-size)
-	s.cancel(nil)
+	s.cancel(errors.New("stream queue congested"))
 	return false
 }
 
@@ -90,7 +90,8 @@ func (s *tcpSession) writeStream(capture *scrcpy.Session) {
 		case m := <-s.queue:
 			s.bytes.Add(-int64(m.size()))
 			_ = s.conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
-			if s.write(m) != nil {
+			if err := s.write(m); err != nil {
+				s.cancel(err)
 				return
 			}
 		case <-ticker.C:
@@ -148,7 +149,7 @@ func canTakeover(current, incoming string, explicit bool) bool {
 
 // Only the reservation changes under the mutex. The successor waits for its
 // predecessor to release capture and restore brightness before starting.
-func (wm *WebMaster) reserve(s *tcpSession, takeover bool) (*tcpSession, error) {
+func (wm *Server) reserve(s *tcpSession, takeover bool) (*tcpSession, error) {
 	wm.tcpMu.Lock()
 	defer wm.tcpMu.Unlock()
 	if wm.closing {
@@ -165,7 +166,7 @@ func (wm *WebMaster) reserve(s *tcpSession, takeover bool) (*tcpSession, error) 
 	return old, nil
 }
 
-func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
+func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	authorized := wm.authorized(r)
 	if !authorized && !websocket.IsWebSocketUpgrade(r) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
@@ -241,6 +242,9 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	var capture *scrcpy.Session
 	defer func() {
 		cancel(nil)
+		if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+			log.Printf("[stream] session ended: %v", cause)
+		}
 		<-connClosed
 		<-readerDone
 		if capture != nil {
@@ -261,7 +265,10 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	if previous != nil {
 		<-previous.released
 	}
-	capture, err = plan.Start(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	capture, err = plan.Open(ctx)
 	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 	if err != nil {
 		if ctx.Err() == nil {
@@ -275,7 +282,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	if conn.WriteJSON(capture.Info()) != nil {
 		return
 	}
-	capture.Start(
+	capture.Run(
 		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpVideo, frame)) },
 		func(frame scrcpy.Frame) bool { return s.enqueue(tcpMedia(tcpAudio, frame)) },
 		func(text string) bool { return s.enqueue(tcpJSON(map[string]string{"clipboard": text})) },
@@ -283,7 +290,7 @@ func (wm *WebMaster) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	s.writeStream(capture)
 }
 
-func (wm *WebMaster) readControl(s *tcpSession, ready <-chan *scrcpy.Session) {
+func (wm *Server) readControl(s *tcpSession, ready <-chan *scrcpy.Session) {
 	var capture *scrcpy.Session
 	for s.ctx.Err() == nil {
 		typ, data, err := s.conn.ReadMessage()

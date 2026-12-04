@@ -25,18 +25,18 @@ import (
 )
 
 const (
-	// LOCAL_WORK_DIR is a writable and executable location on the device.
-	LOCAL_WORK_DIR = "/data/local/tmp/webscrcpy"
-	// LOCAL_SERVER_PATH is where scrcpy-server is stored on the device.
-	LOCAL_SERVER_PATH = LOCAL_WORK_DIR + "/scrcpy-server"
-	// UHID_DEVICE is the uinput/hid device scrcpy uses for virtual input.
-	UHID_DEVICE = "/dev/uhid"
-	// AID_UHID is the Android uid/gid owning the uhid device group.
-	AID_UHID = 3011
+	// workDir is a writable and executable location on the device.
+	workDir = "/data/local/tmp/webscrcpy"
+	// serverPath is where scrcpy-server is stored on the device.
+	serverPath = workDir + "/scrcpy-server"
+	// uhidDevice is the uinput/hid device scrcpy uses for virtual input.
+	uhidDevice = "/dev/uhid"
+	// aidUHID is the Android uid/gid owning the uhid device group.
+	aidUHID = 3011
 
-	// LOCAL_CONNECT_TIMEOUT is how long we wait for the scrcpy server to
+	// connectTimeout is how long we wait for the scrcpy server to
 	// create its listener.
-	LOCAL_CONNECT_TIMEOUT = 15 * time.Second
+	connectTimeout = 15 * time.Second
 )
 
 // localServerGroups and the SysProcAttr used to keep the uhid group live in
@@ -45,12 +45,24 @@ const (
 // transport is only meaningful on Linux/Android anyway.
 
 // The APK bundles one immutable JAR for enumeration and capture.
-var installServer = sync.OnceValue(func() error {
-	if err := os.MkdirAll(LOCAL_WORK_DIR, 0755); err != nil {
+var installMu sync.Mutex
+var serverInstalled bool
+
+func installServer() error {
+	installMu.Lock()
+	defer installMu.Unlock()
+	if serverInstalled {
+		return nil
+	}
+	if err := os.MkdirAll(workDir, 0755); err != nil {
 		return err
 	}
-	return os.WriteFile(LOCAL_SERVER_PATH, scrcpyServerData, 0644)
-})
+	if err := os.WriteFile(serverPath, scrcpyServerData, 0644); err != nil {
+		return err
+	}
+	serverInstalled = true
+	return nil
+}
 
 // The server accepts every enabled socket before sending metadata.
 func dialLocal(ctx context.Context, name string) (net.Conn, error) {
@@ -91,22 +103,22 @@ func serverCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
 	if err := installServer(); err != nil {
 		return nil, err
 	}
-	argv := append([]string{"/", "com.genymobile.scrcpy.Server", SCRCPY_VERSION}, args...)
+	argv := append([]string{"/", "com.genymobile.scrcpy.Server", scrcpyVersion}, args...)
 	for i, a := range argv {
 		argv[i] = shellQuote(a)
 	}
 	command := fmt.Sprintf("CLASSPATH=%s ANDROID_ROOT=/system ANDROID_DATA=/data TMPDIR=%s exec %s %s",
-		shellQuote(LOCAL_SERVER_PATH), LOCAL_WORK_DIR, appProcessPath(), strings.Join(argv, " "))
+		shellQuote(serverPath), workDir, appProcessPath(), strings.Join(argv, " "))
 	cmd := exec.CommandContext(ctx, "/system/bin/sh", "-c", command)
-	cmd.Dir = LOCAL_WORK_DIR
+	cmd.Dir = workDir
 	if os.Geteuid() == 0 {
 		cmd.SysProcAttr = localSysProcAttr(localServerGroups())
 	}
 	return cmd, nil
 }
 
-func (da *Session) startLocalScrcpyServer(args []string) error {
-	cmd, err := serverCommand(da.ctx, args...)
+func (s *Session) startLocalScrcpyServer(args []string) error {
+	cmd, err := serverCommand(s.ctx, args...)
 	if err != nil {
 		return err
 	}
@@ -115,17 +127,17 @@ func (da *Session) startLocalScrcpyServer(args []string) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start scrcpy server failed: %v", err)
 	}
-	da.localServerDone = make(chan struct{})
+	s.localServerDone = make(chan struct{})
 
 	go func() {
-		defer close(da.localServerDone)
+		defer close(s.localServerDone)
 		err := cmd.Wait()
 		if err != nil {
 			log.Printf("[scrcpy] local scrcpy server exited: %v", err)
 		} else {
 			log.Println("[scrcpy] local scrcpy server exited normally")
 		}
-		da.markDead("scrcpy server 已退出")
+		s.markDead("scrcpy server 已退出")
 	}()
 
 	return nil
@@ -157,7 +169,15 @@ func parseEncoderList(output string) encoderList {
 	return result
 }
 
-var localEncoders = sync.OnceValue(func() encoderList {
+var encoderMu sync.Mutex
+var cachedEncoders *encoderList
+
+func localEncoders() encoderList {
+	encoderMu.Lock()
+	defer encoderMu.Unlock()
+	if cachedEncoders != nil {
+		return *cachedEncoders
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	cmd, err := serverCommand(ctx, "list_encoders=true")
@@ -165,17 +185,21 @@ var localEncoders = sync.OnceValue(func() encoderList {
 		var output []byte
 		output, err = cmd.CombinedOutput()
 		if err == nil {
-			return parseEncoderList(string(output))
+			list := parseEncoderList(string(output))
+			cachedEncoders = &list
+			return list
 		}
 	}
 	log.Printf("[scrcpy] could not enumerate device encoders: %v", err)
 	return encoderList{video: []string{}}
-})
+}
 
 func LocalVideoEncoderList() []string { return localEncoders().video }
 
 var LocalDeviceName = sync.OnceValue(func() string {
-	out, err := exec.Command("/system/bin/getprop", "ro.product.model").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/system/bin/getprop", "ro.product.model").Output()
 	if name := strings.TrimSpace(string(out)); err == nil && name != "" {
 		return name
 	}
