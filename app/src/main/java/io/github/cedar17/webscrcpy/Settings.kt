@@ -5,7 +5,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 
 internal const val SERVER_PORT = 8079
-internal fun validPin(pin: String) = pin.length == 6 && pin.all { it in '0'..'9' }
+internal fun validPinSetting(pin: String) = pin.isEmpty() || (pin.length == 6 && pin.all { it in '0'..'9' })
 
 internal class Settings(context: Context) {
 

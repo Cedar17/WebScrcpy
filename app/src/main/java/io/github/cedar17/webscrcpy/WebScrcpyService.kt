@@ -68,7 +68,7 @@ class WebScrcpyService : Service() {
             val binary = RootShell.packagedBinary(this)
             check(binary.isFile) { "APK 中缺少 WebScrcpy 二进制 (${binary.absolutePath})" }
             val pin = Settings(this).pin
-            check(validPin(pin)) { getString(R.string.invalid_pin) }
+            check(validPinSetting(pin)) { getString(R.string.invalid_pin) }
             val remote = RootShell.REMOTE_BINARY
             val work = RootShell.shellQuote(RootShell.WORK_DIR)
             val source = RootShell.shellQuote(binary.absolutePath)
@@ -78,7 +78,7 @@ class WebScrcpyService : Service() {
                 R.color.accent_dim, R.color.text_primary, R.color.text_secondary, R.color.status_error
             ).joinToString(",") { (getColor(it) and 0xFFFFFF).toString(16).padStart(6, '0') }
             val command = "mkdir -p $work && cp -f $source $target && chmod 755 $target && " +
-                "exec $target -port $SERVER_PORT -pin $pin -theme ${RootShell.shellQuote(palette)}"
+                "exec $target -port $SERVER_PORT -pin ${RootShell.shellQuote(pin)} -theme ${RootShell.shellQuote(palette)}"
             ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
             val process = RootShell.start(command)
             launchedProcess = process

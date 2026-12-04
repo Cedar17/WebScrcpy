@@ -10,7 +10,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         val prefs = Settings(context)
-        if (!prefs.autoStart || !validPin(prefs.pin)) return
+        if (!prefs.autoStart || !validPinSetting(prefs.pin)) return
         WebScrcpyService.start(context)
     }
 }

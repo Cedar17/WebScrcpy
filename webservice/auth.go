@@ -12,6 +12,9 @@ import (
 const sessionLifetime = 2 * time.Hour
 
 func (srv *Server) authorized(r *http.Request) bool {
+	if srv.pin == "" {
+		return true
+	}
 	cookie, err := r.Cookie("auth_token")
 	if err != nil {
 		return false

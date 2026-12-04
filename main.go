@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,7 +25,7 @@ var publicFS embed.FS
 
 func main() {
 	port := flag.Int("port", 0, "server port (required)")
-	pin := flag.String("pin", "", "initial PIN for web access")
+	pin := flag.String("pin", "", "optional six-digit PIN for web access")
 	theme := flag.String("theme", "", "Android theme palette (RGB hex values)")
 	flag.Parse()
 	if os.Geteuid() != 0 {
@@ -33,13 +34,8 @@ func main() {
 	if *port < 1 || *port > 65535 {
 		log.Fatal("A valid -port is required")
 	}
-	if len(*pin) != 6 {
-		log.Fatal("PIN must be exactly 6 digits")
-	}
-	for _, ch := range *pin {
-		if ch < '0' || ch > '9' {
-			log.Fatal("PIN must contain only digits")
-		}
+	if *pin != "" && (len(*pin) != 6 || strings.Trim(*pin, "0123456789") != "") {
+		log.Fatal("PIN must be exactly 6 digits when set")
 	}
 
 	log.Println("WebScrcpy: local Android mode (root, no adb)")

@@ -140,7 +140,7 @@ class MainActivity : Activity() {
 
     private fun startServerNow() {
         val pin = pinInput.text.toString().trim()
-        if (!validPin(pin)) {
+        if (!validPinSetting(pin)) {
             toast(getString(R.string.invalid_pin))
             return
         }
