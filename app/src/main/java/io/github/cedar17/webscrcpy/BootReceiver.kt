@@ -15,11 +15,7 @@ class BootReceiver : BroadcastReceiver() {
             Log.i(TAG, "auto start disabled or PIN not configured")
             return
         }
-        try {
-            WebScrcpyService.start(context)
-        } catch (e: Exception) {
-            Log.w(TAG, "could not start service on boot: ${e.message}")
-        }
+        WebScrcpyService.start(context)
     }
 
     companion object {

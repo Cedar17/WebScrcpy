@@ -23,6 +23,8 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var logRevision = -1L
     private var nextAddressRefresh = 0L
+    private var renderedStatus: ServerState.Status? = null
+    private var resumed = false
 
     private lateinit var rootStatus: TextView
     private lateinit var serverStatus: TextView
@@ -74,6 +76,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         checkRoot()
         nextAddressRefresh = 0
         WebScrcpyService.observeServer()
@@ -81,6 +84,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        resumed = false
+        pendingStart = false
         handler.removeCallbacks(tick)
         super.onPause()
     }
@@ -116,8 +121,9 @@ class MainActivity : Activity() {
         Thread {
             val granted = RootShell.hasRoot()
             handler.post {
-                rootGranted = granted
                 rootCheckInFlight = false
+                if (isDestroyed || !resumed) return@post
+                rootGranted = granted
                 renderRoot(granted)
                 val start = pendingStart
                 pendingStart = false
@@ -153,16 +159,18 @@ class MainActivity : Activity() {
     private fun renderRoot(granted: Boolean) {
         if (granted) {
             rootStatus.text = getString(R.string.root_granted)
-            rootStatus.setTextColor(0xFF6EC7AD.toInt())
+            rootStatus.setTextColor(getColor(R.color.status_success))
         } else {
             rootStatus.text = getString(R.string.need_root)
-            rootStatus.setTextColor(0xFFD98B72.toInt())
+            rootStatus.setTextColor(getColor(R.color.status_error))
         }
         renderServer()
     }
 
     private fun renderServer() {
         val state = ServerState.status
+        if (state == renderedStatus) return
+        renderedStatus = state
         val phase = state.phase
         serverStatus.text = when (phase) {
             ServerState.Phase.STARTING -> getString(R.string.server_starting)
@@ -172,10 +180,10 @@ class MainActivity : Activity() {
             ServerState.Phase.STOPPED -> getString(R.string.server_stopped)
         }
         serverStatus.setTextColor(when (phase) {
-            ServerState.Phase.RUNNING -> 0xFF6EC7AD.toInt()
-            ServerState.Phase.STARTING, ServerState.Phase.STOPPING -> 0xFFE7B66E.toInt()
-            ServerState.Phase.ERROR -> 0xFFD98B72.toInt()
-            ServerState.Phase.STOPPED -> 0xFF9E9E9E.toInt()
+            ServerState.Phase.RUNNING -> getColor(R.color.status_success)
+            ServerState.Phase.STARTING, ServerState.Phase.STOPPING -> getColor(R.color.status_pending)
+            ServerState.Phase.ERROR -> getColor(R.color.status_error)
+            ServerState.Phase.STOPPED -> getColor(R.color.text_secondary)
         })
 
         startButton.isEnabled = phase == ServerState.Phase.STOPPED || phase == ServerState.Phase.ERROR

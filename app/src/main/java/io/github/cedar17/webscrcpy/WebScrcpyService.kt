@@ -80,7 +80,6 @@ class WebScrcpyService : Service() {
             ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
             val process = ProcessBuilder(listOf(RootShell.suBinary(), "-c", command))
                 .redirectErrorStream(true).start()
-            publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
             kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy log") {
                 try {
                     process.inputStream.bufferedReader().useLines { it.forEach(ServerState::append) }
@@ -97,7 +96,8 @@ class WebScrcpyService : Service() {
     private fun stopServer() {
         publish(Status(Phase.STOPPING))
         try {
-            RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
+            val stopped = RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
+            check(!stopped.timedOut && stopped.exitCode in 0..1) { "无法停止 WebScrcpy: ${stopped.output.take(200)}" }
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (detectRunning()) {
                 check(SystemClock.elapsedRealtime() < deadline) { "服务仍在运行，请查看 Root 权限和日志" }
@@ -242,8 +242,9 @@ class WebScrcpyService : Service() {
         }
 
         private fun isReady(): Boolean {
-            val connection = URL("http://127.0.0.1:$SERVER_PORT/healthz")
-                .openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            val connection = runCatching {
+                URL("http://127.0.0.1:$SERVER_PORT/healthz").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            }.getOrElse { return false }
             return try {
                 connection.connectTimeout = 1000
                 connection.readTimeout = 1000
@@ -265,6 +266,7 @@ class WebScrcpyService : Service() {
         /** True when a webscrcpy process is alive (checked through su). */
         private fun detectRunning(): Boolean {
             val result = RootShell.run(listOf("pgrep", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
+            check(!result.timedOut && result.exitCode in 0..1) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }
             if (!result.ok) return false
             return result.output.lineSequence().any { line -> line.isNotBlank() && line.all(Char::isDigit) }
         }

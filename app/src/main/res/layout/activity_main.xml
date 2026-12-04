@@ -188,7 +188,7 @@
             <ScrollView
                 android:id="@+id/logScroll"
                 android:layout_width="match_parent"
-                android:layout_height="220dp"
+                android:layout_height="@dimen/log_viewport"
                 android:layout_marginTop="8dp"
                 android:background="@color/bg"
                 android:padding="10dp">

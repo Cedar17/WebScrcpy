@@ -38,7 +38,7 @@ object RootShell {
         val ok: Boolean get() = exitCode == 0 && !timedOut
     }
 
-    /** First usable su binary. */
+    /** First available su candidate; authorization is checked separately. */
     fun suBinary(): String {
         for (candidate in SU_CANDIDATES) {
             if (!candidate.contains('/')) return candidate
@@ -59,20 +59,42 @@ object RootShell {
         return granted
     }
 
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
     fun run(command: List<String>, timeoutSeconds: Long = 60): Result {
         val su = suBinary()
         return try {
-            val process = ProcessBuilder(listOf(su, "-c", command.joinToString(" ")))
+            val process = ProcessBuilder(listOf(su, "-c", command.joinToString(" ", transform = ::shellQuote)))
                 .redirectErrorStream(true)
                 .start()
+            // Drain concurrently: waiting before reading can deadlock on a full pipe.
+            val output = java.io.ByteArrayOutputStream()
+            val reader = kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy root output") {
+                runCatching {
+                    process.inputStream.use { input ->
+                        val buffer = ByteArray(4096)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (output.size() < 64 * 1024) {
+                                output.write(buffer, 0, minOf(count, 64 * 1024 - output.size()))
+                            }
+                        }
+                    }
+                }
+            }
             val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroyForcibly()
-                Log.w(TAG, "su command timed out: ${command.joinToString(" ")}")
+                Log.w(TAG, "su command timed out: ${command.firstOrNull()}")
                 return Result(-1, "Root command timed out", true)
             }
-            val output = process.inputStream.bufferedReader().readText()
-            Result(process.exitValue(), output, false)
+            reader.join(1000)
+            if (reader.isAlive) {
+                process.inputStream.close()
+                return Result(-1, "Root command output did not close", true)
+            }
+            Result(process.exitValue(), output.toString(Charsets.UTF_8.name()), false)
         } catch (e: Exception) {
             Log.w(TAG, "su command failed ($su): ${e.message}")
             Result(-1, e.message ?: "failed to run su", false)
