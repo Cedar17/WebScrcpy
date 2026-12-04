@@ -225,12 +225,12 @@ function setControlAvailable(available) {
 }
 
 export function createUHIDDevice(id, name, descriptor, vendor, product) {
-    if (!controlReady()) return false;
+    if (!controlReady()) return null;
     const s = tcpCurrent;
-    if (s.uhid.has(id)) return true;
-    if (!sendControlMessage(uhidCreate(id, name, descriptor, vendor, product))) return false;
+    if (s.uhid.has(id)) return 'existing';
+    if (!sendControlMessage(uhidCreate(id, name, descriptor, vendor, product))) return null;
     s.uhid.add(id);
-    return true;
+    return 'created';
 }
 
 export function destroyUHIDDevice(id) {

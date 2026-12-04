@@ -51,13 +51,19 @@ export function exitPointerLock() {
     exit?.call(document);
 }
 
-export function getScreenCoordinates(clientX, clientY) {
+export function videoGeometry() {
     const {videoWidth: width, videoHeight: height} = remoteVideo;
     const rect = remoteVideo.getBoundingClientRect();
     if (!width || !height || !rect.width || !rect.height) return null;
     const scale = Math.min(rect.width / width, rect.height / height);
     const left = rect.left + (rect.width - width * scale) / 2;
     const top = rect.top + (rect.height - height * scale) / 2;
+    return {width, height, scale, left, top};
+}
+
+export function getScreenCoordinates(clientX, clientY, geometry = videoGeometry()) {
+    if (!geometry) return null;
+    const {width, height, scale, left, top} = geometry;
     return {
         x: Math.max(0, Math.min(Math.round((clientX - left) / scale), width - 1)),
         y: Math.max(0, Math.min(Math.round((clientY - top) / scale), height - 1)),

@@ -39,36 +39,26 @@ const VOLUME_REPORT_DESCRIPTOR = new Uint8Array([
     0xc0, // End Collection
 ]);
 
-let boundChannel = null;
-let tail = Promise.resolve();
+// Queue only key timing; device creation is owned by the active stream.
+const tails = new WeakMap();
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function uhidVolumePress(direction) {
     const channel = controlSocket();
     if (!channel) return false;
-    const fresh = boundChannel !== channel;
-    if (fresh) {
-        if (
-            !createUHIDDevice(
-                UHID_VOLUME_ID,
-                UHID_VOLUME_NAME,
-                VOLUME_REPORT_DESCRIPTOR,
-                UHID_VOLUME_VENDOR,
-                UHID_VOLUME_PRODUCT,
-            )
-        )
-            return false;
-        boundChannel = channel;
-        tail = Promise.resolve();
-    }
+    const status = createUHIDDevice(
+        UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT,
+    );
+    if (!status) return false;
     const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
-    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const current = () => controlSocket() === channel;
-    tail = tail.catch(() => {}).then(async () => {
-        if (fresh) await wait(150);
+    const tail = (tails.get(channel) || Promise.resolve()).catch(() => {}).then(async () => {
+        if (status === 'created') await wait(150);
         if (!current()) return;
         sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(bit)));
         await wait(100);
         if (current()) sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(0)));
     });
+    tails.set(channel, tail);
     return true;
 }

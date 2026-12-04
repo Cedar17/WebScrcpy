@@ -1,14 +1,14 @@
 import {controlReady, sendControlMessage} from '../connect.js';
 import {touchPacket} from '../control.js';
-import {remoteVideo, getScreenCoordinates} from '../viewport.js';
+import {remoteVideo, getScreenCoordinates, videoGeometry} from '../viewport.js';
 import {isUHIDMouseEnabled} from './uhid_mouse.js';
 // Pointer Events cover absolute mouse, touch and pen; relative UHID mouse is separate.
 const active = new Map();
 const pending = new Map();
 let raf = 0;
 
-function point(event) {
-    const coords = getScreenCoordinates(event.clientX, event.clientY);
+function point(event, geometry) {
+    const coords = getScreenCoordinates(event.clientX, event.clientY, geometry);
     if (!coords) return null;
     const pressure = event.pointerType === 'mouse' ? 1 : event.pressure;
     return {...coords, pressure: Math.round(Math.max(0, Math.min(1, pressure)) * 65535)};
@@ -40,14 +40,16 @@ remoteVideo.addEventListener('pointermove', (event) => {
         finish(event);
         return;
     }
-    const p = point(event);
-    if (!p) return;
-    active.set(event.pointerId, p);
-    pending.set(event.pointerId, p);
+    pending.set(event.pointerId, event);
     if (!raf)
         raf = requestAnimationFrame(() => {
             raf = 0;
-            for (const [id, p] of pending) if (active.has(id)) send(2, id, p);
+            const geometry = videoGeometry();
+            for (const [id, motion] of pending) {
+                if (!active.has(id)) continue;
+                const p = point(motion, geometry);
+                if (p && send(2, id, p)) active.set(id, p);
+            }
             pending.clear();
         });
 });

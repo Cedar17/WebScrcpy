@@ -130,6 +130,7 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
         '../viewport.js': {
             remoteVideo,
             getScreenCoordinates: (x, y) => ({x, y}),
+            videoGeometry: () => ({}),
         },
     };
     const context = vm.createContext({
@@ -353,6 +354,7 @@ test('UHID mouse preserves excess movement and releases on pointer-lock loss', a
 test('UHID volume taps are serialized instead of overlapping releases', async () => {
     const reports = [],
         channel = {};
+    let deviceCreated = false;
     const volume = await runModule(
         'public/static/capabilities/uhid_volume.js',
         {
@@ -362,7 +364,11 @@ test('UHID volume taps are serialized instead of overlapping releases', async ()
             '../connect.js': {
                 controlReady: () => true,
                 controlSocket: () => channel,
-                createUHIDDevice: () => true,
+                createUHIDDevice: () => {
+                    if (deviceCreated) return 'existing';
+                    deviceCreated = true;
+                    return 'created';
+                },
                 sendControlMessage: (report) => {
                     reports.push(report[0]);
                     return true;

@@ -42,7 +42,7 @@ The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket
 
 Video playback uses [JMuxer 2.1.4](https://github.com/samirkumardas/jmuxer) with the [local SourceBuffer queue-drain fix](https://github.com/Cedar17/WebScrcpy/commit/ecfcb06a5b6bb430d14ef4fde235c2f87cd65f0a); audio uses Opus/WebM. The audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
 
-The browser UI uses native CSS and follows the browser light/dark preference on the unlock and device pages; the screen player uses a dark theme. No frontend build is required.
+The browser UI uses native CSS and follows the browser light/dark preference on the unlock and device pages; the screen player uses a dark theme. No frontend build is required. A WebSocket upgrade is allowed for an unauthenticated browser only to deliver the PIN-required close code; it never reserves capture or accepts control packets.
 
 ## Security and compatibility
 

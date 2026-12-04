@@ -121,11 +121,10 @@ button:disabled {
     font-size: clamp(1.2rem, 4vi, 1.5rem);
     font-weight: 600;
 }
-.brand svg {
+.brand img {
     inline-size: 1.75em;
     block-size: auto;
     flex: none;
-    color: var(--primary);
 }
 .language-picker {
     gap: 0.25rem;
