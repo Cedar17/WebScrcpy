@@ -23,27 +23,24 @@ internal class Settings(context: Context) {
 
 internal object NetworkAddress {
 
-    /** Best guess of the LAN address other devices can reach this phone at. */
-    private fun localIpAddress(): String? {
-        val candidates = ArrayList<Pair<String, String>>() // (name, address)
-        try {
-            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-            for (nif in interfaces) {
-                if (!nif.isUp || nif.isLoopback) continue
-                for (address in nif.inetAddresses) {
-                    if (address is Inet4Address && !address.isLoopbackAddress) {
-                        candidates.add(Pair(nif.name, address.hostAddress ?: continue))
-                    }
+    private fun localIpAddress(): String? = try {
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .asSequence()
+            .filter { it.isUp && !it.isLoopback }
+            .sortedBy {
+                when {
+                    it.name.startsWith("wlan") -> 0
+                    it.name.startsWith("ap") || it.name.startsWith("eth") -> 1
+                    it.name.startsWith("tun") -> 2
+                    else -> 3
                 }
             }
-        } catch (_: java.net.SocketException) {
-            return null
-        }
-        // Prefer the usual Wi-Fi interface, then use the first reachable IPv4 candidate.
-        for (preferred in listOf("wlan0", "wlan1", "ap0", "eth0")) {
-            candidates.firstOrNull { it.first == preferred }?.let { return it.second }
-        }
-        return candidates.firstOrNull()?.second
+            .flatMap { it.inetAddresses.toList().asSequence() }
+            .filterIsInstance<Inet4Address>()
+            .firstOrNull { !it.isLoopbackAddress }
+            ?.hostAddress
+    } catch (_: java.net.SocketException) {
+        null
     }
 
     fun address(): String = "http://${localIpAddress() ?: "<手机IP>"}:$SERVER_PORT"

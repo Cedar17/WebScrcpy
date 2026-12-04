@@ -288,6 +288,6 @@ class WebScrcpyService : Service() {
         }
 
         private fun processCommandSucceeded(result: RootShell.Result) =
-            result.ok || (!result.timedOut && result.exitCode == 1 && result.output.isBlank())
+            result.ok || (result.exitCode == 1 && result.output.isBlank())
     }
 }

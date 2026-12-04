@@ -196,6 +196,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
                 add: (name) => classes.add(name),
                 remove: (...names) => names.forEach((name) => classes.delete(name)),
                 contains: (name) => classes.has(name),
+                toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
             },
             addEventListener: (type, fn) => listeners.set(type, fn),
             emit: (type) => listeners.get(type)({pointerId: 1, preventDefault() {}}),
@@ -203,7 +204,15 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
                 this.children.push(child);
             },
             setPointerCapture() {},
-            querySelectorAll: () => [],
+            querySelectorAll(selector) {
+                return this.children.flatMap((child) => {
+                    const matches =
+                        selector === `[data-modifier="${child.dataset.modifier}"]` ||
+                        (selector === '.vk-locked, .vk-down' &&
+                            (child.classList.contains('vk-locked') || child.classList.contains('vk-down')));
+                    return [...(matches ? [child] : []), ...child.querySelectorAll(selector)];
+                });
+            },
         };
     }
     const toggle = element(),
@@ -243,6 +252,12 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
         reports.map((report) => report[2]),
         [4, 0, 4, 0],
     );
+    const shifts = rows.children[3].children.filter((key) => key.dataset.modifier === 2);
+    assert.equal(shifts.length, 2);
+    shifts[0].emit('pointerdown');
+    assert.ok(shifts.every((key) => key.classList.contains('vk-locked')));
+    shifts[1].emit('pointerdown');
+    assert.ok(shifts.every((key) => !key.classList.contains('vk-locked')));
     windowEvents.get('webscrcpy-control-closed')();
     assert.equal(toggle.classList.contains('active'), false);
 });
@@ -412,4 +427,89 @@ test('shared live-buffer controller seeks only inside the available range', asyn
     media.currentTime = 1;
     playback.catchUp(media, playback.latencyPolicy(false));
     assert.equal(media.currentTime, 1);
+});
+
+test('device settings use server defaults and save one typed capture form', async () => {
+    function input(name, type) {
+        let value = '';
+        return {
+            name,
+            type,
+            checked: false,
+            get value() {
+                return value;
+            },
+            set value(next) {
+                value = String(next);
+            },
+            get valueAsNumber() {
+                return Number(value);
+            },
+            addEventListener(type, fn) {
+                this[type] = fn;
+            },
+            replaceChildren() {},
+        };
+    }
+    const fields = [
+        input('video_codec', 'select-one'),
+        input('video_encoder', 'select-one'),
+        input('video_bit_rate_kbps', 'number'),
+        input('new_display', 'checkbox'),
+        input('resolution', 'text'),
+    ];
+    const capture = Object.assign(fields, Object.fromEntries(fields.map((field) => [field.name, field])));
+    const elements = {
+        configModal: {showModal() {}, close() {}, querySelectorAll: () => []},
+        captureSettings: {elements: capture},
+        playbackSettings: {elements: [input('av_sync', 'checkbox')]},
+        deviceName: {dataset: {}},
+        settingsButton: {},
+        startStream: {},
+        configError: {},
+        configForm: {},
+        resolutionSetting: {},
+        badges: {replaceChildren() {}},
+    };
+    let saved;
+    await runModule(
+        'public/static/console.js',
+        {
+            document: {
+                getElementById: (id) => elements[id],
+                querySelectorAll: () => [],
+                createElement: () => ({dataset: {}, classList: {toggle() {}}}),
+            },
+            Option: class {},
+            fetch: async () => ({
+                ok: true,
+                json: async () => ({
+                    name: 'Android',
+                    encoders: [],
+                    defaults: {video_codec: 'h264', video_bit_rate_kbps: 4000, new_display: false},
+                }),
+            }),
+        },
+        {
+            './i18n.js': {i18n: {t: (key) => key}},
+            './stream-config.js': {
+                loadStreamConfig: () => ({capture: {}, av_sync: false}),
+                saveStreamConfig: (config) => {
+                    saved = config;
+                    return true;
+                },
+            },
+        },
+    );
+    await new Promise(setImmediate);
+    assert.equal(elements.settingsButton.disabled, false);
+    elements.settingsButton.onclick();
+    assert.equal(capture.video_bit_rate_kbps.valueAsNumber, 4000);
+    assert.equal(elements.resolutionSetting.hidden, true);
+    capture.new_display.checked = true;
+    capture.new_display.change();
+    assert.equal(elements.resolutionSetting.hidden, false);
+    elements.configForm.onsubmit({preventDefault() {}});
+    assert.equal(saved.capture.video_bit_rate_kbps, 4000);
+    assert.equal(saved.capture.new_display, true);
 });

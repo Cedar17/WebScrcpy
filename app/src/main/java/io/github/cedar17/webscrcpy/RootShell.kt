@@ -25,8 +25,8 @@ object RootShell {
         "su"
     )
 
-    data class Result(val exitCode: Int, val output: String, val timedOut: Boolean) {
-        val ok: Boolean get() = exitCode == 0 && !timedOut
+    data class Result(val exitCode: Int, val output: String) {
+        val ok: Boolean get() = exitCode == 0
     }
 
     /** First available su candidate; authorization is checked separately. */
@@ -40,7 +40,7 @@ object RootShell {
 
     fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    fun start(command: String): Process = ProcessBuilder(listOf(suBinary(), "-c", command))
+    fun start(command: String): Process = ProcessBuilder(suBinary(), "-c", command)
         .redirectErrorStream(true).start()
 
     fun run(command: List<String>, timeoutSeconds: Long = 60): Result {
@@ -67,21 +67,21 @@ object RootShell {
                 process.destroyForcibly()
                 reader.join(1000)
                 Log.w(TAG, "su command timed out: ${command.firstOrNull()}")
-                return Result(-1, "Root command timed out", true)
+                return Result(-1, "Root command timed out")
             }
             reader.join(1000)
             if (reader.isAlive) {
                 process.inputStream.close()
-                return Result(-1, "Root command output did not close", true)
+                return Result(-1, "Root command output did not close")
             }
-            Result(process.exitValue(), output.toString(Charsets.UTF_8.name()), false)
+            Result(process.exitValue(), output.toString(Charsets.UTF_8.name()))
         } catch (e: Exception) {
             Log.w(TAG, "su command failed: ${e.message}")
-            Result(-1, e.message ?: "failed to run su", false)
+            Result(-1, e.message ?: "failed to run su")
         }
     }
 
-    /** File name of the webscrcpy binary shipped inside the apk. */
+    /** File name of the WebScrcpy binary shipped inside the APK. */
     fun packagedBinary(context: Context): File =
         File(context.applicationInfo.nativeLibraryDir, "libwebscrcpy.so")
 }
