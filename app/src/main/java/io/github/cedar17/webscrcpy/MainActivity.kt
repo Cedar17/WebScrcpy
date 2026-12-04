@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ScrollView
@@ -43,7 +42,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         prefs = Settings(this)
 
@@ -63,7 +61,7 @@ class MainActivity : Activity() {
         pinInput = findViewById(R.id.pinInput)
         autoStartSwitch = findViewById(R.id.autoStartSwitch)
 
-        prefs.pin.takeIf { it.isNotEmpty() }?.let { pinInput.setText(it) }
+        pinInput.setText(prefs.pin)
         autoStartSwitch.isChecked = prefs.autoStart
         autoStartSwitch.setOnCheckedChangeListener { _, checked ->
             prefs.autoStart = checked
@@ -84,6 +82,10 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         renderRoot(rootGranted)
+        if (pendingStart && rootGranted) {
+            pendingStart = false
+            startServerNow()
+        }
         checkRoot()
         nextAddressRefresh = 0
         WebScrcpyService.observeServer()
@@ -95,8 +97,6 @@ class MainActivity : Activity() {
         handler.removeCallbacks(tick)
         super.onPause()
     }
-
-    // ------------------------------------------------------------------ clicks
 
     private fun onStartClicked() {
         if (!rootGranted) {
@@ -110,7 +110,6 @@ class MainActivity : Activity() {
     private fun onStopClicked() {
         pendingStart = false
         WebScrcpyService.stop(this)
-        renderServer()
     }
 
     private fun copyAddress() {
@@ -119,8 +118,6 @@ class MainActivity : Activity() {
         clipboard.setPrimaryClip(ClipData.newPlainText("WebScrcpy", address))
         toast(getString(R.string.copied, address))
     }
-
-    // ------------------------------------------------------------------ status
 
     private fun checkRoot() {
         if (rootCheckInFlight) return
@@ -148,7 +145,6 @@ class MainActivity : Activity() {
         }
         prefs.pin = pin
         WebScrcpyService.start(this)
-        renderServer()
     }
 
     private val tick = object : Runnable {
@@ -207,8 +203,6 @@ class MainActivity : Activity() {
         logView.text = if (lines.isEmpty()) getString(R.string.log_empty) else lines.joinToString("\n")
         if (followTail) logScroll.post { logScroll.scrollTo(0, logView.height) }
     }
-
-    // ------------------------------------------------------------------ misc
 
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33) {

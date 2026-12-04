@@ -7,7 +7,7 @@ internal fun parseHealthPid(reply: String): Int? = reply.removePrefix("WebScrcpy
     ?.toIntOrNull()?.takeIf { it > 0 }
 
 /**
- * Shared, in-process state of the webscrcpy server, read by the activity and
+ * Shared, in-process state of the WebScrcpy server, read by the activity and
  * written by the service.
  */
 object ServerState {

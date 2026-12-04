@@ -31,12 +31,12 @@ internal object NetworkAddress {
             for (nif in interfaces) {
                 if (!nif.isUp || nif.isLoopback) continue
                 for (address in nif.inetAddresses) {
-                    if (address is Inet4Address && !address.isLoopbackAddress && address.isSiteLocalAddress) {
+                    if (address is Inet4Address && !address.isLoopbackAddress) {
                         candidates.add(Pair(nif.name, address.hostAddress ?: continue))
                     }
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: java.net.SocketException) {
             return null
         }
         // Prefer the usual Wi-Fi interface, then use the first reachable IPv4 candidate.

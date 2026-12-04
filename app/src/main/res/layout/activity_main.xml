@@ -135,10 +135,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/button_bg"
-                android:text="@string/action_start"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
+                style="@style/ActionButton"
+                android:text="@string/action_start" />
 
             <Button
                 android:id="@+id/stopButton"
@@ -146,10 +144,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/button_bg"
-                android:text="@string/action_stop"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
+                style="@style/ActionButton"
+                android:text="@string/action_stop" />
         </LinearLayout>
 
         <!-- Log -->
@@ -179,8 +175,8 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/button_bg"
                     android:minWidth="0dp"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
                     android:text="@string/action_clear"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp" />

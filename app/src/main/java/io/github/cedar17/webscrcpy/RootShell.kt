@@ -5,16 +5,7 @@ import android.util.Log
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * Small helpers to talk to the su binary.
- *
- * webscrcpy itself needs root on the device: it runs `app_process` to start the
- * scrcpy server and reads the display from there.
- *
- * The very first `su` call makes the root manager (Magisk / KernelSU / APatch)
- * ask the user for permission, so a failed check usually just means "not
- * approved yet" and is simply retried.
- */
+/** Executes root commands through the installed su binary. */
 object RootShell {
 
     private const val TAG = "WebScrcpy"
@@ -39,13 +30,7 @@ object RootShell {
     }
 
     /** First available su candidate; authorization is checked separately. */
-    fun suBinary(): String {
-        for (candidate in SU_CANDIDATES) {
-            if (!candidate.contains('/')) return candidate
-            if (File(candidate).exists()) return candidate
-        }
-        return "su"
-    }
+    private fun suBinary(): String = SU_CANDIDATES.first { !it.contains('/') || File(it).exists() }
 
     /** True when `su -c id` reports uid=0(root). */
     fun hasRoot(): Boolean {
@@ -65,7 +50,6 @@ object RootShell {
         .redirectErrorStream(true).start()
 
     fun run(command: List<String>, timeoutSeconds: Long = 60): Result {
-        val su = suBinary()
         return try {
             val process = start(command.joinToString(" ", transform = ::shellQuote))
             // Drain concurrently: waiting before reading can deadlock on a full pipe.
@@ -98,7 +82,7 @@ object RootShell {
             }
             Result(process.exitValue(), output.toString(Charsets.UTF_8.name()), false)
         } catch (e: Exception) {
-            Log.w(TAG, "su command failed ($su): ${e.message}")
+            Log.w(TAG, "su command failed: ${e.message}")
             Result(-1, e.message ?: "failed to run su", false)
         }
     }

@@ -21,7 +21,7 @@ import io.github.cedar17.webscrcpy.ServerState.Phase
 import io.github.cedar17.webscrcpy.ServerState.Status
 
 /**
- * Runs the webscrcpy server (the Go binary shipped as libwebscrcpy.so) as root
+ * Runs the WebScrcpy server (the Go binary shipped as libwebscrcpy.so) as root
  * in the background, so that closing the activity, closing the browser or
  * turning the screen off does not stop the stream.
  */
@@ -37,19 +37,10 @@ class WebScrcpyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                // The detached Go process can outlive the service on Android 15+.
-                if (Build.VERSION.SDK_INT < 35 || intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
-                    if (!startForegroundCompat() && intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
-                        worker.execute { publish(Status(Phase.ERROR, "无法启动前台服务")) }
-                        stopSelfResult(startId)
-                        return START_NOT_STICKY
-                    }
-                } else {
-                    if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        runCatching {
-                            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
-                        }
-                    }
+                if (!startForegroundCompat()) {
+                    worker.execute { publish(Status(Phase.ERROR, "无法启动前台服务")) }
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
                 }
                 worker.execute(::startServer)
             }
@@ -71,7 +62,7 @@ class WebScrcpyService : Service() {
         try {
             // The previous service instance may have left a Go process starting.
             if (runningPids().isNotEmpty()) {
-                if (isReady()) publish(Status(Phase.RUNNING))
+                probe()
                 return
             }
             check(healthPid() == null) { "端口 $SERVER_PORT 已被其他进程占用" }
@@ -96,7 +87,7 @@ class WebScrcpyService : Service() {
                     process.inputStream.bufferedReader().useLines { it.forEach(ServerState::append) }
                     val exit = process.waitFor()
                     ServerState.append("[app] WebScrcpy exited with code $exit")
-                    worker.execute { if (ServerState.status.phase == Phase.STARTING) probe() }
+                    worker.execute { probe() }
                 } catch (e: Exception) {
                     ServerState.append("[app] log reader stopped: ${e.message}")
                 }
@@ -110,7 +101,7 @@ class WebScrcpyService : Service() {
         publish(Status(Phase.STOPPING))
         try {
             val stopped = RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
-            check(!stopped.timedOut && (stopped.exitCode == 0 || stopped.exitCode == 1 && stopped.output.isBlank())) { "无法停止 WebScrcpy: ${stopped.output.take(200)}" }
+            check(processCommandSucceeded(stopped)) { "无法停止 WebScrcpy: ${stopped.output.take(200)}" }
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (runningPids().isNotEmpty()) {
                 check(SystemClock.elapsedRealtime() < deadline) { "服务仍在运行，请查看 Root 权限和日志" }
@@ -129,7 +120,6 @@ class WebScrcpyService : Service() {
 
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel),
@@ -175,30 +165,22 @@ class WebScrcpyService : Service() {
         return builder.build()
     }
 
-    private fun startForegroundCompat(): Boolean {
-        val candidates = if (Build.VERSION.SDK_INT >= 34) {
-            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, -1)
-        } else listOf(-1)
-        for (type in candidates) {
-            try {
-                val notification = buildNotification()
-                if (Build.VERSION.SDK_INT >= 29 && type >= 0) {
-                    startForeground(NOTIFICATION_ID, notification, type)
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-                return true
-            } catch (e: Exception) {
-                ServerState.append("[app] 前台服务类型 $type 被拒绝: ${e.message}")
-            }
+    private fun startForegroundCompat(): Boolean = try {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
-        return false
+        true
+    } catch (e: Exception) {
+        ServerState.append("[app] 前台服务启动失败: ${e.message}")
+        false
     }
 
     companion object {
         const val ACTION_START = "io.github.cedar17.webscrcpy.START"
         const val ACTION_STOP = "io.github.cedar17.webscrcpy.STOP"
-        private const val EXTRA_FOREGROUND = "foreground"
         private const val CHANNEL_ID = "webscrcpy"
         private const val NOTIFICATION_ID = 4711
 
@@ -243,12 +225,8 @@ class WebScrcpyService : Service() {
         private fun send(context: Context, action: String) {
             val intent = Intent(context, WebScrcpyService::class.java).setAction(action)
             try {
-                try {
-                    context.startService(intent)
-                } catch (e: Exception) {
-                    if (action != ACTION_START) throw e
-                    context.startForegroundService(intent.putExtra(EXTRA_FOREGROUND, true))
-                }
+                if (action == ACTION_START) context.startForegroundService(intent)
+                else context.startService(intent)
             } catch (e: Exception) {
                 worker.execute {
                     if (!isReady()) publish(Status(Phase.ERROR, "操作失败: ${e.message}"))
@@ -302,9 +280,11 @@ class WebScrcpyService : Service() {
         /** True when a webscrcpy process is alive (checked through su). */
         private fun runningPids(): Set<Int> {
             val result = RootShell.run(listOf("pgrep", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
-            check(!result.timedOut && (result.exitCode == 0 || result.exitCode == 1 && result.output.isBlank())) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }
-            if (!result.ok) return emptySet()
+            check(processCommandSucceeded(result)) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }
             return result.output.lineSequence().mapNotNull { it.trim().toIntOrNull() }.toSet()
         }
+
+        private fun processCommandSucceeded(result: RootShell.Result) =
+            result.ok || (!result.timedOut && result.exitCode == 1 && result.output.isBlank())
     }
 }
