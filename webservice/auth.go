@@ -2,7 +2,6 @@ package webservice
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -54,12 +53,7 @@ func (srv *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var secret [32]byte
-	if _, err := rand.Read(secret[:]); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"result": "error"})
-		return
-	}
-	token := hex.EncodeToString(secret[:])
+	token := rand.Text()
 	now := time.Now()
 	srv.authMu.Lock()
 	for token, expires := range srv.sessions {

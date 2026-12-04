@@ -11,21 +11,19 @@ func TestCaptureConfig(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"audio":false,"video_codec":"h265","max_fps":30}`), &config); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := config.Prepare()
-	if err != nil {
+	if err := config.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if plan.audio || len(plan.scid) != 8 {
-		t.Fatalf("unexpected capture plan: %+v", plan)
-	}
-	for _, arg := range []string{"control=true", "video_codec=h265", "video_bit_rate=4000000", "max_fps=30", "scid=" + plan.scid} {
-		if !slices.Contains(plan.args, arg) {
-			t.Fatalf("missing %s in %v", arg, plan.args)
+	scid := newSCID()
+	args := config.serverArgs(scid, config.Audio)
+	for _, arg := range []string{"audio=false", "control=true", "video_codec=h265", "video_bit_rate=4000000", "max_fps=30", "scid=" + scid} {
+		if !slices.Contains(args, arg) {
+			t.Fatalf("missing %s in %v", arg, args)
 		}
 	}
 	for _, value := range []int{-1, 0, 2147484} {
 		config.VideoBitrateKbps = value
-		if _, err := config.Prepare(); err == nil {
+		if err := config.Validate(); err == nil {
 			t.Fatalf("accepted invalid bitrate %d", value)
 		}
 	}
@@ -47,9 +45,8 @@ func TestParseNativeEncoders(t *testing.T) {
 func TestUnlimitedCaptureHasNominalPlaybackFPS(t *testing.T) {
 	config := DefaultCaptureConfig()
 	config.MaxFPS = 0
-	plan, err := config.Prepare()
-	if err != nil || plan.fps != defaultMaxFPS || !slices.Contains(plan.args, "max_fps=0") {
-		t.Fatalf("unlimited capture: %+v, %v", plan, err)
+	if config.playbackFPS() != defaultMaxFPS || !slices.Contains(config.serverArgs("12345678", true), "max_fps=0") {
+		t.Fatal("unlimited capture changed the nominal playback FPS")
 	}
 }
 
@@ -57,8 +54,7 @@ func TestVirtualDisplayUsesResolutionNotFPS(t *testing.T) {
 	config := DefaultCaptureConfig()
 	config.NewDisplay = true
 	config.Resolution = "1920x1080"
-	plan, err := config.Prepare()
-	if err != nil || !slices.Contains(plan.args, "new_display=1920x1080") {
-		t.Fatalf("virtual display: %+v, %v", plan, err)
+	if !slices.Contains(config.serverArgs("12345678", true), "new_display=1920x1080") {
+		t.Fatal("virtual display resolution contains an unrelated FPS value")
 	}
 }

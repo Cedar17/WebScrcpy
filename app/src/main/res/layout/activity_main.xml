@@ -30,42 +30,30 @@
 
         <!-- Root -->
         <LinearLayout
-            style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            style="@style/Card">
 
             <TextView
                 style="@style/CardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/label_root" />
 
             <TextView
                 android:id="@+id/rootStatus"
                 style="@style/CardValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/checking_root" />
         </LinearLayout>
 
         <!-- Server -->
         <LinearLayout
             style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="12dp">
 
             <TextView
                 style="@style/CardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/label_server" />
 
             <TextView
                 android:id="@+id/serverStatus"
                 style="@style/CardValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/server_stopped" />
 
             <TextView
@@ -92,14 +80,10 @@
         <!-- Options -->
         <LinearLayout
             style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="12dp">
 
             <TextView
                 style="@style/CardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/label_pin" />
 
             <EditText
@@ -151,8 +135,6 @@
         <!-- Log -->
         <LinearLayout
             style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:layout_marginBottom="18dp">
 
@@ -173,12 +155,11 @@
                     android:id="@+id/clearLogButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/button_bg"
+                    style="@style/ActionButton"
                     android:minWidth="0dp"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
                     android:text="@string/action_clear"
-                    android:textColor="@color/text_primary"
                     android:textSize="12sp" />
             </LinearLayout>
 

@@ -9,7 +9,7 @@ const translations = {
         copy_from_device: 'Copy from device:',
         clipboard_too_large: 'Clipboard text too large',
         control_congested: 'Control connection congested',
-        h264_unavailable: 'H.264 playback unavailable',
+        playback_unavailable: 'Browser playback unavailable',
         h265_fallback: 'H.265 unavailable; using H.264',
         video_start_failed: 'Video player did not start',
         audio_unavailable: 'Audio codec unavailable',
@@ -72,7 +72,7 @@ const translations = {
         copy_from_device: '从设备复制：',
         clipboard_too_large: '剪贴板文本过长',
         control_congested: '控制连接拥塞',
-        h264_unavailable: '浏览器不支持 H.264 播放',
+        playback_unavailable: '浏览器不支持串流播放',
         h265_fallback: '不支持 H.265，已改用 H.264',
         video_start_failed: '视频播放器未启动',
         audio_unavailable: '浏览器不支持音频编码',
@@ -166,4 +166,4 @@ function setLang(value) {
 }
 
 export const i18n = {t, setLang};
-document.addEventListener('DOMContentLoaded', apply);
+apply();

@@ -24,7 +24,7 @@ internal class Settings(context: Context) {
 internal object NetworkAddress {
 
     /** Best guess of the LAN address other devices can reach this phone at. */
-    fun localIpAddress(): String? {
+    private fun localIpAddress(): String? {
         val candidates = ArrayList<Pair<String, String>>() // (name, address)
         try {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null

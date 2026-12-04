@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"slices"
-	"strconv"
 	"sync"
 	"time"
 )
@@ -39,8 +37,8 @@ type Session struct {
 	cache   videoCache
 }
 
-// Open starts one scrcpy instance and connects its enabled abstract sockets.
-func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
+// Open starts one validated capture configuration and connects its abstract sockets.
+func (c CaptureConfig) Open(parent context.Context) (*Session, error) {
 	if err := parent.Err(); err != nil {
 		return nil, err
 	}
@@ -52,13 +50,10 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 			s.Stop()
 		}
 	}()
-	audio := plan.audio
-	if audio || plan.encoder.Name != "" {
+	audio := c.Audio
+	if audio {
 		encoders := localEncoders(s.ctx)
-		if plan.encoder.Name != "" && len(encoders.video) > 0 && !slices.Contains(encoders.video, plan.encoder) {
-			return nil, fmt.Errorf("encoder %q does not support %s", plan.encoder.Name, plan.encoder.Codec)
-		}
-		if audio && encoders.known && !encoders.opus {
+		if encoders.known && !encoders.opus {
 			audio = false
 			s.info.Warning = "audio_unavailable"
 		}
@@ -66,21 +61,21 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	if err := s.ctx.Err(); err != nil {
 		return nil, err
 	}
-	args := append([]string{"audio=" + strconv.FormatBool(audio)}, plan.args...)
-	if err := s.startLocalScrcpyServer(args); err != nil {
+	scid := newSCID()
+	if err := s.startLocalScrcpyServer(c.serverArgs(scid, audio)); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, connectTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
-	name := "scrcpy_" + plan.scid
+	name := "scrcpy_" + scid
 	for _, stream := range []struct {
 		on     bool
 		socket *net.Conn
 	}{
 		{true, &s.videoConn},
 		{audio, &s.audioConn},
-		{plan.control, &s.controlConn},
+		{c.Control, &s.controlConn},
 	} {
 		if !stream.on {
 			continue
@@ -116,7 +111,7 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 		return nil, fmt.Errorf("unexpected video codec %q", codec)
 	}
 	s.info.VideoCodec = codec
-	s.info.FPS = plan.fps
+	s.info.FPS = c.playbackFPS()
 	s.info.MaxPacket = MaxVideoPacketBytes
 	if s.audioConn != nil {
 		codec, err := readCodecID(s.audioConn)

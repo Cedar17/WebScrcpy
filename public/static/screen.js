@@ -9,4 +9,4 @@ import './capabilities/buttons.js';
 
 document.getElementById('reconnectButton').addEventListener('click', reconnect);
 document.getElementById('fullscreenButton').addEventListener('click', fullscreenPlayer);
-window.addEventListener('DOMContentLoaded', () => start());
+start();

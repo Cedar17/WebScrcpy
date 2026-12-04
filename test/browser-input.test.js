@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-async function runModule(path, globals, imports) {
+async function runModule(path, globals, imports, dependencies = {}) {
     const context = vm.createContext(globals);
     const module = new vm.SourceTextModule(fs.readFileSync(path, 'utf8'), {context});
     await module.link((specifier) => {
@@ -14,13 +14,15 @@ async function runModule(path, globals, imports) {
         }
         const bindings = imports[specifier];
         assert.ok(bindings, specifier);
-        return new vm.SyntheticModule(
+        const dependency = new vm.SyntheticModule(
             Object.keys(bindings),
             function () {
                 for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
             },
             {context},
         );
+        dependencies[specifier] = dependency;
+        return dependency;
     });
     await module.evaluate();
     return module.namespace;
@@ -107,61 +109,35 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
         releasePointerCapture() {},
     };
     const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
-    let mouseMode = false;
-    const mouse = {
-        '../viewport.js': {
-            remoteVideo,
-            getScreenCoordinates: (x, y) => ({x, y}),
-            videoGeometry: () => ({}),
-        },
-    };
-    const context = vm.createContext({
-        window,
-        document: {},
-        requestAnimationFrame: (fn) => {
-            frames.set(++sequence, fn);
-            return sequence;
-        },
-        cancelAnimationFrame: (id) => frames.delete(id),
-    });
-    const module = new vm.SourceTextModule(
-        fs.readFileSync('public/static/capabilities/touch.js', 'utf8'),
-        {context},
-    );
-    const mouseModeModule = new vm.SyntheticModule(
-        ['isUHIDMouseEnabled'],
-        function () {
-            this.setExport('isUHIDMouseEnabled', mouseMode);
-        },
-        {context},
-    );
-    const imports = {
-        ...mouse,
-        '../connect.js': {
-            controlReady: () => true,
-            sendControlMessage: (packet) => {
-                packets.push(new DataView(packet));
-                return true;
+    const dependencies = {};
+    await runModule(
+        'public/static/capabilities/touch.js',
+        {
+            window,
+            document: {},
+            requestAnimationFrame: (fn) => {
+                frames.set(++sequence, fn);
+                return sequence;
             },
+            cancelAnimationFrame: (id) => frames.delete(id),
         },
-    };
-    await module.link((specifier) => {
-        if (specifier === './uhid_mouse.js') return mouseModeModule;
-        if (specifier === '../control.js') {
-            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {
-                context,
-            });
-        }
-        const bindings = imports[specifier];
-        return new vm.SyntheticModule(
-            Object.keys(bindings),
-            function () {
-                for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
+        {
+            '../viewport.js': {
+                remoteVideo,
+                getScreenCoordinates: (x, y) => ({x, y}),
+                videoGeometry: () => ({}),
             },
-            {context},
-        );
-    });
-    await module.evaluate();
+            '../connect.js': {
+                controlReady: () => true,
+                sendControlMessage: (packet) => {
+                    packets.push(new DataView(packet.buffer));
+                    return true;
+                },
+            },
+            './uhid_mouse.js': {isUHIDMouseEnabled: false},
+        },
+        dependencies,
+    );
     const emit = (type, id, pointerType = 'touch', x = 100) =>
         listeners.get(type)({
             type,
@@ -196,7 +172,7 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
         ],
     );
     assert.equal(packets[3].getUint32(10), 400);
-    mouseModeModule.setExport('isUHIDMouseEnabled', true);
+    dependencies['./uhid_mouse.js'].setExport('isUHIDMouseEnabled', true);
     emit('pointerdown', 1, 'mouse');
     assert.equal(packets.length, 5);
     emit('pointerdown', 31);
@@ -405,12 +381,14 @@ test('invalid persisted settings cannot override typed capture defaults', async 
 
 test('native control packets preserve exact lengths and zero pressure', async () => {
     const control = await runModule('public/static/control.js', {TextEncoder}, {});
-    const touch = new DataView(control.touchPacket(0, 7, {x: 9, y: 10, pressure: 0}, 1080, 2400));
+    const touch = new DataView(
+        control.touchPacket(0, 7, {x: 9, y: 10, pressure: 0}, 1080, 2400).buffer,
+    );
     assert.equal(touch.byteLength, 32);
     assert.equal(touch.getUint16(22), 0);
     assert.equal(touch.getBigUint64(2), 7n);
     const scroll = new DataView(
-        control.scrollPacket({x: 1, y: 2, h: -50000, v: 50000}, 1080, 2400),
+        control.scrollPacket({x: 1, y: 2, h: -50000, v: 50000}, 1080, 2400).buffer,
     );
     assert.equal(scroll.byteLength, 21);
     assert.equal(scroll.getInt16(13), -32768);

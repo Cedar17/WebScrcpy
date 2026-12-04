@@ -48,7 +48,7 @@ export function touchPacket(action, id, point, width, height) {
     packet.setUint16(22, action === 1 ? 0 : point.pressure);
     packet.setUint32(24, 1);
     packet.setUint32(28, action === 1 ? 0 : 1);
-    return packet.buffer;
+    return new Uint8Array(packet.buffer);
 }
 
 export function scrollPacket(point, width, height) {
@@ -61,7 +61,7 @@ export function scrollPacket(point, width, height) {
     packet.setUint16(11, height);
     packet.setInt16(13, clamp(point.h));
     packet.setInt16(15, clamp(point.v));
-    return packet.buffer;
+    return new Uint8Array(packet.buffer);
 }
 
 export function clipboardPacket(text) {

@@ -183,16 +183,15 @@ func (srv *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		writeStreamError(conn, "invalid_config", "Invalid browser identity")
 		return
 	}
-	plan, err := request.Prepare()
-	if err != nil {
+	if err := request.Validate(); err != nil {
 		writeStreamError(conn, "invalid_config", err.Error())
 		return
 	}
 
-	srv.serveStream(r.Context(), conn, request.Browser, request.Takeover, plan)
+	srv.serveStream(r.Context(), conn, request.Browser, request.Takeover, request.CaptureConfig)
 }
 
-func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, browser string, takeover bool, plan scrcpy.CapturePlan) {
+func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, browser string, takeover bool, config scrcpy.CaptureConfig) {
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	s := &streamSession{browser: browser, conn: conn, ctx: ctx, cancel: cancel,
@@ -256,7 +255,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	if ctx.Err() != nil {
 		return
 	}
-	capture, err = plan.Open(ctx)
+	capture, err = config.Open(ctx)
 	_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 	if err != nil {
 		if ctx.Err() == nil {

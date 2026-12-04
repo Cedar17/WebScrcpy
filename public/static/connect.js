@@ -9,9 +9,7 @@ let current = null;
 let retryCount = 0;
 let retryTimer = null;
 let stopped = false;
-const browserID = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
-    x.toString(16).padStart(2, '0'),
-).join('');
+const browserID = crypto.getRandomValues(new Uint32Array(4)).join('-');
 
 export function controlSocket() {
     const s = current;
@@ -48,9 +46,6 @@ function closeSession() {
     s.player?.destroy();
     s.audio?.destroy();
 }
-function requestKeyframe(s) {
-    if (s.socket.readyState === WebSocket.OPEN) s.socket.send(Uint8Array.of(17));
-}
 function scheduleRetry() {
     if (stopped || retryTimer !== null) return;
     retryTimer = setTimeout(
@@ -79,7 +74,7 @@ export function reconnect() {
 export function start(takeover = true) {
     if (stopped || current) return;
     if (!window.MediaSource || !window.JMuxer) {
-        showToast(i18n.t('h264_unavailable'), 5000);
+        showToast(i18n.t('playback_unavailable'), 5000);
         return;
     }
     const config = loadStreamConfig();
@@ -158,7 +153,9 @@ export function start(takeover = true) {
                         setControlAvailable(s.canControl);
                     },
                     unsupported: () => failSession(s, i18n.t('video_codec_unavailable'), false),
-                    error: () => requestKeyframe(s),
+                    error: () => {
+                        if (current === s) sendControlMessage(Uint8Array.of(17));
+                    },
                 });
                 if (meta.audio_codec) {
                     if (AudioPlayer.supported() && meta.audio_codec === 'opus') {

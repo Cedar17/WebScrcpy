@@ -36,31 +36,28 @@ func DefaultCaptureConfig() CaptureConfig {
 	return CaptureConfig{Audio: true, Control: true, VideoCodec: "h264", VideoBitrateKbps: defaultBitrateKbps, MaxSize: defaultMaxSize, MaxFPS: defaultMaxFPS}
 }
 
-type CapturePlan struct {
-	scid    string
-	args    []string
-	audio   bool
-	control bool
-	fps     uint32
-	encoder VideoEncoder
-}
-
-func (c CaptureConfig) Prepare() (CapturePlan, error) {
+func (c CaptureConfig) Validate() error {
 	if c.VideoCodec != "h264" && c.VideoCodec != "h265" {
-		return CapturePlan{}, fmt.Errorf("unsupported video codec %q", c.VideoCodec)
+		return fmt.Errorf("unsupported video codec %q", c.VideoCodec)
 	}
 	if c.MaxSize < 0 || c.MaxFPS < 0 || c.MaxSize > 65535 || c.MaxFPS > 2147483647 {
-		return CapturePlan{}, fmt.Errorf("max size or FPS outside supported range")
+		return fmt.Errorf("max size or FPS outside supported range")
 	}
 	if c.VideoBitrateKbps <= 0 || c.VideoBitrateKbps > 2147483 {
-		return CapturePlan{}, fmt.Errorf("invalid video bitrate: %d kbps", c.VideoBitrateKbps)
+		return fmt.Errorf("invalid video bitrate: %d kbps", c.VideoBitrateKbps)
 	}
+	return nil
+}
+
+func newSCID() string {
 	var id [4]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return CapturePlan{}, err
-	}
-	scid := fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
+	_, _ = rand.Read(id[:])
+	return fmt.Sprintf("%08x", binary.BigEndian.Uint32(id[:])&0x7fffffff)
+}
+
+func (c CaptureConfig) serverArgs(scid string, audio bool) []string {
 	args := []string{
+		"audio=" + strconv.FormatBool(audio),
 		"audio_codec=opus", "scid=" + scid, "video=true", "cleanup=true", "log_level=info",
 		"tunnel_forward=true", "send_dummy_byte=false",
 		"control=" + strconv.FormatBool(c.Control),
@@ -76,12 +73,12 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	if c.NewDisplay {
 		args = append(args, "new_display="+c.Resolution)
 	}
-	fps := c.MaxFPS
-	if fps == 0 {
-		fps = defaultMaxFPS // nominal playback rate; zero still means unlimited capture
+	return args
+}
+
+func (c CaptureConfig) playbackFPS() uint32 {
+	if c.MaxFPS == 0 {
+		return defaultMaxFPS // zero means unlimited capture
 	}
-	return CapturePlan{
-		scid: scid, args: args, audio: c.Audio, control: c.Control, fps: uint32(fps),
-		encoder: VideoEncoder{Name: c.VideoEncoder, Codec: c.VideoCodec},
-	}, nil
+	return uint32(c.MaxFPS)
 }
