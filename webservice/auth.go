@@ -17,19 +17,19 @@ type unlockAttempt struct {
 	until time.Time
 }
 
-func (wm *Server) authorized(r *http.Request) bool {
+func (srv *Server) authorized(r *http.Request) bool {
 	cookie, err := r.Cookie("auth_token")
 	if err != nil {
 		return false
 	}
-	wm.authMu.Lock()
-	defer wm.authMu.Unlock()
-	return time.Now().Before(wm.sessions[cookie.Value])
+	srv.authMu.Lock()
+	defer srv.authMu.Unlock()
+	return time.Now().Before(srv.sessions[cookie.Value])
 }
 
-func (wm *Server) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
+func (srv *Server) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if wm.authorized(r) {
+		if srv.authorized(r) {
 			next(w, r)
 			return
 		}
@@ -41,7 +41,7 @@ func (wm *Server) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc
 	}
 }
 
-func (wm *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
+func (srv *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		PIN string `json:"pin"`
 	}
@@ -54,26 +54,26 @@ func (wm *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		ip = r.RemoteAddr
 	}
 	now := time.Now()
-	wm.authMu.Lock()
+	srv.authMu.Lock()
 
-	for token, expires := range wm.sessions {
+	for token, expires := range srv.sessions {
 		if !now.Before(expires) {
-			delete(wm.sessions, token)
+			delete(srv.sessions, token)
 		}
 	}
-	for client, attempt := range wm.attempts {
+	for client, attempt := range srv.attempts {
 		if !now.Before(attempt.until) {
-			delete(wm.attempts, client)
+			delete(srv.attempts, client)
 		}
 	}
-	attempt := wm.attempts[ip]
-	if attempt.count >= 5 || req.PIN != wm.pin {
+	attempt := srv.attempts[ip]
+	if attempt.count >= 5 || req.PIN != srv.pin {
 		if attempt.count < 5 {
 			attempt.count++
 			attempt.until = now.Add(10 * time.Minute)
-			wm.attempts[ip] = attempt
+			srv.attempts[ip] = attempt
 		}
-		wm.authMu.Unlock()
+		srv.authMu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"result": "failed", "leftTries": 5 - attempt.count, "lockUntil": attempt.until,
 		})
@@ -82,17 +82,17 @@ func (wm *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
-		wm.authMu.Unlock()
+		srv.authMu.Unlock()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"result": "error"})
 		return
 	}
 	token := hex.EncodeToString(secret[:])
 	if previous, err := r.Cookie("auth_token"); err == nil {
-		delete(wm.sessions, previous.Value)
+		delete(srv.sessions, previous.Value)
 	}
-	wm.sessions[token] = now.Add(sessionLifetime)
-	delete(wm.attempts, ip)
-	wm.authMu.Unlock()
+	srv.sessions[token] = now.Add(sessionLifetime)
+	delete(srv.attempts, ip)
+	srv.authMu.Unlock()
 	http.SetCookie(w, &http.Cookie{
 		Name: "auth_token", Value: token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, MaxAge: int(sessionLifetime.Seconds()),

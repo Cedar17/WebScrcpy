@@ -7,6 +7,10 @@ plugins {
 // an update of the previous one.
 fun gitVersionCode(): Int {
     return try {
+        val shallow = ProcessBuilder("git", "rev-parse", "--is-shallow-repository")
+            .directory(project.rootDir).start()
+        val shallowOutput = shallow.inputStream.bufferedReader().readText().trim()
+        check(shallow.waitFor() == 0 && shallowOutput == "false") { "Full Git history required for versionCode" }
         val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
             .directory(project.rootDir)
             .redirectErrorStream(true)

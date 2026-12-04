@@ -24,9 +24,9 @@ type Server struct {
 }
 
 func New(staticFS fs.FS, pin string) *Server {
-	wm := &Server{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
-	wm.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
-	if err := wm.backlight.recover(); err != nil {
+	srv := &Server{pin: pin, sessions: make(map[string]time.Time), attempts: make(map[string]unlockAttempt)}
+	srv.backlight = backlightState{pattern: "/sys/class/backlight/*/brightness", snapshot: "/data/local/tmp/webscrcpy/backlight.json"}
+	if err := srv.backlight.recover(); err != nil {
 		log.Printf("[backlight] recovery failed: %v", err)
 	}
 	mux := http.NewServeMux()
@@ -37,35 +37,40 @@ func New(staticFS fs.FS, pin string) *Server {
 		}
 	}
 	mux.HandleFunc("GET /unlock", page("unlock.html"))
-	mux.HandleFunc("POST /api/unlock", wm.handleUnlock)
+	mux.HandleFunc("POST /api/unlock", srv.handleUnlock)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("WebScrcpy ready"))
 	})
-	mux.HandleFunc("GET /{$}", wm.requireAuth(page("console.html"), true))
-	mux.HandleFunc("GET /screen", wm.requireAuth(page("screen.html"), true))
-	mux.HandleFunc("GET /screen/ws", wm.handleScreenTCP)
-	mux.HandleFunc("GET /api/local", wm.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /{$}", srv.requireAuth(page("console.html"), true))
+	mux.HandleFunc("GET /screen", srv.requireAuth(page("screen.html"), true))
+	mux.HandleFunc("GET /screen/ws", srv.handleScreenTCP)
+	mux.HandleFunc("GET /api/local", srv.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":     scrcpy.LocalDeviceName(),
 			"encoders": scrcpy.LocalVideoEncoderList(),
 			"defaults": scrcpy.DefaultCaptureConfig(),
 		})
 	}, false))
-	wm.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
 	})
-	return wm
+	return srv
 }
 
-func (wm *Server) Close() {
-	wm.tcpMu.Lock()
-	wm.closing = true
-	session := wm.session
-	wm.tcpMu.Unlock()
+func (srv *Server) Close() {
+	srv.tcpMu.Lock()
+	srv.closing = true
+	session := srv.session
+	srv.tcpMu.Unlock()
 	if session != nil {
 		session.cancel(nil)
 		<-session.released
+	}
+	if len(srv.backlight.saved) != 0 {
+		if err := srv.backlight.restore(); err != nil {
+			log.Printf("[backlight] shutdown recovery failed: %v", err)
+		}
 	}
 }
 

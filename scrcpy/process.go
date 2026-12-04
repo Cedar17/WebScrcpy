@@ -205,7 +205,7 @@ func localEncoders() encoderList {
 
 func LocalVideoEncoderList() []VideoEncoder { return localEncoders().video }
 
-var LocalDeviceName = sync.OnceValue(func() string {
+func LocalDeviceName() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "/system/bin/getprop", "ro.product.model").Output()
@@ -213,4 +213,4 @@ var LocalDeviceName = sync.OnceValue(func() string {
 		return name
 	}
 	return "local"
-})
+}

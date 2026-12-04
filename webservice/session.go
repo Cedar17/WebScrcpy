@@ -96,7 +96,8 @@ func (s *streamSession) writeStream(capture *scrcpy.Session) {
 				return
 			}
 		case <-ticker.C:
-			if s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(tcpWriteWait)) != nil {
+			if err := s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(tcpWriteWait)); err != nil {
+				s.cancel(err)
 				return
 			}
 		}
@@ -150,25 +151,25 @@ func canTakeover(current, incoming string, explicit bool) bool {
 
 // Only the reservation changes under the mutex. The successor waits for its
 // predecessor to release capture and restore brightness before starting.
-func (wm *Server) reserve(s *streamSession, takeover bool) (*streamSession, error) {
-	wm.tcpMu.Lock()
-	defer wm.tcpMu.Unlock()
-	if wm.closing {
+func (srv *Server) reserve(s *streamSession, takeover bool) (*streamSession, error) {
+	srv.tcpMu.Lock()
+	defer srv.tcpMu.Unlock()
+	if srv.closing {
 		return nil, errors.New("server is stopping")
 	}
-	old := wm.session
+	old := srv.session
 	if old != nil {
 		if !canTakeover(old.browser, s.browser, takeover) {
 			return nil, errors.New("another browser owns the active session; reconnect manually to take over")
 		}
 		old.cancel(sessionReplaced)
 	}
-	wm.session = s
+	srv.session = s
 	return old, nil
 }
 
-func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
-	authorized := wm.authorized(r)
+func (srv *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
+	authorized := srv.authorized(r)
 	if !authorized && !websocket.IsWebSocketUpgrade(r) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
@@ -210,11 +211,15 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithCancelCause(r.Context())
+	srv.serveStream(r.Context(), conn, request.Browser, request.Takeover, plan)
+}
+
+func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, browser string, takeover bool, plan scrcpy.CapturePlan) {
+	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
-	s := &streamSession{browser: request.Browser, conn: conn, ctx: ctx, cancel: cancel,
+	s := &streamSession{browser: browser, conn: conn, ctx: ctx, cancel: cancel,
 		released: make(chan struct{}), queue: make(chan streamMessage, tcpQueueSize)}
-	previous, err := wm.reserve(s, request.Takeover)
+	previous, err := srv.reserve(s, takeover)
 	if err != nil {
 		_ = conn.WriteJSON(map[string]string{"error": err.Error()})
 		return
@@ -237,7 +242,7 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer close(readerDone)
 		defer cancel(nil)
-		wm.readControl(s, ready)
+		srv.readControl(s, ready)
 	}()
 
 	var capture *scrcpy.Session
@@ -251,17 +256,17 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		if capture != nil {
 			capture.Stop()
 		}
-		if len(wm.backlight.saved) != 0 {
-			if err := wm.backlight.restore(); err != nil {
+		if len(srv.backlight.saved) != 0 {
+			if err := srv.backlight.restore(); err != nil {
 				log.Printf("[backlight] restore failed: %v", err)
 			}
 		}
-		wm.tcpMu.Lock()
-		if wm.session == s {
-			wm.session = nil
+		srv.tcpMu.Lock()
+		if srv.session == s {
+			srv.session = nil
 		}
 		close(s.released)
-		wm.tcpMu.Unlock()
+		srv.tcpMu.Unlock()
 	}()
 	if previous != nil {
 		<-previous.released
@@ -282,8 +287,8 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	if conn.WriteJSON(capture.Info()) != nil {
 		return
 	}
-	if capture.Info().Control && len(wm.backlight.saved) != 0 {
-		if conn.WriteJSON(map[string]any{"backlight_off": wm.backlight.isOff, "backlight_pending": true, "backlight_error": "brightness recovery pending"}) != nil {
+	if capture.Info().Control && len(srv.backlight.saved) != 0 {
+		if conn.WriteJSON(map[string]any{"backlight_off": srv.backlight.isOff, "backlight_pending": true, "backlight_error": "brightness recovery pending"}) != nil {
 			return
 		}
 	}
@@ -296,7 +301,7 @@ func (wm *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 	s.writeStream(capture)
 }
 
-func (wm *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
+func (srv *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 	var capture *scrcpy.Session
 	for s.ctx.Err() == nil {
 		typ, data, err := s.conn.ReadMessage()
@@ -322,11 +327,11 @@ func (wm *Server) readControl(s *streamSession, ready <-chan *scrcpy.Session) {
 			if json.Unmarshal(data, &req) != nil || req.Backlight == nil || !capture.Info().Control {
 				continue
 			}
-			err := wm.backlight.setOff(*req.Backlight)
-			reply := map[string]any{"backlight_off": wm.backlight.isOff}
+			err := srv.backlight.setOff(*req.Backlight)
+			reply := map[string]any{"backlight_off": srv.backlight.isOff}
 			if err != nil {
 				reply["backlight_error"] = err.Error()
-				reply["backlight_pending"] = len(wm.backlight.saved) != 0 && !wm.backlight.isOff
+				reply["backlight_pending"] = len(srv.backlight.saved) != 0 && !srv.backlight.isOff
 			}
 			s.enqueue(tcpJSON(reply))
 		}

@@ -91,7 +91,6 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
-        pendingStart = false
         handler.removeCallbacks(tick)
         super.onPause()
     }
@@ -128,8 +127,9 @@ class MainActivity : Activity() {
             val granted = RootShell.hasRoot()
             handler.post {
                 rootCheckInFlight = false
-                if (isDestroyed || !resumed) return@post
+                if (isDestroyed) return@post
                 rootGranted = granted
+                if (!resumed) return@post
                 renderRoot(granted)
                 val start = pendingStart
                 pendingStart = false

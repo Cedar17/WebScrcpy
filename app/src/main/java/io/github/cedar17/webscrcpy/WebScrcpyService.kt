@@ -39,7 +39,11 @@ class WebScrcpyService : Service() {
             ACTION_START -> {
                 // The detached Go process can outlive the service on Android 15+.
                 if (Build.VERSION.SDK_INT < 35 || intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
-                    startForegroundCompat()
+                    if (!startForegroundCompat() && intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
+                        worker.execute { publish(Status(Phase.ERROR, "无法启动前台服务")) }
+                        stopSelfResult(startId)
+                        return START_NOT_STICKY
+                    }
                 } else {
                     if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                         runCatching {
@@ -62,15 +66,15 @@ class WebScrcpyService : Service() {
     private fun startServer() {
         val phase = ServerState.status.phase
         if (phase == Phase.STARTING || phase == Phase.RUNNING) return
-        if (isReady()) {
-            publish(Status(Phase.RUNNING))
-            return
-        }
         ServerState.clearLog()
         publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
         try {
             // The previous service instance may have left a Go process starting.
-            if (detectRunning()) return
+            if (detectRunning()) {
+                if (isReady()) publish(Status(Phase.RUNNING))
+                return
+            }
+            check(!isReady()) { "端口 $SERVER_PORT 已被其他进程占用" }
             val binary = RootShell.packagedBinary(this)
             check(binary.isFile) { "APK 中缺少 WebScrcpy 二进制 (${binary.absolutePath})" }
             val pin = Prefs(this).pin
@@ -163,9 +167,9 @@ class WebScrcpyService : Service() {
         return builder.build()
     }
 
-    private fun startForegroundCompat() {
+    private fun startForegroundCompat(): Boolean {
         val candidates = if (Build.VERSION.SDK_INT >= 34) {
-            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, -1)
+            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, -1)
         } else listOf(-1)
         for (type in candidates) {
             try {
@@ -175,11 +179,12 @@ class WebScrcpyService : Service() {
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
-                return
+                return true
             } catch (e: Exception) {
                 ServerState.append("[app] 前台服务类型 $type 被拒绝: ${e.message}")
             }
         }
+        return false
     }
 
     companion object {
@@ -212,7 +217,8 @@ class WebScrcpyService : Service() {
 
         private fun probe() {
             val observed = ServerState.status
-            val ready = isReady()
+            val ready = isReady() && (observed.phase == Phase.RUNNING || observed.phase == Phase.STARTING ||
+                runCatching { detectRunning() }.getOrDefault(false))
             if (!ready && observed.phase == Phase.RUNNING && ++failedProbes < 3) {
                 publish(observed)
                 return

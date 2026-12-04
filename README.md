@@ -27,7 +27,7 @@ WebScrcpy is an independently maintained fork focused exclusively on rooted Andr
 
 ## Build
 
-Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34:
+Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34. A full Git clone is required to derive a monotonically increasing version code along the branch history:
 
 ```sh
 make prepare-apk
