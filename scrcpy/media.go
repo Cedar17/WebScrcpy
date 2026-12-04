@@ -32,6 +32,10 @@ func (s *Session) readVideo(send func(Frame) bool) {
 			return
 		}
 		frame := s.videoFrame(payload, header)
+		if len(frame.Data) > MaxVideoPacketBytes {
+			s.markDead("video frame exceeds limit after parameter assembly")
+			return
+		}
 		ready = ready || frame.KeyFrame
 		if ready && !frame.ConfigOnly && !send(frame) {
 			return
@@ -73,7 +77,7 @@ func readMediaPacket(r io.Reader, video bool) (mediaHeader, []byte, error) {
 	}
 	limit := uint32(4 * 1024 * 1024)
 	if video {
-		limit = 20 * 1024 * 1024
+		limit = MaxVideoPacketBytes
 	}
 	size := binary.BigEndian.Uint32(raw[8:])
 	if size > limit {
@@ -83,6 +87,8 @@ func readMediaPacket(r io.Reader, video bool) (mediaHeader, []byte, error) {
 	_, err := io.ReadFull(r, payload)
 	return header, payload, err
 }
+
+const MaxVideoPacketBytes = 20 * 1024 * 1024
 
 var startCode = []byte{0, 0, 0, 1}
 

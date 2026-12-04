@@ -19,6 +19,7 @@ type Server struct {
 	backlight backlightState
 	pin       string
 	authMu    sync.Mutex
+	pruneAt   time.Time
 	sessions  map[string]time.Time
 	attempts  map[string]unlockAttempt
 }
@@ -47,7 +48,7 @@ func New(staticFS fs.FS, pin string) *Server {
 	mux.HandleFunc("GET /api/local", srv.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":     scrcpy.LocalDeviceName(),
-			"encoders": scrcpy.LocalVideoEncoderList(),
+			"encoders": scrcpy.LocalVideoEncoderList(r.Context()),
 			"defaults": scrcpy.DefaultCaptureConfig(),
 		})
 	}, false))

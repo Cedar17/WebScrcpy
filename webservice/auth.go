@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"time"
@@ -24,7 +25,11 @@ func (srv *Server) authorized(r *http.Request) bool {
 	}
 	srv.authMu.Lock()
 	defer srv.authMu.Unlock()
-	return time.Now().Before(srv.sessions[cookie.Value])
+	if time.Now().Before(srv.sessions[cookie.Value]) {
+		return true
+	}
+	delete(srv.sessions, cookie.Value)
+	return false
 }
 
 func (srv *Server) requireAuth(next http.HandlerFunc, page bool) http.HandlerFunc {
@@ -45,7 +50,8 @@ func (srv *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		PIN string `json:"pin"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	if err := decoder.Decode(&req); err != nil || decoder.Decode(new(any)) != io.EOF {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"result": "error"})
 		return
 	}
@@ -56,17 +62,23 @@ func (srv *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	srv.authMu.Lock()
 
-	for token, expires := range srv.sessions {
-		if !now.Before(expires) {
-			delete(srv.sessions, token)
+	if !now.Before(srv.pruneAt) {
+		srv.pruneAt = now.Add(time.Minute)
+		for token, expires := range srv.sessions {
+			if !now.Before(expires) {
+				delete(srv.sessions, token)
+			}
 		}
-	}
-	for client, attempt := range srv.attempts {
-		if !now.Before(attempt.until) {
-			delete(srv.attempts, client)
+		for client, attempt := range srv.attempts {
+			if !now.Before(attempt.until) {
+				delete(srv.attempts, client)
+			}
 		}
 	}
 	attempt := srv.attempts[ip]
+	if !now.Before(attempt.until) {
+		attempt = unlockAttempt{}
+	}
 	if attempt.count >= 5 || req.PIN != srv.pin {
 		if attempt.count < 5 {
 			attempt.count++

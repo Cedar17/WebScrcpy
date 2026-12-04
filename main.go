@@ -10,8 +10,10 @@ import (
 	"net"
 	"net/http"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
+
 	"webscrcpy/webservice"
 )
 
@@ -20,9 +22,12 @@ var publicFS embed.FS
 
 func main() {
 	host := flag.String("host", "0.0.0.0", "host to bind the server to")
-	port := flag.String("port", "8079", "server port")
+	port := flag.Int("port", 0, "server port (required)")
 	pin := flag.String("pin", "", "initial PIN for web access")
 	flag.Parse()
+	if *port < 1 || *port > 65535 {
+		log.Fatal("A valid -port is required")
+	}
 	if len(*pin) != 6 {
 		log.Fatal("PIN must be exactly 6 digits")
 	}
@@ -40,7 +45,7 @@ func main() {
 	}
 	handler := webservice.New(pub, *pin)
 	server := &http.Server{
-		Addr: net.JoinHostPort(*host, *port), Handler: handler,
+		Addr: net.JoinHostPort(*host, strconv.Itoa(*port)), Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

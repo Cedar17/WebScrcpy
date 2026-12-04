@@ -43,3 +43,12 @@ func TestParseNativeEncoders(t *testing.T) {
 		t.Fatalf("unexpected encoder list: %+v", list)
 	}
 }
+
+func TestUnlimitedCaptureHasNominalPlaybackFPS(t *testing.T) {
+	config := DefaultCaptureConfig()
+	config.MaxFPS = 0
+	plan, err := config.Prepare()
+	if err != nil || plan.fps != defaultMaxFPS || !slices.Contains(plan.args, "max_fps=0") {
+		t.Fatalf("unlimited capture: %+v, %v", plan, err)
+	}
+}

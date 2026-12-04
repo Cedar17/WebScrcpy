@@ -64,3 +64,15 @@ func TestVideoRetainsMixedAnnexBStartCodesInOwnedFrame(t *testing.T) {
 		t.Fatalf("expected unchanged, owned Annex B bytes, got %x", frame.Data)
 	}
 }
+
+func TestOversizedAndTruncatedMediaPackets(t *testing.T) {
+	var header [12]byte
+	binary.BigEndian.PutUint32(header[8:], MaxVideoPacketBytes+1)
+	if _, _, err := readMediaPacket(bytes.NewReader(header[:]), true); err == nil {
+		t.Fatal("accepted oversized packet")
+	}
+	binary.BigEndian.PutUint32(header[8:], 4)
+	if _, _, err := readMediaPacket(bytes.NewReader(header[:]), true); err == nil {
+		t.Fatal("accepted truncated payload")
+	}
+}

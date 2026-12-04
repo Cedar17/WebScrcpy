@@ -79,7 +79,7 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	if c.VideoCodec != "h264" && c.VideoCodec != "h265" {
 		return CapturePlan{}, fmt.Errorf("unsupported video codec %q", c.VideoCodec)
 	}
-	if c.MaxSize < 0 || c.MaxFPS < 0 || c.MaxSize > 65535 || uint64(c.MaxFPS) > uint64(^uint32(0)) {
+	if c.MaxSize < 0 || c.MaxFPS < 0 || c.MaxSize > 65535 || c.MaxFPS > 2147483647 {
 		return CapturePlan{}, fmt.Errorf("max size or FPS outside supported range")
 	}
 	bitrate, err := parseBitrate(c.VideoBitrate)
@@ -107,8 +107,12 @@ func (c CaptureConfig) Prepare() (CapturePlan, error) {
 	if c.NewDisplay {
 		args = append(args, fmt.Sprintf("new_display=%s/%d", c.Resolution, c.MaxFPS))
 	}
+	fps := c.MaxFPS
+	if fps == 0 {
+		fps = defaultMaxFPS // nominal playback rate; zero still means unlimited capture
+	}
 	return CapturePlan{
-		scid: scid, args: args, audio: c.Audio, control: c.Control, fps: uint32(c.MaxFPS),
+		scid: scid, args: args, audio: c.Audio, control: c.Control, fps: uint32(fps),
 		encoder: VideoEncoder{Name: c.VideoEncoder, Codec: c.VideoCodec},
 	}, nil
 }

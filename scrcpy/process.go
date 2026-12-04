@@ -178,13 +178,13 @@ func parseEncoderList(output string) encoderList {
 var encoderMu sync.Mutex
 var cachedEncoders *encoderList
 
-func localEncoders() encoderList {
+func localEncoders(parent context.Context) encoderList {
 	encoderMu.Lock()
 	defer encoderMu.Unlock()
 	if cachedEncoders != nil {
 		return *cachedEncoders
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
 	defer cancel()
 	cmd, err := serverCommand(ctx, "list_encoders=true")
 	if err == nil {
@@ -203,7 +203,7 @@ func localEncoders() encoderList {
 	return encoderList{video: []VideoEncoder{}}
 }
 
-func LocalVideoEncoderList() []VideoEncoder { return localEncoders().video }
+func LocalVideoEncoderList(ctx context.Context) []VideoEncoder { return localEncoders(ctx).video }
 
 func LocalDeviceName() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

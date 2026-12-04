@@ -53,7 +53,7 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	}()
 	audio := plan.audio
 	if audio || plan.encoder.Name != "" {
-		encoders := localEncoders()
+		encoders := localEncoders(s.ctx)
 		if plan.encoder.Name != "" && len(encoders.video) > 0 && !slices.Contains(encoders.video, plan.encoder) {
 			return nil, fmt.Errorf("encoder %q does not support %s", plan.encoder.Name, plan.encoder.Codec)
 		}
@@ -61,6 +61,9 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 			audio = false
 			s.info.Warning = "Device does not support Opus audio encoding; audio disabled."
 		}
+	}
+	if err := s.ctx.Err(); err != nil {
+		return nil, err
 	}
 	args := append([]string{"audio=" + strconv.FormatBool(audio)}, plan.args...)
 	if err := s.startLocalScrcpyServer(args); err != nil {
@@ -90,7 +93,9 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 	}
 
 	conns := []net.Conn{s.videoConn, s.audioConn, s.controlConn}
+	readTimeoutDone := make(chan struct{})
 	stopReadTimeout := context.AfterFunc(ctx, func() {
+		defer close(readTimeoutDone)
 		for _, conn := range conns {
 			if conn != nil {
 				_ = conn.SetReadDeadline(time.Now())
@@ -117,14 +122,17 @@ func (plan CapturePlan) Open(parent context.Context) (*Session, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading audio codec: %w", err)
 		}
-		if codec == "opus" || codec == "aac " {
+		if codec == "opus" {
 			s.info.AudioCodec = codec
 		} else {
 			s.audioConn.Close()
 			s.audioConn = nil
+			s.info.Warning = "Device audio codec is unsupported; audio disabled."
 		}
 	}
-	stopReadTimeout()
+	if !stopReadTimeout() {
+		<-readTimeoutDone
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
