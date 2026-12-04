@@ -26,7 +26,7 @@ const ANDROID_KEYCODES = {
     "PageDown": 93,
     "End": 123,
     "Insert": 124,
-// 映射符号键
+    // Punctuation
     "Minus": 69,
     "Equal": 70,
     "BracketLeft": 71,
@@ -80,4 +80,5 @@ function handleKey(event) {
 window.addEventListener('keydown', handleKey);
 window.addEventListener('keyup', handleKey);
 window.addEventListener('blur', releaseKeys);
+window.addEventListener('webscrcpy-keyboard-mode', releaseKeys);
 window.addEventListener('webscrcpy-control-closed', () => pressed.clear());

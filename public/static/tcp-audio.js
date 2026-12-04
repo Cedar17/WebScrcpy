@@ -53,11 +53,23 @@ function cluster(ms, packet) {
     return master([0x1f,0x43,0xb6,0x75],u([0xe7],ms),
         el([0xa3],cat(bytes(0x81,0,0,0x80),packet)));
 }
+// Opus TOC encodes the duration of each frame and the number of frames.
+function opusDuration(packet) {
+    const config = packet[0] >> 3;
+    const code = packet[0] & 3;
+    const frame = config >= 16 ? 2.5 * 2 ** (config & 3) :
+        config >= 12 ? 10 * 2 ** (config & 1) : [10, 20, 40, 60][config & 3];
+    const count = code === 0 ? 1 : code === 3 ? (packet[1] || 0) & 63 : 2;
+    const duration = frame * count;
+    return duration > 0 && duration <= 120 ? duration : 20;
+}
+
 export class TCPAudio {
     static supported() {
         return !!window.MediaSource && MediaSource.isTypeSupported(mime);
     }
-    constructor(sync, video) {
+    constructor(sync, video, onError) {
+        this.onError = onError;
         this.sync = sync;
         this.video = video;
         this.queue = [];
@@ -66,6 +78,7 @@ export class TCPAudio {
         this.started = false;
         this.base = null;
         this.last = -1;
+        this.lastDuration = 20;
         this.closed = false;
         this.audio = document.createElement('audio');
         this.audio.autoplay = true;
@@ -82,9 +95,9 @@ export class TCPAudio {
             try {
                 this.sb = this.media.addSourceBuffer(mime);
                 this.sb.addEventListener('updateend',() => this.drain());
-                this.sb.addEventListener('error',() => this.destroy());
+                this.sb.addEventListener('error', () => this.fail(new Error('Audio source buffer failed')));
                 this.drain();
-            } catch (e) { console.warn('[tcp audio]', e); this.destroy(); }
+            } catch (e) { this.fail(e); }
         },{once:true});
     }
     feed(packet, pts, config) {
@@ -102,13 +115,17 @@ export class TCPAudio {
         }
         let ms = Math.max(0,Math.round((pts-this.base)/1000));
         // Some drivers omit packet timestamps; maintain a monotonic timeline.
-        if (ms <= this.last) ms = this.last+20;
+        if (ms <= this.last) ms = this.last + this.lastDuration;
         this.last = ms;
+        this.lastDuration = opusDuration(packet);
         this.push(cluster(ms,packet));
     }
     push(data) {
         if (this.closed) return;
-        if (this.queuedBytes+data.length > 2*1024*1024) { this.destroy(); return; }
+        if (this.queuedBytes + data.length > 2 * 1024 * 1024) {
+            this.fail(new Error('Audio queue congested'));
+            return;
+        }
         this.queue.push(data);
         this.queuedBytes += data.length;
         this.drain();
@@ -125,7 +142,7 @@ export class TCPAudio {
             this.queuedBytes -= data.length;
             this.sb.appendBuffer(data);
             if (this.audio.paused) this.unlock();
-        } catch (e) { console.warn('[tcp audio append]',e); this.destroy(); }
+        } catch (e) { this.fail(e); }
     }
     catchUp() {
         if (this.closed || this.audio.seeking || !this.audio.buffered.length) return;
@@ -135,6 +152,11 @@ export class TCPAudio {
             Math.max(0.08,this.video.buffered.end(this.video.buffered.length-1)-this.video.currentTime) : 0.10;
         if (lag > target+0.35) this.audio.currentTime = Math.max(this.audio.buffered.start(0),end-target);
         else this.audio.playbackRate = lag>target+0.12 ? 1.08 : 1;
+    }
+    fail(error) {
+        if (this.closed) return;
+        this.destroy();
+        this.onError?.(error);
     }
     destroy() {
         if (this.closed) return;
@@ -147,5 +169,6 @@ export class TCPAudio {
         this.audio.remove();
         URL.revokeObjectURL(this.url);
         this.queue.length = 0;
+        this.queuedBytes = 0;
     }
 }

@@ -237,6 +237,7 @@ toggle.addEventListener('click', () => {
         closeKeyboard();
     } else if (createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) {
         uhidKeyboardEnabled = true;
+        window.dispatchEvent?.(new Event('webscrcpy-keyboard-mode'));
         toggle.classList.add('active');
         if (!vkRoot) buildVirtualKeyboard();
         vkRoot.classList.add('vk-visible');

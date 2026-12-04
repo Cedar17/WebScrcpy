@@ -41,8 +41,10 @@ class WebScrcpyService : Service() {
                 if (Build.VERSION.SDK_INT < 35 || intent.getBooleanExtra(EXTRA_FOREGROUND, false)) {
                     startForegroundCompat()
                 } else {
-                    runCatching {
-                        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
+                    if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        runCatching {
+                            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
+                        }
                     }
                 }
                 worker.execute(::startServer)
@@ -97,7 +99,7 @@ class WebScrcpyService : Service() {
         publish(Status(Phase.STOPPING))
         try {
             val stopped = RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
-            check(!stopped.timedOut && stopped.exitCode in 0..1) { "无法停止 WebScrcpy: ${stopped.output.take(200)}" }
+            check(!stopped.timedOut && (stopped.exitCode == 0 || stopped.exitCode == 1 && stopped.output.isBlank())) { "无法停止 WebScrcpy: ${stopped.output.take(200)}" }
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (detectRunning()) {
                 check(SystemClock.elapsedRealtime() < deadline) { "服务仍在运行，请查看 Root 权限和日志" }
@@ -269,7 +271,7 @@ class WebScrcpyService : Service() {
         /** True when a webscrcpy process is alive (checked through su). */
         private fun detectRunning(): Boolean {
             val result = RootShell.run(listOf("pgrep", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
-            check(!result.timedOut && result.exitCode in 0..1) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }
+            check(!result.timedOut && (result.exitCode == 0 || result.exitCode == 1 && result.output.isBlank())) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }
             if (!result.ok) return false
             return result.output.lineSequence().any { line -> line.isNotBlank() && line.all(Char::isDigit) }
         }

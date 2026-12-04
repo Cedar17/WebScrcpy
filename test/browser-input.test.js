@@ -157,7 +157,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
     const toggle = element(), body = element();
     const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
     const keyboard = await runModule('public/static/capabilities/uhid_keyboard.js', {
-        window, document: {body, getElementById: () => toggle, createElement: element}
+        window, Event: class {}, document: {body, getElementById: () => toggle, createElement: element}
     }, {'../connect.js': {
         createUHIDDevice: () => true, destroyUHIDDevice() {},
         uhidInput: (id, report) => { assert.equal(id, 1); return Array.from(report); },

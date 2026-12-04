@@ -164,7 +164,10 @@ export function start(takeover = true) {
                 });
                 if (meta.audio_codec) {
                     if(TCPAudio.supported() && meta.audio_codec === 'opus') {
-                        s.audio=new TCPAudio(config.av_sync,video);
+                        s.audio = new TCPAudio(config.av_sync, video, error => {
+                            console.warn('[audio]', error);
+                            if (tcpCurrent === s) showToast(i18n.t('audio_unavailable'), 3000);
+                        });
                     } else showToast(i18n.t('audio_unavailable'),3000);
                 }
                 return;

@@ -1,5 +1,5 @@
 import {controlReady, sendControlMessage} from '../connect.js';
-import {remoteVideo, updateVideoCache, getScreenCoordinates} from '../viewport.js';
+import {remoteVideo, getScreenCoordinates} from '../viewport.js';
 import {isUHIDMouseEnabled} from './uhid_mouse.js';
 // Pointer Events cover absolute mouse, touch and pen; relative UHID mouse is separate.
 const active = new Map();
@@ -32,7 +32,6 @@ remoteVideo.addEventListener('pointerdown', event => {
     if (!controlReady() || active.size >= 10 || active.has(event.pointerId)) return;
     if (event.pointerType === 'mouse' && (event.button !== 0 || isUHIDMouseEnabled ||
         document.pointerLockElement === remoteVideo)) return;
-    updateVideoCache();
     const p = point(event);
     if (!p || !send(0, event.pointerId, p)) return;
     event.preventDefault();

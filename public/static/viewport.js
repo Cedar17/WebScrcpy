@@ -29,31 +29,9 @@ export function fullscreenPlayer() {
 
 function handleFullscreenChange() {
     videoContainer.classList.toggle('fullscreen', !!(document.fullscreenElement || document.webkitFullscreenElement));
-    updateVideoCache();
 }
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-
-let videoRect = null;
-
-export function updateVideoCache() {
-    const {videoWidth: width, videoHeight: height} = remoteVideo;
-    const rect = remoteVideo.getBoundingClientRect();
-    videoRect = null;
-    if (!width || !height || !rect.width || !rect.height) return false;
-    const scale = Math.min(rect.width / width, rect.height / height);
-    videoRect = {
-        left: rect.left + (rect.width - width * scale) / 2,
-        top: rect.top + (rect.height - height * scale) / 2,
-        scale
-    };
-    return true;
-}
-
-new ResizeObserver(updateVideoCache).observe(remoteVideo);
-remoteVideo.addEventListener('loadedmetadata', updateVideoCache);
-remoteVideo.addEventListener('resize', updateVideoCache);
-window.addEventListener('resize', updateVideoCache);
 
 export function requestPointerLock() {
     const request = remoteVideo.requestPointerLock || remoteVideo.webkitRequestPointerLock;
@@ -68,9 +46,14 @@ export function exitPointerLock() {
 }
 
 export function getScreenCoordinates(clientX, clientY) {
-    if (!updateVideoCache()) return null;
+    const {videoWidth: width, videoHeight: height} = remoteVideo;
+    const rect = remoteVideo.getBoundingClientRect();
+    if (!width || !height || !rect.width || !rect.height) return null;
+    const scale = Math.min(rect.width / width, rect.height / height);
+    const left = rect.left + (rect.width - width * scale) / 2;
+    const top = rect.top + (rect.height - height * scale) / 2;
     return {
-        x: Math.max(0, Math.min(Math.round((clientX - videoRect.left) / videoRect.scale), remoteVideo.videoWidth - 1)),
-        y: Math.max(0, Math.min(Math.round((clientY - videoRect.top) / videoRect.scale), remoteVideo.videoHeight - 1))
+        x: Math.max(0, Math.min(Math.round((clientX - left) / scale), width - 1)),
+        y: Math.max(0, Math.min(Math.round((clientY - top) / scale), height - 1))
     };
 }

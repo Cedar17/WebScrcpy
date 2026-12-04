@@ -52,6 +52,12 @@ class MainActivity : Activity() {
         addressView = findViewById(R.id.addressView)
         logView = findViewById(R.id.logView)
         logScroll = findViewById(R.id.logScroll)
+        findViewById<ScrollView>(R.id.mainScroll).addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val height = ((bottom - top) * 0.28f).toInt()
+            if (height > 0 && bottom - top != oldBottom - oldTop && logScroll.layoutParams.height != height) {
+                logScroll.layoutParams = logScroll.layoutParams.apply { this.height = height }
+            }
+        }
         startButton = findViewById(R.id.startButton)
         stopButton = findViewById(R.id.stopButton)
         pinInput = findViewById(R.id.pinInput)
