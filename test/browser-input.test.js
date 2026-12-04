@@ -209,7 +209,8 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
                     const matches =
                         selector === `[data-modifier="${child.dataset.modifier}"]` ||
                         (selector === '.vk-locked, .vk-down' &&
-                            (child.classList.contains('vk-locked') || child.classList.contains('vk-down')));
+                            (child.classList.contains('vk-locked') ||
+                                child.classList.contains('vk-down')));
                     return [...(matches ? [child] : []), ...child.querySelectorAll(selector)];
                 });
             },
@@ -458,7 +459,10 @@ test('device settings use server defaults and save one typed capture form', asyn
         input('new_display', 'checkbox'),
         input('resolution', 'text'),
     ];
-    const capture = Object.assign(fields, Object.fromEntries(fields.map((field) => [field.name, field])));
+    const capture = Object.assign(
+        fields,
+        Object.fromEntries(fields.map((field) => [field.name, field])),
+    );
     const elements = {
         configModal: {showModal() {}, close() {}, querySelectorAll: () => []},
         captureSettings: {elements: capture},
