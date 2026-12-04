@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ScrollView
@@ -21,7 +20,6 @@ class MainActivity : Activity() {
     private lateinit var prefs: Settings
     private val handler = Handler(Looper.getMainLooper())
     private var logRevision = -1L
-    private var nextAddressRefresh = 0L
     private var renderedStatus: ServerState.Status? = null
     private var resumed = false
 
@@ -33,7 +31,6 @@ class MainActivity : Activity() {
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
     private lateinit var pinInput: EditText
-    private lateinit var autoStartSwitch: Switch
 
     private var rootGranted = false
     private var rootCheckInFlight = false
@@ -59,7 +56,7 @@ class MainActivity : Activity() {
         startButton = findViewById(R.id.startButton)
         stopButton = findViewById(R.id.stopButton)
         pinInput = findViewById(R.id.pinInput)
-        autoStartSwitch = findViewById(R.id.autoStartSwitch)
+        val autoStartSwitch = findViewById<Switch>(R.id.autoStartSwitch)
 
         pinInput.setText(prefs.pin)
         autoStartSwitch.isChecked = prefs.autoStart
@@ -70,10 +67,7 @@ class MainActivity : Activity() {
         addressView.setOnClickListener { copyAddress() }
         startButton.setOnClickListener { onStartClicked() }
         stopButton.setOnClickListener { onStopClicked() }
-        findViewById<Button>(R.id.clearLogButton).setOnClickListener {
-            ServerState.clearLog()
-            renderLog()
-        }
+        findViewById<Button>(R.id.clearLogButton).setOnClickListener { ServerState.clearLog() }
 
         requestNotificationPermissionIfNeeded()
     }
@@ -81,20 +75,24 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        renderRoot(rootGranted)
-        if (pendingStart && rootGranted) {
-            pendingStart = false
-            startServerNow()
+        ServerState.onChange = {
+            handler.removeCallbacks(render)
+            handler.post(render)
         }
-        checkRoot()
-        nextAddressRefresh = 0
-        WebScrcpyService.observeServer()
-        handler.post(tick)
+        render.run()
+        if (pendingStart && !rootCheckInFlight) {
+            completeRootCheck()
+        } else {
+            checkRoot()
+        }
+        handler.post(refreshAddress)
     }
 
     override fun onPause() {
         resumed = false
-        handler.removeCallbacks(tick)
+        ServerState.onChange = null
+        handler.removeCallbacks(render)
+        handler.removeCallbacks(refreshAddress)
         super.onPause()
     }
 
@@ -128,13 +126,16 @@ class MainActivity : Activity() {
                 rootCheckInFlight = false
                 if (isDestroyed) return@post
                 rootGranted = granted
-                if (!resumed) return@post
-                renderRoot(granted)
-                val start = pendingStart
-                pendingStart = false
-                if (granted && start) startServerNow()
+                if (resumed) completeRootCheck()
             }
         }.start()
+    }
+
+    private fun completeRootCheck() {
+        renderRoot(rootGranted)
+        val start = pendingStart
+        pendingStart = false
+        if (rootGranted && start) startServerNow()
     }
 
     private fun startServerNow() {
@@ -147,16 +148,18 @@ class MainActivity : Activity() {
         WebScrcpyService.start(this)
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
+    private val render = Runnable {
+        if (resumed) {
             renderServer()
             renderLog()
-            val now = SystemClock.elapsedRealtime()
-            if (now >= nextAddressRefresh) {
-                addressView.text = NetworkAddress.address()
-                nextAddressRefresh = now + 5000
-            }
-            handler.postDelayed(this, 500)
+        }
+    }
+
+    private val refreshAddress = object : Runnable {
+        override fun run() {
+            addressView.text = NetworkAddress.address()
+            WebScrcpyService.observeServer()
+            handler.postDelayed(this, 5000)
         }
     }
 
@@ -168,7 +171,6 @@ class MainActivity : Activity() {
             rootStatus.text = getString(R.string.need_root)
             rootStatus.setTextColor(getColor(R.color.status_error))
         }
-        renderServer()
     }
 
     private fun renderServer() {
@@ -205,12 +207,10 @@ class MainActivity : Activity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-            }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
     }
 

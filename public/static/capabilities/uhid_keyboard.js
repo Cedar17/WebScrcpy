@@ -33,16 +33,28 @@ function mapKeys(start, codes) {
 }
 const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const digits = [...'1234567890'];
-mapKeys(0x04, letters.map((letter) => 'Key' + letter));
-mapKeys(0x1e, digits.map((digit) => 'Digit' + digit));
+mapKeys(
+    0x04,
+    letters.map((letter) => 'Key' + letter),
+);
+mapKeys(
+    0x1e,
+    digits.map((digit) => 'Digit' + digit),
+);
 mapKeys(0x28, 'Enter Escape Backspace Tab Space Minus Equal'.split(' '));
 mapKeys(0x2f, 'BracketLeft BracketRight Backslash'.split(' '));
 mapKeys(0x33, 'Semicolon Quote Backquote Comma Period Slash CapsLock'.split(' '));
-mapKeys(0x3a, Array.from({length: 12}, (_, i) => 'F' + (i + 1)));
+mapKeys(
+    0x3a,
+    Array.from({length: 12}, (_, i) => 'F' + (i + 1)),
+);
 mapKeys(0x46, 'PrintScreen ScrollLock Pause Insert Home PageUp Delete End PageDown'.split(' '));
 mapKeys(0x4f, 'ArrowRight ArrowLeft ArrowDown ArrowUp NumLock'.split(' '));
 mapKeys(0x54, 'NumpadDivide NumpadMultiply NumpadSubtract NumpadAdd NumpadEnter'.split(' '));
-mapKeys(0x59, digits.map((digit) => 'Numpad' + digit));
+mapKeys(
+    0x59,
+    digits.map((digit) => 'Numpad' + digit),
+);
 KEY_MAP.NumpadDecimal = 0x63;
 
 const MODIFIER_MAP = {

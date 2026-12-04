@@ -35,13 +35,7 @@ object RootShell {
     /** True when `su -c id` reports uid=0(root). */
     fun hasRoot(): Boolean {
         val result = run(listOf("id"), timeoutSeconds = 25)
-        val granted = result.ok && result.output.lineSequence().any { it.startsWith("uid=0(") || it.startsWith("uid=0 ") || it == "uid=0" }
-        Log.i(
-            TAG,
-            "root check: su=${suBinary()} exit=${result.exitCode} timedOut=${result.timedOut} " +
-                "granted=$granted out=${result.output.take(200).trim()}"
-        )
-        return granted
+        return result.ok && result.output.lineSequence().any { it.startsWith("uid=0(") || it.startsWith("uid=0 ") || it == "uid=0" }
     }
 
     fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"

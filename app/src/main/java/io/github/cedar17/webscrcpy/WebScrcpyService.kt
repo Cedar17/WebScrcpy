@@ -46,9 +46,7 @@ class WebScrcpyService : Service() {
             }
             ACTION_STOP -> worker.execute {
                 stopServer()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
-                stopSelfResult(startId)
+                if (stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
             }
         }
         return START_NOT_STICKY
@@ -58,10 +56,11 @@ class WebScrcpyService : Service() {
         val phase = ServerState.status.phase
         if (phase == Phase.STARTING || phase == Phase.RUNNING) return
         ServerState.clearLog()
-        publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
+        publish(Status(Phase.STARTING, deadline = Long.MAX_VALUE))
         try {
             // The previous service instance may have left a Go process starting.
             if (runningPids().isNotEmpty()) {
+                publishStarting()
                 probe()
                 return
             }
@@ -82,12 +81,25 @@ class WebScrcpyService : Service() {
                 "exec $target -port $SERVER_PORT -pin $pin -theme ${RootShell.shellQuote(palette)}"
             ServerState.append("[app] Starting WebScrcpy on port $SERVER_PORT")
             val process = RootShell.start(command)
+            launchedProcess = process
+            publishStarting()
             kotlin.concurrent.thread(isDaemon = true, name = "WebScrcpy log") {
                 try {
                     process.inputStream.bufferedReader().useLines { it.forEach(ServerState::append) }
                     val exit = process.waitFor()
                     ServerState.append("[app] WebScrcpy exited with code $exit")
-                    worker.execute { probe() }
+                    worker.execute {
+                        if (launchedProcess === process) {
+                            launchedProcess = null
+                            if (!isReady()) {
+                                if (ServerState.status.phase == Phase.STARTING) {
+                                    publish(Status(Phase.ERROR, "WebScrcpy 已退出 ($exit)"))
+                                } else {
+                                    publish(Status())
+                                }
+                            }
+                        }
+                    }
                 } catch (e: Exception) {
                     ServerState.append("[app] log reader stopped: ${e.message}")
                 }
@@ -107,6 +119,7 @@ class WebScrcpyService : Service() {
                 check(SystemClock.elapsedRealtime() < deadline) { "服务仍在运行，请查看 Root 权限和日志" }
                 Thread.sleep(200)
             }
+            launchedProcess = null
             verifiedPid = null
             check(!isReady()) { "服务仍在运行，请查看 Root 权限和日志" }
             publish(Status())
@@ -115,8 +128,6 @@ class WebScrcpyService : Service() {
             publish(Status(Phase.ERROR, "停止失败: ${e.message}"))
         }
     }
-
-    // ------------------------------------------------------------ notification
 
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
@@ -147,7 +158,7 @@ class WebScrcpyService : Service() {
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.notification_running, address))
+            .setContentText(address)
             .setSmallIcon(R.drawable.ic_stat_webscrcpy)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -185,6 +196,7 @@ class WebScrcpyService : Service() {
         private const val NOTIFICATION_ID = 4711
 
         private val worker = Executors.newSingleThreadScheduledExecutor()
+        private var launchedProcess: Process? = null
         private var failedProbes = 0
         private var verifiedPid: Int? = null
         private var nextProbe: ScheduledFuture<*>? = null
@@ -206,6 +218,8 @@ class WebScrcpyService : Service() {
                 }, 2, TimeUnit.SECONDS)
             }
         }
+
+        private fun publishStarting() = publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
 
         private fun probe() {
             val observed = ServerState.status
@@ -259,14 +273,7 @@ class WebScrcpyService : Service() {
                 connection.readTimeout = 1000
                 connection.instanceFollowRedirects = false
                 if (connection.responseCode != 200) return null
-                connection.inputStream.use { input ->
-                    val reply = ByteArray(64)
-                    var size = 0
-                    while (size < reply.size) {
-                        val count = input.read(reply, size, reply.size - size)
-                        if (count < 0) break
-                        size += count
-                    }
+                connection.inputStream.bufferedReader().use { parseHealthPid(it.readLine().orEmpty()) }
                     if (size == reply.size) return null
                     parseHealthPid(String(reply, 0, size, Charsets.UTF_8))
                 }
@@ -277,7 +284,7 @@ class WebScrcpyService : Service() {
             }
         }
 
-        /** True when a webscrcpy process is alive (checked through su). */
+        /** Finds the root-owned WebScrcpy process. */
         private fun runningPids(): Set<Int> {
             val result = RootShell.run(listOf("pgrep", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
             check(processCommandSucceeded(result)) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }

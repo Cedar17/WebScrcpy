@@ -12,7 +12,10 @@ internal fun parseHealthPid(reply: String): Int? = reply.removePrefix("WebScrcpy
  */
 object ServerState {
 
-    const val MAX_LOG_LINES = 500
+    private const val MAX_LOG_LINES = 500
+
+    @Volatile
+    var onChange: (() -> Unit)? = null
 
     enum class Phase { STOPPED, STARTING, RUNNING, STOPPING, ERROR }
 
@@ -34,14 +37,18 @@ object ServerState {
     // The service's serial executor is the sole writer.
     @Volatile
     var status = Status()
-        internal set
+        internal set(value) {
+            if (field == value) return
+            field = value
+            onChange?.invoke()
+        }
 
     private val logLines = ArrayDeque<String>()
     private val logLock = Any()
     private var logRevision = 0L
 
     fun append(line: String) {
-        // 同时写 logcat：服务在早期被杀时界面日志来不及显示，只能靠系统日志定位。
+        // Logcat survives an early service exit.
         Log.i("WebScrcpy", line)
         synchronized(logLock) {
             if (logLines.size >= MAX_LOG_LINES) {
@@ -50,6 +57,7 @@ object ServerState {
             logLines.addLast(line)
             logRevision++
         }
+        onChange?.invoke()
     }
 
     fun logSince(revision: Long): Pair<Long, List<String>>? = synchronized(logLock) {
@@ -61,5 +69,6 @@ object ServerState {
             logLines.clear()
             logRevision++
         }
+        onChange?.invoke()
     }
 }
