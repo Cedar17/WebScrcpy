@@ -209,26 +209,3 @@ body {
 .vk-key.vk-down {
     transform: translateY(0.0625em);
 }
-
-@media (orientation: portrait) {
-    .main-container {
-        flex-direction: column;
-    }
-    .video-container {
-        min-block-size: 0;
-    }
-    .controls-container {
-        flex-direction: row;
-        border-inline-start: 0;
-        border-block-start: thin solid var(--outline);
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding-block-end: max(var(--control-gap), env(safe-area-inset-bottom));
-    }
-    .separator {
-        inline-size: 0;
-        block-size: var(--control-size);
-        border-block-start: 0;
-        border-inline-start: thin solid var(--outline);
-    }
-}
