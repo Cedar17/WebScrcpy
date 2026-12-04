@@ -204,32 +204,22 @@ function buildVirtualKeyboard() {
 }
 
 function vkSetupDrag(handle) {
-    let dragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
-    handle.addEventListener('pointerdown', (ev) => {
-        dragging = true;
+    let drag;
+    handle.addEventListener('pointerdown', event => {
         const rect = vkRoot.getBoundingClientRect();
-        startX = ev.clientX; startY = ev.clientY;
-        startLeft = rect.left; startTop = rect.top;
-        // 拖动后改用 left/top 定位，脱离底部居中
-        vkRoot.style.transform = 'none';
-        vkRoot.style.left = rect.left + 'px';
-        vkRoot.style.top = rect.top + 'px';
-        vkRoot.style.bottom = 'auto';
-        handle.setPointerCapture && handle.setPointerCapture(ev.pointerId);
+        drag = {x: event.clientX - rect.left, y: event.clientY - rect.top};
+        handle.setPointerCapture(event.pointerId);
     });
-    handle.addEventListener('pointermove', (ev) => {
-        if (!dragging) return;
-        const w = vkRoot.offsetWidth, h = vkRoot.offsetHeight;
-        let left = startLeft + (ev.clientX - startX);
-        let top = startTop + (ev.clientY - startY);
-        left = Math.max(4, Math.min(window.innerWidth - w - 4, left));
-        top = Math.max(4, Math.min(window.innerHeight - h - 4, top));
-        vkRoot.style.left = left + 'px';
-        vkRoot.style.top = top + 'px';
+    const position = (offset, available) =>
+        available > 0 ? Math.max(0, Math.min(100, 100 * offset / available)) + '%' : '0%';
+    handle.addEventListener('pointermove', event => {
+        if (!drag) return;
+        const {width, height} = vkRoot.getBoundingClientRect();
+        vkRoot.style.setProperty('--keyboard-x', position(event.clientX - drag.x, window.innerWidth - width));
+        vkRoot.style.setProperty('--keyboard-y', position(event.clientY - drag.y, window.innerHeight - height));
+        vkRoot.classList.add('vk-positioned');
     });
-    const stop = () => { dragging = false; };
-    handle.addEventListener('pointerup', stop);
-    handle.addEventListener('pointercancel', stop);
+    handle.addEventListener('lostpointercapture', () => { drag = null; });
 }
 
 function closeKeyboard() {

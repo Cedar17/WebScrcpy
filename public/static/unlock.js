@@ -1,9 +1,11 @@
-import {i18n} from './common.js';
+import {i18n} from './i18n.js';
+
 const form = document.getElementById('unlockForm');
 const pin = document.getElementById('pin');
-const submit = document.getElementById('submitPin');
+const controls = document.getElementById('pinControls');
+const keypad = document.getElementById('pinKeypad');
 const statusText = document.getElementById('status-text');
-let busy = false;
+const forgotPin = document.getElementById('forgotPin');
 
 function status(key, params = {}, error = false) {
     delete statusText.dataset.i18n;
@@ -12,8 +14,7 @@ function status(key, params = {}, error = false) {
 }
 
 function setBusy(value) {
-    busy = value;
-    pin.disabled = submit.disabled = value;
+    controls.disabled = forgotPin.disabled = value;
 }
 
 function reset() {
@@ -40,7 +41,7 @@ function lock(duration) {
 
 form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (busy || !/^[0-9]{6}$/.test(pin.value)) return;
+    if (controls.disabled || !/^[0-9]{6}$/.test(pin.value)) return;
     setBusy(true);
     status('unlock_now_verifying');
     try {
@@ -70,10 +71,19 @@ form.addEventListener('submit', async event => {
     reset();
 });
 
-pin.addEventListener('input', () => {
-    pin.value = pin.value.replace(/[^0-9]/g, '').slice(0, 6);
-    if (pin.value.length === 6 && !busy) form.requestSubmit();
+function updatePin(value) {
+    if (controls.disabled) return;
+    pin.value = value.replace(/[^0-9]/g, '').slice(0, 6);
+    if (pin.value.length === 6) form.requestSubmit();
+}
+
+pin.addEventListener('input', () => updatePin(pin.value));
+keypad.addEventListener('click', event => {
+    const key = event.target.closest('button[data-key]')?.dataset.key;
+    if (!key) return;
+    updatePin(key === 'backspace' ? pin.value.slice(0, -1) : pin.value + key);
+    if (event.detail && !controls.disabled) pin.focus();
 });
-document.getElementById('forgotPin').addEventListener('click', () => {
-    if (!busy) status('unlock_reset_pin');
+forgotPin.addEventListener('click', () => {
+    status('unlock_reset_pin');
 });

@@ -1,10 +1,11 @@
 import {sendControlMessage} from '../connect.js';
-import {i18n, showToast} from '../common.js';
+import {i18n} from '../i18n.js';
+import {showToast} from '../viewport.js';
 /**
  * 受控端黑屏（隐私保护）
  *
  * 只关背光、不锁屏：设备保持唤醒，触摸/按键/串流照常，屏幕对外是黑的。
- * 通过 HTTP API 调用本机 root 背光控制，不依赖 UHID。
+ * 通过当前 WebSocket 会话调用本机 root 背光控制。
  */
 const btn = document.getElementById('backlightToggleBtn');
 

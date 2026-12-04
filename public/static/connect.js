@@ -1,6 +1,7 @@
-import {i18n, loadStreamConfig, showToast} from './common.js';
+import {i18n} from './i18n.js';
+import {loadStreamConfig} from './stream-config.js';
 import {TCPAudio} from './tcp-audio.js';
-import {remoteVideo} from './viewport.js';
+import {remoteVideo, showToast} from './viewport.js';
 // TCP/MSE live playback settings in seconds.
 const tcpLatency = sync => sync ? {target:0.18, accelerate:0.30, seek:0.65, rate:1.10} : {target:0.08, accelerate:0.15, seek:0.35, rate:1.15};
 

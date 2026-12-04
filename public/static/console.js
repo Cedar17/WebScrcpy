@@ -1,4 +1,10 @@
-import {i18n, loadStreamConfig} from './common.js';
+import {i18n} from './i18n.js';
+import {loadStreamConfig, saveStreamConfig} from './stream-config.js';
+
+for (const button of document.querySelectorAll('.lang-btn')) {
+    button.addEventListener('click', () => i18n.setLang(button.dataset.lang));
+}
+
 const dialog = document.getElementById('configModal');
 const deviceName = document.getElementById('deviceName');
 const settings = document.getElementById('settingsButton');
@@ -59,7 +65,7 @@ settings.onclick = () => {
 document.getElementById('saveSettings').onclick = () => {
     if (!captureForm.reportValidity() || !playbackForm.reportValidity()) return;
     config = {...readForm(playbackForm), capture: readForm(captureForm)};
-    localStorage.setItem('webscrcpy_settings', JSON.stringify(config));
+    saveStreamConfig(config);
     renderBadges();
     dialog.close();
 };

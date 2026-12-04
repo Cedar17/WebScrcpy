@@ -1,5 +1,6 @@
 import {controlReady, sendControlMessage} from '../connect.js';
-import {i18n, showToast} from '../common.js';
+import {i18n} from '../i18n.js';
+import {showToast} from '../viewport.js';
 function setClipboard(text) {
     if (!controlReady() || text === null) return;
     const data = new TextEncoder().encode(text);

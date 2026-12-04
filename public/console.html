@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>WebScrcpy</title>
     <link rel="manifest" href="/static/manifest.json">
-    <link rel="stylesheet" href="/static/console.css">
+    <link rel="stylesheet" href="/static/ui.css">
     <script type="module" src="/static/console.js"></script>
 </head>
 <body class="console">
@@ -29,12 +29,12 @@
             <div class="device-heading">
                 <div class="device-identity">
                     <div class="device-icon">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
                     </div>
                     <h3 id="deviceName" aria-live="polite" data-i18n="loading_device">Android</h3>
                 </div>
                 <button id="settingsButton" class="icon-button" data-i18n-title="settings" aria-label="Settings" disabled>
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--card)"/><circle cx="15" cy="17" r="2.5" fill="var(--card)"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--card)"/><circle cx="15" cy="17" r="2.5" fill="var(--card)"/></svg>
                 </button>
             </div>
             <div id="badges" class="badges"></div>

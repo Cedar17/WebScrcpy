@@ -1,5 +1,14 @@
 export const remoteVideo = document.getElementById('remoteVideo');
 const videoContainer = document.querySelector('.video-container');
+const toast = document.getElementById('webscrcpy-toast');
+let toastTimer;
+
+export function showToast(message, duration) {
+    toast.textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('visible'), duration);
+}
 
 for (const event of ['click', 'dblclick']) {
     remoteVideo.addEventListener(event, e => {

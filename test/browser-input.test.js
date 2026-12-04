@@ -17,6 +17,63 @@ async function runModule(path, globals, imports) {
     return module.namespace;
 }
 
+test('PIN keypad and keyboard share submission and respect the lockout', async () => {
+    const listeners = new Map(), requests = [];
+    const controls = {};
+    const pin = {value: '', focus() {}};
+    const status = {dataset: {}, classList: {toggle() {}}};
+    let submission, finishRequest, tick, now = 0, destination;
+    const form = {
+        requestSubmit() { submission = listeners.get('unlockForm:submit')({preventDefault() {}}); }
+    };
+    const elements = {unlockForm: form, pin, pinControls: controls, pinKeypad: {},
+        'status-text': status, forgotPin: {}};
+    for (const [id, element] of Object.entries(elements)) {
+        element.addEventListener = (type, listener) => listeners.set(id + ':' + type, listener);
+    }
+    await runModule('public/static/unlock.js', {
+        document: {getElementById: id => elements[id]},
+        fetch: (_, options) => {
+            requests.push(JSON.parse(options.body).pin);
+            return new Promise(resolve => { finishRequest = resolve; });
+        },
+        location: {replace: url => { destination = url; }},
+        performance: {now: () => now},
+        setInterval: fn => { tick = fn; return 1; },
+        clearInterval() { tick = undefined; }
+    }, {'./i18n.js': {i18n: {t: key => key}}});
+
+    const tap = key => listeners.get('pinKeypad:click')({
+        detail: 1,
+        target: {closest: () => ({dataset: {key}})}
+    });
+    tap('1');
+    tap('backspace');
+    for (const digit of '012345') tap(digit);
+    assert.deepEqual(requests, ['012345']);
+    assert.equal(controls.disabled, true);
+    tap('6');
+    finishRequest({
+        headers: {get: () => 'Fri, 04 Dec 2026 10:00:00 GMT'},
+        json: () => ({result: 'failed', leftTries: 0, lockUntil: '2026-12-04T10:00:02Z'})
+    });
+    await submission;
+    assert.equal(status.textContent, 'unlock_retry_seconds');
+    tap('backspace');
+    assert.equal(pin.value, '012345');
+    now = 2000;
+    tick();
+    assert.equal(controls.disabled, false);
+    assert.equal(pin.value, '');
+
+    pin.value = '1a23456';
+    listeners.get('pin:input')();
+    assert.deepEqual(requests, ['012345', '123456']);
+    finishRequest({json: () => ({result: 'success'})});
+    await submission;
+    assert.equal(destination, '/');
+});
+
 test('pointer input preserves distinct contacts and never sends MOVE after UP', async () => {
     const listeners = new Map(), windowEvents = new Map(), frames = new Map(), packets = [];
     let sequence = 0;

@@ -35,8 +35,6 @@ const translations = {
         uhid_keyboard: "UHID Keyboard",
         screen_off: "Turn screen off (privacy)",
         screen_restore: "Restore screen",
-        screen_turning_off: "Turning screen off…",
-        screen_restoring: "Restoring screen…",
         screen_off_done: "Screen off. Streaming and touch remain available.",
         screen_on_done: "Screen restored.",
         screen_toggle_error: "Screen control failed: {message}",
@@ -47,6 +45,7 @@ const translations = {
         session_replaced: "Another browser took over. Use Reconnect to take control.",
 
         unlock_submit: "Unlock",
+        unlock_delete: "Delete last digit",
         unlock_now_verifying: "Verifying...",
         unlock_please_enter_pin: "Please enter the PIN to unlock",
         unlock_enter_6_digits: "Please enter 6-digit PIN code",
@@ -93,8 +92,6 @@ const translations = {
         uhid_keyboard: "UHID键盘",
         screen_off: "黑屏（隐私保护）",
         screen_restore: "恢复屏幕显示",
-        screen_turning_off: "正在关闭屏幕…",
-        screen_restoring: "正在恢复屏幕…",
         screen_off_done: "屏幕已关闭，串流与触控照常。",
         screen_on_done: "屏幕已恢复显示。",
         screen_toggle_error: "屏幕控制失败：{message}",
@@ -105,6 +102,7 @@ const translations = {
         session_replaced: "另一浏览器已接管，点击重连可重新接管。",
 
         unlock_submit: "解锁",
+        unlock_delete: "删除上一位数字",
         unlock_now_verifying: "正在验证...",
         unlock_please_enter_pin: "请输入 PIN 码以解锁",
         unlock_enter_6_digits: "请输入 6 位 PIN 码",
@@ -151,8 +149,6 @@ const translations = {
         uhid_keyboard: "UHIDキーボードモード",
         screen_off: "画面オフ（プライバシー）",
         screen_restore: "画面を復元",
-        screen_turning_off: "画面をオフにしています…",
-        screen_restoring: "画面を復元しています…",
         screen_off_done: "画面オフ。映像配信とタッチ操作は継続します。",
         screen_on_done: "画面を復元しました。",
         screen_toggle_error: "画面操作に失敗しました：{message}",
@@ -163,6 +159,7 @@ const translations = {
         session_replaced: "別のブラウザーが接続しました。再接続で操作を取り戻せます。",
 
         unlock_submit: "ロック解除",
+        unlock_delete: "最後の数字を削除",
         unlock_now_verifying: "検証中...",
         unlock_please_enter_pin: "ロック解除するにはPINを入力してください",
         unlock_enter_6_digits: "6桁のPINコードを入力してください",
@@ -229,35 +226,3 @@ export const i18n = new I18n();
 document.addEventListener('DOMContentLoaded', () => {
     i18n.apply();
 });
-
-// Each origin has one local device configuration.
-export function loadStreamConfig() {
-    try {
-        const saved = JSON.parse(localStorage.getItem('webscrcpy_settings'));
-        return {
-            av_sync: saved?.av_sync ?? false,
-            use_local_timestamp: saved?.use_local_timestamp ?? false,
-            capture: saved?.capture ?? {}
-        };
-    } catch (_) {
-        return {capture: {}};
-    }
-}
-
-export function showToast(message, duration = 1000) {
-    let toast = document.getElementById('webscrcpy-toast');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'webscrcpy-toast';
-        toast.setAttribute('role', 'status');
-        document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    toast.classList.add('visible');
-    clearTimeout(toast.timeoutId);
-    toast.timeoutId = setTimeout(() => toast.classList.remove('visible'), duration);
-}
-
-for (const button of document.querySelectorAll('.lang-btn')) {
-    button.addEventListener('click', () => i18n.setLang(button.dataset.lang));
-}
