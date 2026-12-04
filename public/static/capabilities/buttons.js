@@ -1,4 +1,5 @@
-import {createKeyPacket, sendControlMessage} from '../connect.js';
+import {sendControlMessage} from '../connect.js';
+import {createKeyPacket} from '../control.js';
 import {uhidVolumePress} from './uhid_volume.js';
 function key(action, code) {
     sendControlMessage(createKeyPacket(action, code));

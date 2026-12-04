@@ -1,4 +1,5 @@
 import {controlReady, sendControlMessage} from '../connect.js';
+import {touchPacket} from '../control.js';
 import {remoteVideo, getScreenCoordinates} from '../viewport.js';
 import {isUHIDMouseEnabled} from './uhid_mouse.js';
 // Pointer Events cover absolute mouse, touch and pen; relative UHID mouse is separate.
@@ -14,18 +15,7 @@ function point(event) {
 }
 
 function send(action, id, p) {
-    const packet = new DataView(new ArrayBuffer(32));
-    packet.setUint8(0, 2);
-    packet.setUint8(1, action);
-    packet.setBigUint64(2, BigInt(id));
-    packet.setUint32(10, p.x);
-    packet.setUint32(14, p.y);
-    packet.setUint16(18, remoteVideo.videoWidth);
-    packet.setUint16(20, remoteVideo.videoHeight);
-    packet.setUint16(22, action === 1 ? 0 : p.pressure);
-    packet.setUint32(24, 1);
-    packet.setUint32(28, action === 1 ? 0 : 1);
-    return sendControlMessage(packet.buffer);
+    return sendControlMessage(touchPacket(action, id, p, remoteVideo.videoWidth, remoteVideo.videoHeight));
 }
 
 remoteVideo.addEventListener('pointerdown', (event) => {
@@ -78,6 +68,9 @@ function finish(event) {
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     remoteVideo.addEventListener(type, finish);
 }
+window.addEventListener('blur', () => {
+    for (const [pointerId] of active) finish({pointerId, type: 'pointercancel'});
+});
 window.addEventListener('webscrcpy-control-closed', () => {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;

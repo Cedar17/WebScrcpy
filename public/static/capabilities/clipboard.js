@@ -1,19 +1,14 @@
 import {controlReady, sendControlMessage} from '../connect.js';
+import {clipboardPacket} from '../control.js';
 import {i18n} from '../i18n.js';
 import {showToast} from '../viewport.js';
 function setClipboard(text) {
     if (!controlReady() || text === null) return;
-    const data = new TextEncoder().encode(text);
-    if (data.length > 1024 * 1024 - 14) {
+    const packet = clipboardPacket(text);
+    if (!packet) {
         showToast(i18n.t('clipboard_too_large'), 3000);
         return;
     }
-    const packet = new Uint8Array(14 + data.length);
-    const view = new DataView(packet.buffer);
-    packet[0] = 9;
-    packet[9] = 1;
-    view.setUint32(10, data.length);
-    packet.set(data, 14);
     sendControlMessage(packet);
 }
 document.getElementById('setClipboardButton').addEventListener('click', async () => {

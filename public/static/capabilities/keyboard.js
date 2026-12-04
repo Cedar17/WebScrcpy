@@ -1,4 +1,5 @@
-import {controlReady, createKeyPacket, sendControlMessage} from '../connect.js';
+import {controlReady, sendControlMessage} from '../connect.js';
+import {createKeyPacket} from '../control.js';
 import {uhidKeyboardEnabled, handleUHIDKey} from './uhid_keyboard.js';
 // Native scrcpy keycodes; UHID handles physical keyboard mode.
 const ANDROID_KEYCODES = {
@@ -62,11 +63,7 @@ function releaseKeys() {
 
 function handleKey(event) {
     if (!controlReady()) return;
-    if (
-        ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) ||
-        event.target?.isContentEditable
-    )
-        return;
+    if (event.type === 'keydown' && (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable)) return;
     if (uhidKeyboardEnabled) {
         releaseKeys();
         handleUHIDKey(event);

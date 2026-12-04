@@ -7,6 +7,9 @@ async function runModule(path, globals, imports) {
     const context = vm.createContext(globals);
     const module = new vm.SourceTextModule(fs.readFileSync(path, 'utf8'), {context});
     await module.link((specifier) => {
+        if (specifier === '../control.js' && !imports[specifier]) {
+            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {context});
+        }
         const bindings = imports[specifier];
         assert.ok(bindings, specifier);
         return new vm.SyntheticModule(
@@ -126,7 +129,6 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     const mouse = {
         '../viewport.js': {
             remoteVideo,
-            updateVideoCache() {},
             getScreenCoordinates: (x, y) => ({x, y}),
         },
     };
@@ -162,6 +164,9 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     };
     await module.link((specifier) => {
         if (specifier === './uhid_mouse.js') return mouseModeModule;
+        if (specifier === '../control.js') {
+            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {context});
+        }
         const bindings = imports[specifier];
         return new vm.SyntheticModule(
             Object.keys(bindings),
@@ -241,7 +246,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
     }
     const toggle = element(),
         body = element();
-    const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
+    const window = {addEventListener: (type, fn) => windowEvents.set(type, fn), dispatchEvent() {}};
     const keyboard = await runModule(
         'public/static/capabilities/uhid_keyboard.js',
         {
@@ -253,12 +258,9 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
             '../connect.js': {
                 createUHIDDevice: () => true,
                 destroyUHIDDevice() {},
-                uhidInput: (id, report) => {
-                    assert.equal(id, 1);
-                    return Array.from(report);
-                },
                 sendControlMessage: (report) => reports.push(report),
             },
+            '../control.js': {uhidInput: (id, report) => { assert.equal(id, 1); return Array.from(report); }},
         },
     );
     toggle.emit('click');
@@ -316,8 +318,8 @@ test('UHID mouse preserves excess movement and releases on pointer-lock loss', a
                     reports.push(Array.from(report));
                     return true;
                 },
-                uhidInput: (_, report) => report,
             },
+            '../control.js': {uhidInput: (_, report) => report},
             '../viewport.js': {
                 remoteVideo,
                 requestPointerLock: async () => {
@@ -365,8 +367,8 @@ test('UHID volume taps are serialized instead of overlapping releases', async ()
                     reports.push(report[0]);
                     return true;
                 },
-                uhidInput: (_, report) => report,
             },
+            '../control.js': {uhidInput: (_, report) => report},
         },
     );
     assert.equal(volume.uhidVolumePress('up'), true);
@@ -402,4 +404,33 @@ test('invalid persisted settings cannot override typed capture defaults', async 
     assert.equal(value.capture.video_codec, undefined);
     assert.equal(value.capture.max_fps, undefined);
     assert.equal(value.capture.max_size, 1920);
+});
+
+test('native control packets preserve exact lengths and zero pressure', async () => {
+    const control = await runModule('public/static/control.js', {TextEncoder}, {});
+    const touch = new DataView(control.touchPacket(0, 7, {x: 9, y: 10, pressure: 0}, 1080, 2400));
+    assert.equal(touch.byteLength, 32);
+    assert.equal(touch.getUint16(22), 0);
+    assert.equal(touch.getBigUint64(2), 7n);
+    const scroll = new DataView(control.scrollPacket({x: 1, y: 2, h: -50000, v: 50000}, 1080, 2400));
+    assert.equal(scroll.byteLength, 21);
+    assert.equal(scroll.getInt16(13), -32768);
+    assert.equal(scroll.getInt16(15), 32767);
+    const clip = control.clipboardPacket('中文');
+    assert.equal(clip.length, 20);
+    assert.equal(new DataView(clip.buffer).getUint32(10), 6);
+});
+
+test('shared live-buffer controller seeks only inside the available range', async () => {
+    const playback = await runModule('public/static/playback.js', {}, {});
+    const media = {
+        seeking: false, currentTime: 1, playbackRate: 1,
+        buffered: {length: 1, start: () => 3, end: () => 4}
+    };
+    playback.catchUp(media, playback.latencyPolicy(false));
+    assert.equal(media.currentTime, 3.92);
+    media.seeking = true;
+    media.currentTime = 1;
+    playback.catchUp(media, playback.latencyPolicy(false));
+    assert.equal(media.currentTime, 1);
 });

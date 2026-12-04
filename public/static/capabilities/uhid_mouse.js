@@ -1,4 +1,5 @@
-import {createUHIDDevice, destroyUHIDDevice, sendControlMessage, uhidInput} from '../connect.js';
+import {createUHIDDevice, destroyUHIDDevice, sendControlMessage} from '../connect.js';
+import {uhidInput} from '../control.js';
 import {remoteVideo, requestPointerLock, exitPointerLock} from '../viewport.js';
 
 const deviceID = 2;

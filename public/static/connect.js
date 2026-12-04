@@ -1,5 +1,4 @@
 import {uhidCreate, uhidDestroy} from './control.js';
-export {uhidInput, createKeyPacket} from './control.js';
 import {i18n} from './i18n.js';
 import {loadStreamConfig} from './stream-config.js';
 import {TCPAudio} from './tcp-audio.js';
@@ -26,8 +25,14 @@ export function sendControlMessage(data) {
         tcpFail(tcpCurrent, i18n.t('control_congested'));
         return false;
     }
-    socket.send(data);
-    return true;
+    try {
+        socket.send(data);
+        return true;
+    } catch (error) {
+        console.warn('[control]', error);
+        tcpFail(tcpCurrent, i18n.t('stream_failed'));
+        return false;
+    }
 }
 
 function tcpClose() {

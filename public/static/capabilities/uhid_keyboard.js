@@ -1,4 +1,5 @@
-import {createUHIDDevice, destroyUHIDDevice, sendControlMessage, uhidInput} from '../connect.js';
+import {createUHIDDevice, destroyUHIDDevice, sendControlMessage} from '../connect.js';
+import {uhidInput} from '../control.js';
 
 const UHID_KEYBOARD_ID = 1;
 const UHID_KEYBOARD_NAME = 'Virtual Keyboard';
@@ -208,7 +209,7 @@ function setKey(keys, hid, down) {
 
 export function handleUHIDKey(event) {
     if (!uhidKeyboardEnabled) return false;
-    if (!MODIFIER_MAP[event.code] && !KEY_MAP[event.code]) return false;
+    if (!Object.hasOwn(MODIFIER_MAP, event.code) && !Object.hasOwn(KEY_MAP, event.code)) return false;
     event.preventDefault();
     const down = event.type === 'keydown';
     const modifier = MODIFIER_MAP[event.code];
@@ -408,7 +409,7 @@ toggle.addEventListener('click', () => {
         closeKeyboard();
     } else if (createUHIDDevice(UHID_KEYBOARD_ID, UHID_KEYBOARD_NAME, KEYBOARD_REPORT_DESCRIPTOR)) {
         uhidKeyboardEnabled = true;
-        window.dispatchEvent?.(new Event('webscrcpy-keyboard-mode'));
+        window.dispatchEvent(new Event('webscrcpy-keyboard-mode'));
         toggle.classList.add('active');
         if (!vkRoot) buildVirtualKeyboard();
         vkRoot.classList.add('vk-visible');
