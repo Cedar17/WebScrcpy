@@ -16,7 +16,7 @@ function validatedCapture(value) {
         if (
             ['max_size', 'max_fps', 'video_bit_rate_kbps'].includes(key) &&
             Number.isSafeInteger(item) &&
-            item >= 0
+            item >= (key === 'video_bit_rate_kbps' ? 1 : 0)
         )
             capture[key] = item;
     }

@@ -79,7 +79,12 @@
             <form id="configForm" class="dialog-panel">
                 <div class="dialog-heading">
                     <h3 id="configModalTitle" data-i18n="configure_device"></h3>
-                    <button class="icon-button" type="button" data-close-dialog data-i18n-title="cancel">
+                    <button
+                        class="icon-button"
+                        type="button"
+                        data-close-dialog
+                        data-i18n-title="cancel"
+                    >
                         ×
                     </button>
                 </div>
@@ -108,7 +113,15 @@
                     </label>
                     <label class="setting-row">
                         <span class="setting-label" data-i18n="video_bit_rate"></span>
-                        <input name="video_bit_rate_kbps" type="number" min="1" max="2147483" step="1" class="md-input" required />
+                        <input
+                            name="video_bit_rate_kbps"
+                            type="number"
+                            min="1"
+                            max="2147483"
+                            step="1"
+                            class="md-input"
+                            required
+                        />
                         <span class="setting-hint">kbps</span>
                     </label>
                     <label class="setting-row">
@@ -118,7 +131,14 @@
                     </label>
                     <label class="setting-row">
                         <span class="setting-label" data-i18n="max_size"></span>
-                        <input name="max_size" type="number" min="0" max="65535" step="1" class="md-input" />
+                        <input
+                            name="max_size"
+                            type="number"
+                            min="0"
+                            max="65535"
+                            step="1"
+                            class="md-input"
+                        />
                         <span class="setting-hint">px</span>
                     </label>
                     <label class="setting-row">
@@ -143,7 +163,12 @@
                     </label>
                 </fieldset>
                 <div class="dialog-actions">
-                    <button type="button" class="text-button" data-close-dialog data-i18n="cancel"></button>
+                    <button
+                        type="button"
+                        class="text-button"
+                        data-close-dialog
+                        data-i18n="cancel"
+                    ></button>
                     <button type="submit" class="primary-button" data-i18n="save_settings"></button>
                 </div>
             </form>

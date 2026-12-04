@@ -37,21 +37,25 @@ configError.onclick = loadLocalDevice;
 
 function renderBadges() {
     const values = {...device.defaults, ...config.capture};
-    const badges = ['audio', 'control', 'video_codec', 'video_encoder', 'video_bit_rate_kbps'].flatMap(
-        (name) => {
-            const value = values[name];
-            if (value === undefined || value === '') return [];
-            const badge = document.createElement('span');
-            badge.className = 'badge';
-            if (typeof value === 'boolean') {
-                badge.dataset.i18n = name;
-                badge.textContent = i18n.t(name);
-                badge.classList.toggle('inactive', !value);
-            } else if (name === 'video_bit_rate_kbps') badge.textContent = `${value / 1000} Mbps`;
-            else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
-            return [badge];
-        },
-    );
+    const badges = [
+        'audio',
+        'control',
+        'video_codec',
+        'video_encoder',
+        'video_bit_rate_kbps',
+    ].flatMap((name) => {
+        const value = values[name];
+        if (value === undefined || value === '') return [];
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        if (typeof value === 'boolean') {
+            badge.dataset.i18n = name;
+            badge.textContent = i18n.t(name);
+            badge.classList.toggle('inactive', !value);
+        } else if (name === 'video_bit_rate_kbps') badge.textContent = `${value / 1000} Mbps`;
+        else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
+        return [badge];
+    });
     document.getElementById('badges').replaceChildren(...badges);
 }
 
@@ -76,7 +80,7 @@ function readForm(form) {
 }
 
 settings.onclick = () => {
-    fillForm(captureForm, {...defaults, ...config.capture});
+    fillForm(captureForm, {...device.defaults, ...config.capture});
     filterEncoders(config.capture.video_encoder);
     fillForm(playbackForm, config);
     updateResolution();
