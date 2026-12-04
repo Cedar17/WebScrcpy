@@ -15,7 +15,9 @@ function point(event, geometry) {
 }
 
 function send(action, id, p) {
-    return sendControlMessage(touchPacket(action, id, p, remoteVideo.videoWidth, remoteVideo.videoHeight));
+    return sendControlMessage(
+        touchPacket(action, id, p, remoteVideo.videoWidth, remoteVideo.videoHeight),
+    );
 }
 
 remoteVideo.addEventListener('pointerdown', (event) => {

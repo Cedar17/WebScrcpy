@@ -47,18 +47,24 @@ export function uhidVolumePress(direction) {
     const channel = controlSocket();
     if (!channel) return false;
     const status = createUHIDDevice(
-        UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT,
+        UHID_VOLUME_ID,
+        UHID_VOLUME_NAME,
+        VOLUME_REPORT_DESCRIPTOR,
+        UHID_VOLUME_VENDOR,
+        UHID_VOLUME_PRODUCT,
     );
     if (!status) return false;
     const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
     const current = () => controlSocket() === channel;
-    const tail = (tails.get(channel) || Promise.resolve()).catch(() => {}).then(async () => {
-        if (status === 'created') await wait(150);
-        if (!current()) return;
-        sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(bit)));
-        await wait(100);
-        if (current()) sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(0)));
-    });
+    const tail = (tails.get(channel) || Promise.resolve())
+        .catch(() => {})
+        .then(async () => {
+            if (status === 'created') await wait(150);
+            if (!current()) return;
+            sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(bit)));
+            await wait(100);
+            if (current()) sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(0)));
+        });
     tails.set(channel, tail);
     return true;
 }

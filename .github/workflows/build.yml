@@ -75,15 +75,8 @@ jobs:
           find public -name '*.js' -print0 | xargs -0 -n 1 node --check
           node --experimental-vm-modules --test test/browser-input.test.js
 
-      - name: Normalize source formatting (report changes)
-        run: |
-          npx --yes prettier@3.6.2 --write 'public/**/*.{js,html,css}' '!public/static/vendor/**' 'test/*.js' --single-quote --tab-width 4 --print-width 100 --no-bracket-spacing
-          python - <<'PY'
-          import json, pathlib, subprocess
-          for name in subprocess.check_output(['git', 'diff', '--name-only'], text=True).splitlines():
-              print('FORMAT_FILE ' + json.dumps({'path': name, 'content': pathlib.Path(name).read_text()}, ensure_ascii=True))
-          PY
-          git restore -- public test
+      - name: Check browser formatting
+        run: npx --yes prettier@3.6.2 --check 'public/**/*.{js,html,css}' '!public/static/vendor/**' 'test/*.js' --single-quote --tab-width 4 --print-width 100 --no-bracket-spacing
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -92,13 +85,7 @@ jobs:
 
       - name: Test Go capture and transport
         run: |
-          gofmt -w main.go scrcpy webservice
-          python - <<'PY'
-          import json, pathlib, subprocess
-          for name in subprocess.check_output(['git', 'diff', '--name-only'], text=True).splitlines():
-              if name.endswith('.go'):
-                  print('FORMAT_FILE ' + json.dumps({'path': name, 'content': pathlib.Path(name).read_text()}, ensure_ascii=True))
-          PY
+          gofmt -d main.go scrcpy webservice
           go vet ./...
           go test -race ./...
 

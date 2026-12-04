@@ -63,7 +63,12 @@ function releaseKeys() {
 
 function handleKey(event) {
     if (!controlReady()) return;
-    if (event.type === 'keydown' && (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable)) return;
+    if (
+        event.type === 'keydown' &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) ||
+            event.target?.isContentEditable)
+    )
+        return;
     if (uhidKeyboardEnabled) {
         releaseKeys();
         handleUHIDKey(event);

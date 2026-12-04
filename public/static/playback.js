@@ -37,7 +37,12 @@ export function codecSupported(codec) {
 
 export class VideoPlayer {
     constructor(video, meta, config, callbacks) {
-        if (!Number.isFinite(meta.fps) || meta.fps <= 0 || !Number.isSafeInteger(meta.max_video_packet_bytes) || meta.max_video_packet_bytes <= 0) {
+        if (
+            !Number.isFinite(meta.fps) ||
+            meta.fps <= 0 ||
+            !Number.isSafeInteger(meta.max_video_packet_bytes) ||
+            meta.max_video_packet_bytes <= 0
+        ) {
             throw new Error('Invalid video metadata');
         }
         this.video = video;
@@ -86,11 +91,22 @@ export class VideoPlayer {
         this.lastPTS = stamp;
         this.lastArrival = arrival;
         // Do not turn a static screen's long timestamp gap into buffered video.
-        if (duration <= 0 || duration > Math.max(120, 4 * nominal) || idle > Math.max(120, 4 * nominal)) {
+        if (
+            duration <= 0 ||
+            duration > Math.max(120, 4 * nominal) ||
+            idle > Math.max(120, 4 * nominal)
+        ) {
             duration = nominal;
         }
-        duration = Math.min(duration, this.config.av_sync ? Math.max(120, nominal) : Math.max(40, 2 * nominal));
-        const item = {video: payload, duration: Math.max(1, Math.round(duration)), isLastVideoFrameComplete: true};
+        duration = Math.min(
+            duration,
+            this.config.av_sync ? Math.max(120, nominal) : Math.max(40, 2 * nominal),
+        );
+        const item = {
+            video: payload,
+            duration: Math.max(1, Math.round(duration)),
+            isLastVideoFrameComplete: true,
+        };
         if (this.ready) this.muxer.feed(item);
         else {
             this.queueBytes += payload.length;

@@ -8,7 +8,9 @@ async function runModule(path, globals, imports) {
     const module = new vm.SourceTextModule(fs.readFileSync(path, 'utf8'), {context});
     await module.link((specifier) => {
         if (specifier === '../control.js' && !imports[specifier]) {
-            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {context});
+            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {
+                context,
+            });
         }
         const bindings = imports[specifier];
         assert.ok(bindings, specifier);
@@ -166,7 +168,9 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     await module.link((specifier) => {
         if (specifier === './uhid_mouse.js') return mouseModeModule;
         if (specifier === '../control.js') {
-            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {context});
+            return new vm.SourceTextModule(fs.readFileSync('public/static/control.js', 'utf8'), {
+                context,
+            });
         }
         const bindings = imports[specifier];
         return new vm.SyntheticModule(
@@ -261,7 +265,12 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
                 destroyUHIDDevice() {},
                 sendControlMessage: (report) => reports.push(report),
             },
-            '../control.js': {uhidInput: (id, report) => { assert.equal(id, 1); return Array.from(report); }},
+            '../control.js': {
+                uhidInput: (id, report) => {
+                    assert.equal(id, 1);
+                    return Array.from(report);
+                },
+            },
         },
     );
     toggle.emit('click');
@@ -418,7 +427,9 @@ test('native control packets preserve exact lengths and zero pressure', async ()
     assert.equal(touch.byteLength, 32);
     assert.equal(touch.getUint16(22), 0);
     assert.equal(touch.getBigUint64(2), 7n);
-    const scroll = new DataView(control.scrollPacket({x: 1, y: 2, h: -50000, v: 50000}, 1080, 2400));
+    const scroll = new DataView(
+        control.scrollPacket({x: 1, y: 2, h: -50000, v: 50000}, 1080, 2400),
+    );
     assert.equal(scroll.byteLength, 21);
     assert.equal(scroll.getInt16(13), -32768);
     assert.equal(scroll.getInt16(15), 32767);
@@ -430,8 +441,10 @@ test('native control packets preserve exact lengths and zero pressure', async ()
 test('shared live-buffer controller seeks only inside the available range', async () => {
     const playback = await runModule('public/static/playback.js', {}, {});
     const media = {
-        seeking: false, currentTime: 1, playbackRate: 1,
-        buffered: {length: 1, start: () => 3, end: () => 4}
+        seeking: false,
+        currentTime: 1,
+        playbackRate: 1,
+        buffered: {length: 1, start: () => 3, end: () => 4},
     };
     playback.catchUp(media, playback.latencyPolicy(false));
     assert.equal(media.currentTime, 3.92);

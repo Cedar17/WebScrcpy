@@ -179,8 +179,7 @@ export function start(takeover = true) {
             if (data[0] === 1 && s.player) {
                 s.player.feed(payload, pts);
                 tcpRetry = 0;
-            }
-            else if (data[0] === 2 && s.audio) s.audio.feed(payload, pts, !!(data[1] & 1));
+            } else if (data[0] === 2 && s.audio) s.audio.feed(payload, pts, !!(data[1] & 1));
         } catch (e) {
             console.error('[tcp]', e);
             tcpFail(s, i18n.t('stream_failed'));
@@ -195,7 +194,9 @@ export function start(takeover = true) {
             return;
         }
         s.player?.catchUp(latency);
-        const target = config.av_sync ? Math.max(latency.target, bufferLag(video) || 0) : latency.target;
+        const target = config.av_sync
+            ? Math.max(latency.target, bufferLag(video) || 0)
+            : latency.target;
         s.audio?.catchUp(latency, target);
     }, 100);
 }

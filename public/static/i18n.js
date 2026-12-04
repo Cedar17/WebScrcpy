@@ -220,7 +220,8 @@ if (!Object.hasOwn(translations, lang)) lang = 'en';
 
 function t(key, params = {}) {
     let text = translations[lang]?.[key] || translations.en[key] || key;
-    for (const [name, value] of Object.entries(params)) text = text.replace('{' + name + '}', () => String(value));
+    for (const [name, value] of Object.entries(params))
+        text = text.replace('{' + name + '}', () => String(value));
     return text;
 }
 

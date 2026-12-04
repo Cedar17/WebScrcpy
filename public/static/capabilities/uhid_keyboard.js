@@ -209,7 +209,8 @@ function setKey(keys, hid, down) {
 
 export function handleUHIDKey(event) {
     if (!uhidKeyboardEnabled) return false;
-    if (!Object.hasOwn(MODIFIER_MAP, event.code) && !Object.hasOwn(KEY_MAP, event.code)) return false;
+    if (!Object.hasOwn(MODIFIER_MAP, event.code) && !Object.hasOwn(KEY_MAP, event.code))
+        return false;
     event.preventDefault();
     const down = event.type === 'keydown';
     const modifier = MODIFIER_MAP[event.code];

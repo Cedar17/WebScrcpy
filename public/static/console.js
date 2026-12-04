@@ -107,7 +107,14 @@ async function loadLocalDevice() {
         deviceName.textContent = deviceName.title = device.name;
         config = loadStreamConfig();
         const codec = config.capture.video_codec || defaults.video_codec;
-        if (config.capture.video_encoder && videoEncoders.length && !videoEncoders.some((encoder) => encoder.codec === codec && encoder.name === config.capture.video_encoder)) {
+        if (
+            config.capture.video_encoder &&
+            videoEncoders.length &&
+            !videoEncoders.some(
+                (encoder) =>
+                    encoder.codec === codec && encoder.name === config.capture.video_encoder,
+            )
+        ) {
             delete config.capture.video_encoder;
             saveStreamConfig(config);
         }
