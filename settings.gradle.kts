@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WebScreen"
+rootProject.name = "WebScrcpy"
 include(":app")

@@ -1,109 +1,234 @@
-html, body {
+html,
+body {
     height: 100%;
-    margin: 0;
-    padding: 0;
     overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background-color: #121212;
-    color: #e0e0e0;
 }
 
 .main-container {
     display: flex;
-    flex-direction: row;
-    width: 100%;
     height: 100%;
 }
 
 .video-container {
     flex: 1;
+    min-inline-size: 0;
     display: flex;
     justify-content: center;
     align-items: center;
-    background-color: #000;
-    height: 100%;
-    /* padding: 10px; */
-    box-sizing: border-box;
+    background: #000;
 }
 
 #remoteVideo {
     max-width: 100%;
     max-height: 100%;
+    min-width: 0;
     display: block;
     touch-action: none;
-    box-shadow: 0 4px 8px rgba(0,0,0,0.5);
 }
 
 .controls-container {
-    width: 60px;
-    padding: 20px 10px;
+    --control-size: clamp(2.75rem, 6vi, 3rem);
+    --control-gap: clamp(0.25rem, 1.5vmin, 0.5rem);
+    padding: var(--control-gap);
     display: flex;
+    flex: none;
     flex-direction: column;
-    gap: 15px;
-    background-color: #1e1e1e;
-    border-left: 1px solid #333;
-    box-sizing: border-box;
+    gap: var(--control-gap);
+    background: var(--card);
+    border-inline-start: thin solid var(--outline);
     align-items: center;
-    z-index: 10;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
 }
 
-.controls-container::-webkit-scrollbar {
-    width: 4px;
-    background: transparent;
+#controlActions {
+    display: contents;
 }
 
-.controls-container::-webkit-scrollbar-thumb {
-    background-color: #444;
-    border-radius: 2px;
-}
-
-.control-btn {
-    width: 100%;
-    height: 40px;
-    border: none;
-    border-radius: 8px;
-    background-color: #333;
-    color: #fff;
+.controls-container :is(button, a) {
+    inline-size: var(--control-size);
+    aspect-ratio: 1;
+    flex: none;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 0.75em;
+    background: var(--field);
+    color: var(--text);
+    user-select: none;
     cursor: pointer;
-    font-size: 13px;
-    transition: all 0.2s ease;
+}
+
+.controls-container :is(button, a) svg {
+    inline-size: 55%;
+    block-size: auto;
+}
+.controls-container :is(button, a):focus-visible {
+    outline-offset: -0.125em;
+}
+.controls-container :is(button, a).primary,
+.controls-container :is(button, a).active {
+    background: var(--secondary);
+    color: var(--on-secondary);
+}
+.controls-container :is(button, a):hover:not(:disabled) {
+    filter: brightness(1.15);
+}
+.separator {
+    inline-size: 100%;
+    border-block-start: thin solid var(--outline);
+}
+.controls-container a {
+    text-decoration: none;
+}
+
+.video-container:is(:fullscreen, :-webkit-full-screen) #remoteVideo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    overscroll-behavior: none;
+}
+
+#webscrcpy-toast {
+    position: fixed;
+    inset-block-start: var(--gutter);
+    inset-inline-start: 50%;
+    transform: translate(-50%, -100%);
+    opacity: 0;
+    background: var(--field);
+    color: var(--text);
+    padding: 0.75em 1.5em;
+    border-radius: 0.5em;
+    z-index: var(--layer-toast);
+    font-size: 0.875rem;
+    pointer-events: none;
+    transition:
+        transform 0.25s ease,
+        opacity 0.25s ease;
+    max-inline-size: calc(100% - 2 * var(--gutter));
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+#webscrcpy-toast.visible {
+    transform: translate(-50%, 0);
+    opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    #webscrcpy-toast {
+        transition: none;
+    }
+}
+
+#virtual-keyboard {
+    --key-gap: clamp(0.125rem, 0.7vi, 0.25rem);
+    position: fixed;
+    left: 50%;
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: var(--layer-overlay);
+    display: none;
+    flex-direction: column;
+    gap: var(--key-gap);
+    padding: 0.5rem 0.625rem 0.625rem;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--card) 90%, transparent);
+    backdrop-filter: blur(0.5rem);
+    box-shadow: 0 0.375rem 1.5rem rgba(0, 0, 0, 0.45);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    inline-size: min(96vi, 50rem);
+}
+#virtual-keyboard.vk-visible {
+    display: flex;
+}
+#virtual-keyboard.vk-positioned {
+    left: var(--keyboard-x);
+    top: var(--keyboard-y);
+    bottom: auto;
+    transform: translate(calc(-1 * var(--keyboard-x)), calc(-1 * var(--keyboard-y)));
+}
+#vk-drag {
+    height: 1.125rem;
+    margin: -0.125rem 0 0.125rem;
+    cursor: move;
+    border-radius: 0.375rem;
+    background: var(--field);
     display: flex;
     align-items: center;
     justify-content: center;
-    user-select: none;
-    font-weight: 500;
+    font-size: 0.6875rem;
+    letter-spacing: 0.125rem;
+    color: var(--muted);
+}
+#vk-rows,
+.vk-row {
+    display: flex;
+    gap: var(--key-gap);
+}
+#vk-rows {
+    flex-direction: column;
+}
+.vk-row {
+    justify-content: center;
+}
+.vk-key {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: clamp(1.75rem, 6vmin, 2.5rem);
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 0.4375rem;
+    padding: 0 var(--key-gap);
+    background: var(--field);
+    color: var(--text);
+    font-size: clamp(0.625rem, 2.7vi, 0.875rem);
+    font-family: inherit;
+    cursor: pointer;
+    transition:
+        background 0.08s,
+        transform 0.08s;
+}
+.vk-key.vk-mod {
+    background: var(--outline);
+    font-size: clamp(0.5625rem, 2.3vi, 0.75rem);
+}
+.vk-key.vk-accent {
+    background: var(--secondary);
+    color: var(--on-secondary);
+}
+.vk-key.vk-down,
+.vk-key.vk-locked {
+    background: var(--primary);
+    color: var(--on-primary);
+}
+.vk-key.vk-down {
+    transform: translateY(0.0625em);
 }
 
-.control-btn:hover {
-    background-color: #444;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-}
-
-.control-btn:active {
-    background-color: #222;
-    transform: translateY(1px);
-    box-shadow: none;
-}
-
-.control-btn.primary {
-    background-color: #007acc;
-}
-
-.control-btn.primary:hover {
-    background-color: #0062a3;
-}
-
-.control-btn.active {
-    border: 2px solid #4caf50; /* Green border */
-    color: #4caf50;
-}
-
-.separator {
-    height: 1px;
-    width: 100%;
-    background-color: #333;
-    margin: 5px 0;
+@media (orientation: portrait) {
+    .main-container {
+        flex-direction: column;
+    }
+    .video-container {
+        min-block-size: 0;
+    }
+    .controls-container {
+        flex-direction: row;
+        border-inline-start: 0;
+        border-block-start: thin solid var(--outline);
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding-block-end: max(var(--control-gap), env(safe-area-inset-bottom));
+    }
+    .separator {
+        inline-size: 0;
+        block-size: var(--control-size);
+        border-block-start: 0;
+        border-inline-start: thin solid var(--outline);
+    }
 }

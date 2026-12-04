@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
@@ -25,64 +26,35 @@
             android:layout_marginBottom="18dp"
             android:text="@string/subtitle"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:textSize="14sp" />
 
         <!-- Root -->
         <LinearLayout
-            style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            style="@style/Card">
 
             <TextView
                 style="@style/CardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/label_root" />
 
             <TextView
                 android:id="@+id/rootStatus"
                 style="@style/CardValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/need_root" />
+                android:text="@string/checking_root" />
         </LinearLayout>
 
         <!-- Server -->
         <LinearLayout
             style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="12dp">
 
             <TextView
                 style="@style/CardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/label_server" />
 
             <TextView
                 android:id="@+id/serverStatus"
                 style="@style/CardValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/server_stopped" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/label_port"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/portView"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="8079"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -97,40 +69,30 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:textIsSelectable="true"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackground"
                 android:textColor="@color/accent"
                 android:textSize="15sp" />
 
-            <Button
-                android:id="@+id/copyButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/button_bg"
-                android:text="@string/action_copy"
-                android:textColor="@color/text_primary" />
         </LinearLayout>
 
         <!-- Options -->
         <LinearLayout
             style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="12dp">
 
             <TextView
                 style="@style/CardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="@string/label_pin" />
 
             <EditText
                 android:id="@+id/pinInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:autofillHints=""
+                android:importantForAutofill="no"
                 android:hint="@string/pin_hint"
-                android:inputType="number"
+                android:inputType="numberPassword"
                 android:maxLength="6"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary" />
@@ -157,10 +119,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/button_bg"
-                android:text="@string/action_start"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
+                style="@style/ActionButton"
+                android:text="@string/action_start" />
 
             <Button
                 android:id="@+id/stopButton"
@@ -168,17 +128,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/button_bg"
-                android:text="@string/action_stop"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
+                style="@style/ActionButton"
+                android:text="@string/action_stop" />
         </LinearLayout>
 
         <!-- Log -->
         <LinearLayout
             style="@style/Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:layout_marginBottom="18dp">
 
@@ -199,21 +155,20 @@
                     android:id="@+id/clearLogButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/button_bg"
+                    style="@style/ActionButton"
                     android:minWidth="0dp"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
                     android:text="@string/action_clear"
-                    android:textColor="@color/text_primary"
                     android:textSize="12sp" />
             </LinearLayout>
 
             <ScrollView
                 android:id="@+id/logScroll"
                 android:layout_width="match_parent"
-                android:layout_height="220dp"
+                android:layout_height="0dp"
                 android:layout_marginTop="8dp"
-                android:background="#0E0F10"
+                android:background="@color/bg"
                 android:padding="10dp">
 
                 <TextView
@@ -224,7 +179,7 @@
                     android:text="@string/log_empty"
                     android:textColor="@color/text_secondary"
                     android:textIsSelectable="true"
-                    android:textSize="10sp" />
+                    android:textSize="12sp" />
             </ScrollView>
         </LinearLayout>
     </LinearLayout>

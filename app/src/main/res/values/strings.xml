@@ -1,27 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WebScrcpy</string>
-    <string name="subtitle">在浏览器里看这台手机的屏幕</string>
+    <string name="subtitle">通过浏览器投屏并控制本机</string>
 
-    <string name="label_root">ROOT</string>
+    <string name="label_root">Root 权限</string>
+    <string name="checking_root">正在检查 Root 权限…</string>
     <string name="root_granted">● 已获得 Root</string>
     <string name="need_root">需要 Root 权限才能运行 WebScrcpy</string>
 
-    <string name="label_server">SERVER</string>
-    <string name="server_starting">● Starting…</string>
-    <string name="server_stopping">● Stopping…</string>
-    <string name="server_running">● Running</string>
-    <string name="server_stopped">● Stopped</string>
-    <string name="server_error">● 启动失败：%1$s</string>
+    <string name="label_server">服务状态</string>
+    <string name="server_starting">● 正在启动…</string>
+    <string name="server_stopping">● 正在停止…</string>
+    <string name="server_running">● 运行中</string>
+    <string name="server_stopped">● 已停止</string>
+    <string name="server_error">● 服务异常：%1$s</string>
 
-    <string name="label_port">端口</string>
-    <string name="label_address">访问地址</string>
-    <string name="action_copy">复制地址</string>
+    <string name="label_address">访问地址（点击复制）</string>
     <string name="copied">已复制：%1$s</string>
 
-    <string name="label_pin">PIN（可选，6 位数字）</string>
-    <string name="pin_hint">留空表示不需要 PIN</string>
-    <string name="invalid_pin">PIN 必须是 6 位数字，或留空</string>
+    <string name="label_pin">PIN（6 位数字）</string>
+    <string name="pin_hint">输入 6 位数字，启动时生效</string>
+    <string name="invalid_pin">PIN 必须是 6 位数字</string>
     <string name="label_autostart">开机自动启动</string>
 
     <string name="action_start">启动 WebScrcpy</string>
@@ -33,5 +32,4 @@
 
     <string name="notification_channel">WebScrcpy 服务</string>
     <string name="notification_channel_desc">在前台保持 WebScrcpy 服务器运行</string>
-    <string name="notification_running">运行中 · %1$s</string>
 </resources>

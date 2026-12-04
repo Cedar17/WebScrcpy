@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.WebScreen" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.WebScrcpy" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorPrimary">@color/accent</item>
@@ -11,21 +11,33 @@
         <item name="android:navigationBarColor">@color/bg</item>
     </style>
 
+    <dimen name="button_radius">10dp</dimen>
+
     <style name="Card">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:background">@drawable/card_bg</item>
         <item name="android:padding">16dp</item>
         <item name="android:orientation">vertical</item>
     </style>
 
     <style name="CardLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textSize">13sp</item>
         <item name="android:layout_marginBottom">6dp</item>
     </style>
 
     <style name="CardValue">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:textSize">16sp</item>
+    </style>
+    <style name="ActionButton" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/button_bg</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/text_primary</item>
     </style>
 </resources>

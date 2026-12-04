@@ -1,51 +1,46 @@
-(function() {
+import {controlReady, sendControlMessage} from '../connect.js';
+import {clipboardPacket} from '../control.js';
+import {i18n} from '../i18n.js';
+import {showToast} from '../viewport.js';
 function setClipboard(text) {
-    if (!window.ws || window.ws.readyState !== WebSocket.OPEN) return;
-    const encoder = new TextEncoder();
-    const data = encoder.encode(text);
-    
-    // Packet structure:
-    // [0] Type (1 byte)
-    // [1-8] Sequence (8 bytes)
-    // [9] Paste (1 byte)
-    // [10-13] Length (4 bytes)
-    // [14...] Content (N bytes)
-    
-    const packet = new Uint8Array(1 + 8 + 1 + 4 + data.length);
-    const view = new DataView(packet.buffer);
-    
-    packet[0] = 9; // WS_TYPE_SET_CLIPBOARD
-    
-    // Sequence (8 bytes) - using 0 for now
-    view.setBigUint64(1, 0n, false); // false for BigEndian (network byte order)
-    
-    // Paste (1 byte) - true/false
-    packet[9] = 1; // paste = true
-    
-    // Length (4 bytes)
-    view.setUint32(10, data.length, false); // false for BigEndian
-    
-    // Content
-    packet.set(data, 14);
-    
-    // window.ws.send(packet);
+    if (!controlReady() || text === null) return;
+    const packet = clipboardPacket(text);
+    if (!packet) {
+        showToast(i18n.t('clipboard_too_large'), 3000);
+        return;
+    }
     sendControlMessage(packet);
-    console.log("set clipboard to device:", text);
 }
-
-function getClipboard() {
-    // if (!window.ws || window.ws.readyState !== WebSocket.OPEN) return;
-    const packet = new Uint8Array(2);
-    packet[0] = 8; // WS_TYPE_GET_CLIPBOARD
-    packet[1] = 0; // COPY_KEY_NONE
-    sendControlMessage(packet);
-    // window.ws.send(packet);
-}
-
-window.document.querySelector('#setClipboardButton').addEventListener('click', () => {
-    navigator.clipboard.readText().then(text => setClipboard(text));
+document.getElementById('setClipboardButton').addEventListener('click', async () => {
+    let text;
+    try {
+        text = await navigator.clipboard.readText();
+    } catch (_) {
+        // Plain HTTP origins cannot use the browser clipboard API.
+        text = window.prompt(i18n.t('clipboard_prompt'));
+    }
+    setClipboard(text);
 });
+window.addEventListener('webscrcpy-control-open', () => sendControlMessage(Uint8Array.of(8, 0)));
 
-getClipboard()
+function copyDeviceClipboard(message) {
+    if (navigator.clipboard)
+        navigator.clipboard.writeText(message).catch(() => copyFallback(message));
+    else copyFallback(message);
+}
+function copyFallback(message) {
+    const field = document.createElement('textarea');
+    field.value = message;
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try {
+        copied = document.execCommand('copy');
+    } catch (_) {}
+    field.remove();
+    if (!copied) window.prompt(i18n.t('copy_from_device'), message);
+}
 
-})();
+window.addEventListener('webscrcpy-clipboard', (event) => copyDeviceClipboard(event.detail));

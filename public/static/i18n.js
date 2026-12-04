@@ -1,263 +1,169 @@
 const translations = {
     en: {
-        app_title: "WebScrcpy",
-        refresh: "Refresh",
-        connected_devices: "Connected Devices",
-        manage_devices_subtitle: "Manage and stream your Android devices",
-        scanning_devices: "Scanning devices...",
-        no_devices: "No devices connected",
-        error_no_device_config: "No device configuration found. Please set up the device configuration in the console.",
-        cancel: "Cancel",
-        connect: "Connect",
-        configure_device: "Configure Device",
-        configure_subtitle: "Set streaming parameters",
-        audio: "Audio",
-        control: "Control",
-        video_encoder: "Video Encoder",
-        video_bit_rate: "Video Bitrate",
-        no_video_codec_options: "Disable video codec options",
-        av_sync: "AV Sync",
-        use_local_timestamp: "Use Local Timestamp",
-        max_fps: "Max FPS",
-        resolution: "Resolution",
-        max_size: "Max Size",
-        video_codec: "Video Codec",
-        h264: "H.264",
-        h265: "H.265",
-        new_display: "New Display",
-        backend: "Backend",
-        save_settings: "Save Settings",
-        refreshed_found: "Refreshed: Found {n} devices",
-        starting_stream: "Starting stream...",
-        config_saved: "Configuration saved",
-        default_config: "Default Config",
-        start_stream: "Start Stream",
-        device_manager: "Device Manager",
-        reconnect: "Connect (Reconnect)",
-        fullscreen: "Fullscreen",
-        volume_up: "Volume +",
-        volume_down: "Volume -",
-        power: "Power",
-        back: "Back",
-        home: "Home",
-        menu: "Menu",
-        rotate: "Rotate",
-        set_clipboard: "Set Clipboard (Browser -> Device)",
-        uhid_mouse: "UHID Mouse",
-        uhid_keyboard: "UHID Keyboard",
-        screen_off: "Screen OFF (privacy)",
-        uhid_gamepad: "UHID Gamepad",
-        video: "Video",
-        display: "Display (Experimental)",
-        config_device_title: "Configure {serial}",
-        video_codec_options: "video_codec_options",
-        call_api_failed: "API request failed",
+        invalid_config: 'Invalid capture settings',
+        capture_failed: 'Capture could not start; check device logs',
+        session_busy: 'Another browser owns the session. Reconnect manually to take over.',
+        stream_failed: 'Stream failed; reconnecting',
+        video_codec_unavailable: 'Video codec unavailable',
+        storage_error: 'Could not save settings',
+        copy_from_device: 'Copy from device:',
+        clipboard_too_large: 'Clipboard text too large',
+        control_congested: 'Control connection congested',
+        playback_unavailable: 'Browser playback unavailable',
+        h265_fallback: 'H.265 unavailable; using H.264',
+        video_start_failed: 'Video player did not start',
+        audio_unavailable: 'Audio codec unavailable',
+        local_device: 'This device',
+        local_device_subtitle: 'Mirror and control this device from the browser',
+        settings: 'Settings',
+        cancel: 'Cancel',
+        configure_device: 'Configure Device',
+        audio: 'Audio',
+        control: 'Control',
+        video_encoder: 'Video Encoder',
+        video_bit_rate: 'Video Bitrate',
+        av_sync: 'Match audio/video latency',
+        max_fps: 'Max FPS',
+        resolution: 'Resolution',
+        max_size: 'Max Size',
+        video_codec: 'Video Codec',
+        new_display: 'New Display',
+        save_settings: 'Save Settings',
+        start_stream: 'Start Stream',
+        device_manager: 'Device Manager',
+        reconnect: 'Connect (Reconnect)',
+        fullscreen: 'Fullscreen',
+        volume_up: 'Volume +',
+        volume_down: 'Volume -',
+        power: 'Power',
+        back: 'Back',
+        home: 'Home',
+        menu: 'Menu',
+        rotate: 'Rotate',
+        set_clipboard: 'Set Clipboard (Browser -> Device)',
+        clipboard_prompt: 'Paste text to send to the device:',
+        uhid_mouse: 'UHID Mouse',
+        uhid_keyboard: 'UHID Keyboard',
+        screen_off: 'Turn screen off (privacy)',
+        screen_restore: 'Restore screen',
+        screen_off_done: 'Screen off. Streaming and touch remain available.',
+        screen_on_done: 'Screen restored.',
+        screen_toggle_error: 'Screen control failed: {message}',
+        video_codec_options: 'Codec options',
+        call_api_failed: 'Could not load device. Tap to retry.',
+        loading_device: 'Loading device…',
+        connection_disconnected: 'Connection lost. Reconnecting…',
+        session_replaced: 'Another browser took over. Use Reconnect to take control.',
 
-        unlock_now_verifying: "Verifying...",
-        unlock_please_enter_pin: "Please enter the PIN to unlock",
-        unlock_enter_6_digits: "Please enter 6-digit PIN code",
-        unlock_temporarily_locked: "Temporarily Locked",
-        unlock_locked_message: "Locked due to multiple failed attempts",
-        unlock_wrong_password: "Wrong PIN, {leftTries} attempts remaining",
-        unlock_forgot_password: "Forgot PIN?",
-        unlock_contact_admin: "Please contact the administrator to reset",
-        unlock_success: "Unlock Successful",
-        unlock_welcome: "Welcome to WebScrcpy",
-        unlock_network_error: "Network error, please try again",
-        unlock_verify_success: "Verification successful",
-
+        unlock_submit: 'Unlock',
+        unlock_delete: 'Delete last digit',
+        unlock_now_verifying: 'Verifying...',
+        unlock_please_enter_pin: 'Enter the 6-digit PIN to unlock',
+        unlock_failed: 'Unlock failed',
+        unlock_network_error: 'Network error, please try again',
     },
     zh: {
-        app_title: "WebScrcpy",
-        refresh: "刷新",
-        connected_devices: "已连接设备",
-        manage_devices_subtitle: "管理和串流您的 Android 设备",
-        scanning_devices: "正在扫描设备...",
-        no_devices: "未连接设备",
-        error_no_device_config: "未找到设备配置。请在控制台设置设备配置。",
-        cancel: "取消",
-        connect: "连接",
-        configure_device: "配置设备",
-        configure_subtitle: "设置流传输参数",
-        audio: "音频",
-        control: "控制",
-        av_sync: "音画同步",
-        use_local_timestamp: "使用本地时间戳",
-        max_fps: "最大 FPS",
-        resolution: "分辨率",
-        max_size: "最大尺寸",
-        video_codec: "视频编码",
-        h264: "H.264",
-        h265: "H.265",
-        video_encoder: "视频编码器",
-        video_bit_rate: "视频比特率",
-        no_video_codec_options: "禁用视频编解码器选项",
-        new_display: "新显示器",
-        backend: "后端",
-        save_settings: "保存设置",
-        refreshed_found: "已刷新: 发现 {n} 台设备",
-        starting_stream: "正在启动串流...",
-        config_saved: "配置已保存",
-        default_config: "默认配置",
-        start_stream: "开始串流",
-        device_manager: "设备管理",
-        reconnect: "连接(重新连接)",
-        fullscreen: "全屏",
-        volume_up: "音量+",
-        volume_down: "音量-",
-        power: "电源",
-        back: "返回",
-        home: "主页",
-        menu: "菜单",
-        rotate: "旋转",
-        set_clipboard: "设置剪贴板 (Browser -> Device)",
-        uhid_mouse: "UHID鼠标",
-        uhid_keyboard: "UHID键盘",
-        screen_off: "黑屏（隐私保护）",
-        uhid_gamepad: "UHID手柄",
-        video: "视频",
-        display: "显示 (实验性)",
-        config_device_title: "配置 {serial}",
-        video_codec_options: "video_codec_options",
-        call_api_failed: "API请求失败",
+        invalid_config: '串流参数无效',
+        capture_failed: '捕获启动失败，请检查设备日志',
+        session_busy: '其他浏览器正在控制设备，请手动重连接管',
+        stream_failed: '串流异常，正在重连',
+        video_codec_unavailable: '浏览器不支持视频编码',
+        storage_error: '无法保存设置',
+        copy_from_device: '从设备复制：',
+        clipboard_too_large: '剪贴板文本过长',
+        control_congested: '控制连接拥塞',
+        playback_unavailable: '浏览器不支持串流播放',
+        h265_fallback: '不支持 H.265，已改用 H.264',
+        video_start_failed: '视频播放器未启动',
+        audio_unavailable: '浏览器不支持音频编码',
+        local_device: '本机',
+        local_device_subtitle: '在浏览器中投屏并操控本机',
+        settings: '设置',
+        cancel: '取消',
+        configure_device: '配置设备',
+        audio: '音频',
+        control: '控制',
+        av_sync: '音画延迟对齐',
+        max_fps: '最大 FPS',
+        resolution: '分辨率',
+        max_size: '最大尺寸',
+        video_codec: '视频编码',
+        video_encoder: '视频编码器',
+        video_bit_rate: '视频比特率',
+        new_display: '新显示器',
+        save_settings: '保存设置',
+        start_stream: '开始串流',
+        device_manager: '设备管理',
+        reconnect: '连接(重新连接)',
+        fullscreen: '全屏',
+        volume_up: '音量+',
+        volume_down: '音量-',
+        power: '电源',
+        back: '返回',
+        home: '主页',
+        menu: '菜单',
+        rotate: '旋转',
+        set_clipboard: '设置剪贴板（浏览器 → 设备）',
+        clipboard_prompt: '粘贴要发送到手机的文本：',
+        uhid_mouse: 'UHID鼠标',
+        uhid_keyboard: 'UHID键盘',
+        screen_off: '黑屏（隐私保护）',
+        screen_restore: '恢复屏幕显示',
+        screen_off_done: '屏幕已关闭，串流与触控照常。',
+        screen_on_done: '屏幕已恢复显示。',
+        screen_toggle_error: '屏幕控制失败：{message}',
+        video_codec_options: '编码器选项',
+        call_api_failed: '无法获取设备信息，点击重试。',
+        loading_device: '正在获取设备信息…',
+        connection_disconnected: '连接已断开，正在重连…',
+        session_replaced: '另一浏览器已接管，点击重连可重新接管。',
 
-        unlock_now_verifying: "正在验证...",
-        unlock_please_enter_pin: "请输入 PIN 码以解锁",
-        unlock_enter_6_digits: "请输入 6 位 PIN 码",
-        unlock_temporarily_locked: "已暂时锁定",
-        unlock_locked_message: "由于多次尝试失败，已被锁定",
-        unlock_wrong_password: "密码错误，还剩 {leftTries} 次尝试",
-        unlock_forgot_password: "忘记密码?",
-        unlock_contact_admin: "请联系管理员重置",
-        unlock_success: "解锁成功",
-        unlock_welcome: "欢迎进入 WebScrcpy",
-        unlock_network_error: "网络错误，请重试",
-        unlock_verify_success: "验证成功",
-
+        unlock_submit: '解锁',
+        unlock_delete: '删除上一位数字',
+        unlock_now_verifying: '正在验证...',
+        unlock_please_enter_pin: '请输入 6 位 PIN 码以解锁',
+        unlock_failed: '解锁失败',
+        unlock_network_error: '网络错误，请重试',
     },
-    ja: {
-        app_title: "WebScrcpy",
-        refresh: "更新",
-        connected_devices: "接続済みデバイス",
-        manage_devices_subtitle: "Androidデバイスの管理とストリーミング",
-        scanning_devices: "デバイスをスキャン中...",
-        no_devices: "デバイスが接続されていません",
-        error_no_device_config: "デバイス設定が見つかりません。コンソールでデバイス設定を行ってください。",
-        cancel: "キャンセル",
-        connect: "接続",
-        configure_device: "デバイス設定",
-        configure_subtitle: "ストリーミングパラメータの設定",
-        av_sync: "AV同期",
-        use_local_timestamp: "ローカルタイムスタンプを使用",
-        max_fps: "最大 FPS",
-        resolution: "解像度",
-        max_size: "最大サイズ",
-        video_codec: "ビデオコーデック",
-        h264: "H.264",
-        h265: "H.265",
-        video_encoder: "ビデオエンコーダ",
-        video_bit_rate: "ビデオビットレート",
-        no_video_codec_options: "ビデオコーデックオプションを無効化",
-        new_display: "新しいディスプレイ",
-        backend: "バックエンド",
-        save_settings: "設定を保存",
-        refreshed_found: "更新完了: {n} 台のデバイスが見つかりました",
-        starting_stream: "ストリーミングを開始中...",
-        config_saved: "設定を保存しました",
-        default_config: "デフォルト設定",
-        start_stream: "ストリーミング開始",
-        device_manager: "デバイス管理",
-        reconnect: "接続 (再接続)",
-        fullscreen: "全画面",
-        volume_up: "音量 +",
-        volume_down: "音量 -",
-        power: "電源",
-        back: "戻る",
-        home: "ホーム",
-        menu: "メニュー",
-        rotate: "回転",
-        set_clipboard: "クリップボード設定 (Browser -> Device)",
-        uhid_mouse: "UHIDマウスモード",
-        uhid_keyboard: "UHIDキーボードモード",
-        screen_off: "画面オフ（プライバシー）",
-        uhid_gamepad: "UHIDゲームパッドモード",
-        video: "ビデオ",
-        display: "ディスプレイ (実験的)",
-        config_device_title: "{serial} の設定",
-        video_codec_options: "video_codec_options",
-        call_api_failed: "APIリクエストに失敗しました",
-
-        unlock_now_verifying: "検証中...",
-        unlock_please_enter_pin: "ロック解除するにはPINを入力してください",
-        unlock_enter_6_digits: "6桁のPINコードを入力してください",
-        unlock_temporarily_locked: "一時的にロック中",
-        unlock_locked_message: "複数回の失敗により、ロックされています",
-        unlock_wrong_password: "PINが間違っています。残り {leftTries} 回の試行があります",
-        unlock_forgot_password: "PINを忘れた方",
-        unlock_contact_admin: "管理者に連絡してリセットしてください",
-        unlock_success: "ロック解除成功",
-        unlock_welcome: "WebScrcpyへようこそ",
-        unlock_network_error: "ネットワークエラー。もう一度お試しください",
-        unlock_verify_success: "検証成功",
-
-    }
 };
 
-class I18n {
-    constructor() {
-        this.lang = localStorage.getItem('webscreen_lang') || navigator.language.slice(0, 2);
-        if (!['en', 'zh', 'ja'].includes(this.lang)) {
-            this.lang = 'en';
-        }
-        // Initial apply will be called manually or on DOMContentLoaded
+let lang;
+try {
+    lang = localStorage.getItem('webscrcpy_lang');
+} catch (_) {}
+lang ||= navigator.language.slice(0, 2);
+if (!Object.hasOwn(translations, lang)) lang = 'en';
+
+function t(key, params = {}) {
+    let text = translations[lang][key] || key;
+    for (const [name, value] of Object.entries(params))
+        text = text.replace('{' + name + '}', () => String(value));
+    return text;
+}
+
+function apply() {
+    document.documentElement.lang = lang;
+    for (const el of document.querySelectorAll('[data-i18n]')) {
+        el.textContent = t(el.dataset.i18n);
     }
-
-    setLang(lang) {
-        if (!translations[lang]) return;
-        this.lang = lang;
-        localStorage.setItem('webscreen_lang', lang);
-        this.apply();
+    for (const el of document.querySelectorAll('[data-i18n-title]')) {
+        const value = t(el.dataset.i18nTitle);
+        el.title = value;
+        el.setAttribute('aria-label', value);
     }
-
-    t(key, params = {}) {
-        let str = translations[this.lang]?.[key] || translations['en']?.[key] || key;
-        Object.keys(params).forEach(k => {
-            str = str.replace(`{${k}}`, params[k]);
-        });
-        return str;
-    }
-
-    apply() {
-        document.querySelectorAll('[data-i18n]').forEach(el => {
-            const key = el.getAttribute('data-i18n');
-            if (el.tagName === 'INPUT' && el.getAttribute('placeholder')) {
-                 el.setAttribute('placeholder', this.t(key));
-            } else {
-                 el.textContent = this.t(key);
-            }
-        });
-        
-        document.querySelectorAll('[data-i18n-title]').forEach(el => {
-            const key = el.getAttribute('data-i18n-title');
-            el.setAttribute('title', this.t(key));
-        });
-
-        // Update active state of language buttons if they exist
-        document.querySelectorAll('.lang-btn').forEach(btn => {
-            if (btn.dataset.lang === this.lang) {
-                btn.classList.add('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
-                btn.classList.remove('text-gray-400');
-            } else {
-                btn.classList.remove('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
-                btn.classList.add('text-gray-400');
-            }
-        });
+    for (const button of document.querySelectorAll('.lang-btn')) {
+        button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
     }
 }
 
-const i18n = new I18n();
+function setLang(value) {
+    if (!Object.hasOwn(translations, value)) return;
+    lang = value;
+    try {
+        localStorage.setItem('webscrcpy_lang', value);
+    } catch (_) {}
+    apply();
+}
 
-// Auto-apply on load
-document.addEventListener('DOMContentLoaded', () => {
-    i18n.apply();
-});
+export const i18n = {t, setLang};
+apply();

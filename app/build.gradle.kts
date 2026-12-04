@@ -3,40 +3,24 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// versionCode follows the number of commits, so every build is installable as
-// an update of the previous one.
-fun gitVersionCode(): Int {
-    return try {
-        val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
-            .directory(project.rootDir)
-            .redirectErrorStream(true)
-            .start()
-        val text = proc.inputStream.bufferedReader().readText().trim()
-        proc.waitFor()
-        text.toIntOrNull() ?: 1
-    } catch (e: Exception) {
-        1
-    }
-}
-
 // Optional distribution signing (a fixed keystore passed by CI through the
 // environment, so consecutive builds can update each other). Without it the
 // regular debug signature is used.
-val distributionKeystore: File? = System.getenv("WEBSREEN_KEYSTORE")
+val distributionKeystore: File? = System.getenv("WEBSCRCPY_KEYSTORE")
     ?.takeIf { it.isNotBlank() }
     ?.let { file(it) }
-    ?.takeIf { it.isFile }
+    ?.also { check(it.isFile) { "Signing keystore does not exist: $it" } }
 
 android {
-    namespace = "com.webscreen.app"
+    namespace = "io.github.cedar17.webscrcpy"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.webscreen.app"
+        applicationId = "io.github.cedar17.webscrcpy"
         minSdk = 26
         targetSdk = 34
-        versionCode = gitVersionCode()
-        versionName = "1.4.0"
+        versionCode = providers.environmentVariable("WEBSCRCPY_VERSION_CODE").orElse("1").get().toInt()
+        versionName = "1.5.0"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -47,21 +31,16 @@ android {
         if (keystore != null) {
             create("distribution") {
                 storeFile = keystore
-                storePassword = System.getenv("WEBSREEN_KEYSTORE_PASSWORD") ?: "webscreen"
-                keyAlias = System.getenv("WEBSREEN_KEY_ALIAS") ?: "webscreen"
-                keyPassword = System.getenv("WEBSREEN_KEY_PASSWORD") ?: "webscreen"
+                storePassword = System.getenv("WEBSCRCPY_KEYSTORE_PASSWORD") ?: "webscrcpy"
+                keyAlias = System.getenv("WEBSCRCPY_KEY_ALIAS") ?: "webscrcpy"
+                keyPassword = System.getenv("WEBSCRCPY_KEY_PASSWORD") ?: "webscrcpy"
                 storeType = "PKCS12"
             }
         }
     }
 
     buildTypes {
-        getByName("debug") {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("distribution")
-                ?: signingConfigs.getByName("debug")
-        }
-        getByName("release") {
+        configureEach {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("distribution")
                 ?: signingConfigs.getByName("debug")
@@ -77,7 +56,7 @@ android {
         jvmTarget = "17"
     }
 
-    // The Go binary is shipped as libwebscreen.so and must exist as a real file
+    // The Go binary is shipped as libwebscrcpy.so and must exist as a real file
     // on disk (android:extractNativeLibs) so that it can be copied to
     // /data/local/tmp and executed as root.
     packaging {
@@ -86,9 +65,6 @@ android {
         }
     }
 
-    androidResources {
-        noCompress += "so"
-    }
 }
 
 dependencies {

@@ -8,4 +8,7 @@
     <color name="text_primary">#ECECEC</color>
     <color name="text_secondary">#9AA0A6</color>
     <color name="ic_launcher_background">#0F1B1A</color>
+    <color name="status_success">#6EC7AD</color>
+    <color name="status_error">#D98B72</color>
+    <color name="status_pending">#E7B66E</color>
 </resources>

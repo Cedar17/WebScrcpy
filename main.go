@@ -3,50 +3,70 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
 	"io/fs"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
-	"webscreen/webservice"
+	"strconv"
+	"syscall"
+	"time"
+
+	"webscrcpy/scrcpy"
+	"webscrcpy/webservice"
 )
 
 //go:embed public
 var publicFS embed.FS
 
 func main() {
-	host := flag.String("host", "0.0.0.0", "host to bind the server to")
-	port := flag.String("port", "8081", "server port")
+	port := flag.Int("port", 0, "server port (required)")
 	pin := flag.String("pin", "", "initial PIN for web access")
+	theme := flag.String("theme", "", "Android theme palette (RGB hex values)")
 	flag.Parse()
-	// pin should be 6 digits and only digits
-	if *pin != "" {
-		if len(*pin) != 6 {
-			log.Fatal("PIN must be exactly 6 digits")
-		}
-		for _, ch := range *pin {
-			if ch < '0' || ch > '9' {
-				log.Fatal("PIN must contain only digits")
-			}
-		}
+	if os.Geteuid() != 0 {
+		log.Fatal("WebScrcpy requires root")
 	}
-
-	if *pin == "" {
-		log.Println("Warning: no PIN is configured; web access is unauthenticated.")
+	if *port < 1 || *port > 65535 {
+		log.Fatal("A valid -port is required")
+	}
+	if len(*pin) != 6 {
+		log.Fatal("PIN must be exactly 6 digits")
+	}
+	for _, ch := range *pin {
+		if ch < '0' || ch > '9' {
+			log.Fatal("PIN must contain only digits")
+		}
 	}
 
 	log.Println("WebScrcpy: local Android mode (root, no adb)")
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	pub, err := fs.Sub(publicFS, "public")
+	if err != nil {
+		log.Fatal(err)
+	}
+	handler := webservice.New(pub, *pin, *theme)
+	if err := scrcpy.Install(); err != nil {
+		log.Fatal(err)
+	}
+	server := &http.Server{
+		Addr: net.JoinHostPort("0.0.0.0", strconv.Itoa(*port)), Handler: handler,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	pub, _ := fs.Sub(publicFS, "public")
-	webMaster := webservice.New(pub)
-	webMaster.SetPIN(*pin)
-
-	go webMaster.Serve(*host, *port)
-
-	<-ctx.Done()
-	log.Println("WebScrcpy stopping")
-
+	stopped := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		defer close(stopped)
+		server.Close()
+		handler.Close()
+	}()
+	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	<-stopped
 }

@@ -1,315 +1,235 @@
-// TCP/MSE live playback settings (seconds, except the watchdog interval).
-const tcpLatency = sync => sync ? {target:0.18, accelerate:0.30, seek:0.65, rate:1.10} : {target:0.08, accelerate:0.15, seek:0.35, rate:1.15};
-
-// Load the local Android session configuration from sessionStorage.
-var CONFIG = (function () {
-
-    // Try to load from sessionStorage first (set by console.js)
-    const stored = sessionStorage.getItem('webscreen_device_configs_now');
-    console.log("Stored config:", stored);
-    if (stored) {
-        try {
-            const parsed = JSON.parse(stored);
-            console.log("Using stored config:", parsed);
-            return parsed;
-        } catch (e) {
-            console.warn('Failed to parse stored config:', e);
-        }
-    }
-
-    // No active session: the caller returns to the console.
-    return {
-        device_type: "none",
-        device_id: "",
-        device_ip: "0",
-        device_port: "0",
-        av_sync: false,
-        driver_config: {
-            video_codec: "h264",
-            audio: "true",
-            audio_codec: "opus",
-            video_bit_rate: "8000000"
-        }
-    };
-})();
-
+import {uhidCreate, uhidDestroy} from './control.js';
+import {i18n} from './i18n.js';
+import {loadStreamConfig} from './stream-config.js';
+import {AudioPlayer} from './audio.js';
+import {VideoPlayer, latencyPolicy, bufferLag, codecSupported} from './playback.js';
+import {remoteVideo, showToast} from './viewport.js';
 // Same-origin WebSocket: original control packets and timestamped media.
-let tcpCurrent = null;
-let tcpRetry = 0;
-let tcpReconnect = null;
-let tcpStopped = false;
-let tcpUI = null;
+let current = null;
+let retryCount = 0;
+let retryTimer = null;
+let stopped = false;
+const browserID = crypto.getRandomValues(new Uint32Array(4)).join('-');
 
-function sendControlMessage(msg) {
-    const channel = window.controlChannel;
-    if (channel && channel.readyState === 'open') channel.send(msg);
+export function controlSocket() {
+    const s = current;
+    return s?.player?.ready && s.canControl && s.socket.readyState === WebSocket.OPEN
+        ? s.socket
+        : null;
 }
 
-function tcpFeedback(data) {
-    if (!data.length) return;
-    const message = new TextDecoder().decode(data.subarray(1));
-    if (data[0] === 0x17) {
-        if (navigator.clipboard) navigator.clipboard.writeText(message).catch(() => tcpCopyFallback(message));
-        else tcpCopyFallback(message);
-    } else if (data[0] === 0x64) showToast(message, 3000);
+export function sendControlMessage(data) {
+    const socket = controlSocket();
+    if (!socket) return false;
+    if (socket.bufferedAmount > 1024 * 1024) {
+        failSession(current, i18n.t('control_congested'));
+        return false;
+    }
+    try {
+        socket.send(data);
+        return true;
+    } catch (error) {
+        console.warn('[control]', error);
+        failSession(current, i18n.t('stream_failed'));
+        return false;
+    }
 }
-function tcpCopyFallback(message) {
-    const field = document.createElement('textarea');
-    field.value = message;
-    field.style.position = 'fixed';
-    field.style.opacity = '0';
-    document.body.appendChild(field);
-    field.select();
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch (_) {}
-    field.remove();
-    if (!copied) window.prompt('Copy from device:', message);
-}
-function tcpClose() {
-    const s = tcpCurrent;
-    tcpCurrent = null;
+
+function closeSession() {
+    const s = current;
+    current = null;
     if (!s) return;
+    setControlAvailable(false);
     clearInterval(s.watchdog);
     s.socket.onclose = null;
     s.socket.close();
-    if (s.muxer) s.muxer.destroy();
-    if (s.audio) s.audio.destroy();
+    s.player?.destroy();
+    s.audio?.destroy();
 }
-function tcpRequestKey(s) {
-    if (s.socket.readyState === WebSocket.OPEN) s.socket.send(Uint8Array.of(0x63,0));
+function scheduleRetry() {
+    if (stopped || retryTimer !== null) return;
+    retryTimer = setTimeout(
+        () => {
+            retryTimer = null;
+            start(false);
+        },
+        Math.min(8000, 500 * 2 ** Math.min(retryCount++, 4)),
+    );
 }
-function tcpScheduleRetry() {
-    if (tcpStopped || tcpReconnect !== null) return;
-    tcpReconnect = setTimeout(() => {
-        tcpReconnect = null;
-        start();
-    }, Math.min(8000,500 * Math.pow(2,Math.min(tcpRetry++,4))));
+function failSession(s, message, retry = true) {
+    if (current !== s) return;
+    if (message) showToast(message, 3000);
+    closeSession();
+    if (retry) scheduleRetry();
 }
-function tcpFail(s, message, retry = true) {
-    if (tcpCurrent !== s) return;
-    if (message) showToast(message,3000);
-    tcpClose();
-    if (retry) tcpScheduleRetry();
+export function reconnect() {
+    if (stopped) return;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    retryCount = 0;
+    closeSession();
+    start(true);
 }
-function tcpCodecSupported(codec) {
-    if (codec === 'h265') return ['hvc1.1.6.L93.B0','hev1.1.6.L93.B0','hvc1.1.6.L153.B0'].some(c => MediaSource.isTypeSupported('video/mp4; codecs="'+c+'"'));
-    return ['avc1.640033','avc1.42E01E','avc1.4D401E'].some(c => MediaSource.isTypeSupported('video/mp4; codecs="'+c+'"'));
-}
-async function start() {
-    if (tcpStopped || tcpCurrent) return;
-    if (CONFIG.device_type === 'none') {
-        showToast(i18n.t('error_no_device_config'),3000);
+
+export function start(takeover = true) {
+    if (stopped || current) return;
+    if (!window.MediaSource || !window.JMuxer) {
+        showToast(i18n.t('playback_unavailable'), 5000);
         return;
     }
-    if (!window.MediaSource || !window.JMuxer || !tcpCodecSupported('h264')) {
-        showToast('This browser cannot play H.264 using Media Source Extensions.',5000);
+    const config = loadStreamConfig();
+    const codec = config.capture.video_codec || 'h264';
+    if (codec === 'h265' && !codecSupported(codec) && codecSupported('h264')) {
+        config.capture.video_codec = 'h264';
+        delete config.capture.video_encoder;
+        showToast(i18n.t('h265_fallback'), 3000);
+    } else if (!codecSupported(codec)) {
+        showToast(i18n.t('video_codec_unavailable'), 5000);
         return;
     }
-    const config = {...CONFIG,driver_config:{...CONFIG.driver_config}};
-    if (config.driver_config.video_codec === 'h265' && !tcpCodecSupported('h265')) {
-        config.driver_config.video_codec = 'h264';
-        showToast('H.265 unavailable in this browser; using H.264.',3000);
-    }
-    const video = document.getElementById('remoteVideo');
-    video.srcObject = null;
-    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/screen/ws');
+    const video = remoteVideo;
+    const socket = new WebSocket(
+        (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/screen/ws',
+    );
     socket.binaryType = 'arraybuffer';
-    window.ws = socket;
-    const s = {socket,muxer:null,audio:null,ready:false,lastPTS:null,lastArrival:null,params:[],paramBytes:0,queue:[],queueBytes:0,opened:Date.now(),watchdog:null,firstFrame:false};
-    tcpCurrent = s;
-    window.controlChannel = {
-        get readyState() { return s.ready && socket.readyState===WebSocket.OPEN ? 'open':'closed'; },
-        get bufferedAmount() { return socket.bufferedAmount; },
-        send(data) {
-            if (this.readyState !== 'open') return;
-            if (socket.bufferedAmount > 1024*1024) {
-                tcpFail(s,'TCP control connection congested');
-                return;
-            }
-            socket.send(data);
-        }
+    const s = {
+        socket,
+        player: null,
+        audio: null,
+        opened: Date.now(),
+        watchdog: null,
+        uhid: new Set(),
     };
-    socket.onopen = () => socket.send(JSON.stringify(config));
-    socket.onerror = () => console.warn('[tcp] websocket error');
-    socket.onclose = () => tcpFail(s,'TCP connection disconnected');
-    function feedVideo(payload, pts, flags) {
-        if (flags & 1) {
-            s.paramBytes += payload.length;
-            if (s.paramBytes > 1024*1024) throw Error('Oversized video configuration');
-            s.params.push(payload.slice());
+    current = s;
+    socket.onopen = () => {
+        socket.send(JSON.stringify({...config.capture, browser: browserID, takeover}));
+    };
+    socket.onerror = () => console.warn('[stream] websocket error');
+    socket.onclose = (event) => {
+        if (current !== s) return;
+        if (event.code === 4001) {
+            failSession(s, i18n.t('session_replaced'), false);
             return;
         }
-        if (s.params.length) {
-            const frame = new Uint8Array(s.paramBytes+payload.length);
-            let off=0;
-            for (const p of s.params) { frame.set(p,off); off+=p.length; }
-            frame.set(payload,off);
-            payload=frame;
-            s.params=[]; s.paramBytes=0;
+        if (event.code === 4401) {
+            stopped = true;
+            closeSession();
+            location.replace('/unlock');
+            return;
         }
-        const arrival = performance.now();
-        const stamp = config.use_local_timestamp ? arrival*1000 : pts;
-        const fps = Math.max(1,Number(config.driver_config.max_fps)||60);
-        let duration = s.lastPTS===null ? 1000/fps : (stamp-s.lastPTS)/1000;
-        s.lastPTS=stamp;
-        // A static screen can have very large PTS gaps; do not create seconds of buffered video.
-        const nominal = 1000/fps;
-        const idle = s.lastArrival === null ? 0 : arrival-s.lastArrival;
-        s.lastArrival = arrival;
-        if (duration<=0 || duration>Math.max(120,4*nominal) || idle>Math.max(120,4*nominal)) duration=nominal;
-        duration = Math.min(duration,config.av_sync ? Math.max(120,nominal) : Math.max(40,2*nominal));
-        duration=Math.max(1,Math.round(duration));
-        const item={video:payload,duration,isLastVideoFrameComplete:true};
-        if (!s.ready) {
-            s.queueBytes+=payload.length;
-            if(s.queueBytes>16*1024*1024 || s.queue.length>=120) throw Error('Video player initialization timed out');
-            s.queue.push(item);
-        } else {
-            s.muxer.feed(item);
-        }
-        s.firstFrame=true;
-        tcpRetry=0;
-        if(video.paused) video.play().catch(()=>{});
-    }
-    socket.onmessage = event => {
-        if (tcpCurrent!==s) return;
+        failSession(s, i18n.t('connection_disconnected'));
+    };
+    socket.onmessage = (event) => {
+        if (current !== s) return;
         try {
-            if (typeof event.data==='string') {
-                const msg=JSON.parse(event.data);
-                if (msg.status==='error') { tcpFail(s,msg.message,false); return; }
-                if (msg.stage!=='tcp_metainfo' || s.muxer) return;
-                const caps=msg.capabilities||{};
-                const meta=msg.media_meta||{};
-                const codec=(meta.video_codec||config.driver_config.video_codec||'h264').toLowerCase();
-                if (!tcpCodecSupported(codec)) { tcpFail(s,'Unsupported stream codec: '+codec,false); return; }
-                s.muxer=new JMuxer({
-                    node:video,mode:'video',videoCodec:codec==='h265'?'H265':'H264',
-                    fps:Number(meta.fps)||Number(config.driver_config.max_fps)||60,
-                    flushingTime:0,maxDelay:60000,clearBuffer:true,
-                    onReady:() => {
-                        if (tcpCurrent!==s) return;
-                        s.ready=true;
-                        for(const item of s.queue) s.muxer.feed(item);
-                        s.queue=[]; s.queueBytes=0;
-                        video.play().catch(()=>{});
-                    },
-                    onUnsupportedCodec: codec => tcpFail(s,'Unsupported video codec: '+codec,false),
-                    onError: e => {console.warn('[tcp video]',e);tcpRequestKey(s);}
-                });
-                if(caps.can_audio) {
-                    if(window.TCPAudio && TCPAudio.supported() && String(meta.audio_codec||'opus').trim()==='opus') {
-                        s.audio=new TCPAudio(config.av_sync,video);
-                    } else showToast('Audio codec is not supported by this browser.',3000);
+            if (typeof event.data === 'string') {
+                const meta = JSON.parse(event.data);
+                if (typeof meta.clipboard === 'string') {
+                    window.dispatchEvent(
+                        new CustomEvent('webscrcpy-clipboard', {detail: meta.clipboard}),
+                    );
+                    return;
                 }
-                if(!tcpUI) tcpUI=updateUIBasedOnCapabilities(caps).catch(e=>{tcpUI=null;console.error(e);});
+                if (meta.error_code) {
+                    console.warn('[stream]', meta.error);
+                    failSession(s, i18n.t(meta.error_code), false);
+                    return;
+                }
+                if ('backlight' in meta) {
+                    window.dispatchEvent(new CustomEvent('webscrcpy-backlight', {detail: meta}));
+                    return;
+                }
+                if (!meta.video_codec || s.player) return;
+                s.canControl = meta.control;
+                if (meta.warning_code) showToast(i18n.t(meta.warning_code), 3000);
+                const codec = meta.video_codec;
+                if (!codecSupported(codec)) {
+                    failSession(s, i18n.t('video_codec_unavailable'), false);
+                    return;
+                }
+                s.player = new VideoPlayer(video, meta, {
+                    ready: () => {
+                        if (current !== s) return;
+                        setControlAvailable(s.canControl);
+                    },
+                    unsupported: () => failSession(s, i18n.t('video_codec_unavailable'), false),
+                    error: () => {
+                        if (current === s) sendControlMessage(Uint8Array.of(17));
+                    },
+                });
+                if (meta.audio_codec) {
+                    if (AudioPlayer.supported() && meta.audio_codec === 'opus') {
+                        s.audio = new AudioPlayer((error) => {
+                            console.warn('[audio]', error);
+                            if (current === s) showToast(i18n.t('audio_unavailable'), 3000);
+                        });
+                    } else showToast(i18n.t('audio_unavailable'), 3000);
+                }
                 return;
             }
-            const data=new Uint8Array(event.data);
-            if(data.length<10) return;
-            const pts=Number(new DataView(data.buffer,data.byteOffset,data.byteLength).getBigUint64(2,false));
-            const payload=data.subarray(10);
-            if(data[0]===1 && s.muxer) feedVideo(payload,pts,data[1]);
-            else if(data[0]===2 && s.audio) s.audio.feed(payload,pts,!!(data[1]&1));
-            else if(data[0]===3) tcpFeedback(payload);
-        } catch(e) { console.error('[tcp]',e); tcpFail(s,e.message); }
-    };
-    s.watchdog=setInterval(()=>{
-        if(tcpCurrent!==s) return;
-        if(!s.firstFrame && Date.now()-s.opened>30000) {tcpFail(s,'No video frames received');return;}
-        if(s.ready && video.buffered.length) {
-            const end=video.buffered.end(video.buffered.length-1);
-            const lag=end-video.currentTime;
-            const p = tcpLatency(config.av_sync);
-            if (!video.seeking && lag>p.seek) {
-                video.playbackRate=1;
-                video.currentTime=Math.max(video.buffered.start(video.buffered.length-1),end-p.target);
-            } else if (!video.seeking) {
-                const rate=lag>p.accelerate?p.rate:1;
-                if(video.playbackRate!==rate) video.playbackRate=rate;
-            }
+            const data = new Uint8Array(event.data);
+            if (data.length < 10) return;
+            const pts = Number(
+                new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(2, false),
+            );
+            const payload = data.subarray(10);
+            if (data[0] === 1 && s.player) {
+                s.player.feed(payload, pts);
+                retryCount = 0;
+            } else if (data[0] === 2 && s.audio) s.audio.feed(payload, pts, !!(data[1] & 1));
+        } catch (e) {
+            console.error('[stream]', e);
+            failSession(s, i18n.t('stream_failed'));
         }
-    },100);
-}
-window.addEventListener('pagehide',()=>{
-    tcpStopped=true;
-    if(tcpReconnect!==null) clearTimeout(tcpReconnect);
-    tcpReconnect=null;
-    tcpClose();
-});
-window.addEventListener('pageshow',event=>{
-    if(event.persisted){tcpStopped=false;start();}
-});
-document.addEventListener('DOMContentLoaded',()=>{
-    const video=document.getElementById('remoteVideo');
-    if(video) {
-        const resize=()=>{if(typeof updateVideoCache==='function') updateVideoCache();if(typeof triggerCheck==='function') triggerCheck();};
-        video.addEventListener('loadedmetadata',resize);
-        video.addEventListener('resize',resize);
-    }
-});
-
-function loadScript(src) {
-    return new Promise((resolve, reject) => {
-        // Check if script is already loaded
-        if (document.querySelector(`script[src="${src}"]`)) {
-            resolve();
+    };
+    const latency = latencyPolicy(config.av_sync);
+    s.watchdog = setInterval(() => {
+        if (current !== s) return;
+        // Allow takeover cleanup, codec discovery, socket startup and first frame.
+        if ((!s.player?.ready || !video.videoWidth) && Date.now() - s.opened > 35000) {
+            failSession(s, i18n.t('video_start_failed'));
             return;
         }
-        const script = document.createElement('script');
-        script.src = src;
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-    });
+        s.player?.catchUp(latency);
+        const target = config.av_sync
+            ? Math.max(latency.target, bufferLag(video) || 0)
+            : latency.target;
+        s.audio?.catchUp(latency, target);
+    }, 100);
+}
+window.addEventListener('pagehide', () => {
+    stopped = true;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+    closeSession();
+});
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        stopped = false;
+        start();
+    }
+});
+export function controlReady() {
+    return controlSocket() !== null;
 }
 
-async function updateUIBasedOnCapabilities(caps) {
-    if (!caps) return;
+function setControlAvailable(available) {
+    document.getElementById('controlActions').hidden = !available;
+    window.dispatchEvent(
+        new Event(available ? 'webscrcpy-control-open' : 'webscrcpy-control-closed'),
+    );
+}
 
-    // Helper to show elements
-    const show = (selector) => {
-        document.querySelectorAll(selector).forEach(el => el.style.display = ''); // Remove inline display:none to revert to CSS
-    };
+export function createUHIDDevice(id, name, descriptor, vendor, product) {
+    if (!controlReady()) return null;
+    const s = current;
+    if (s.uhid.has(id)) return 'existing';
+    if (!sendControlMessage(uhidCreate(id, name, descriptor, vendor, product))) return null;
+    s.uhid.add(id);
+    return 'created';
+}
 
-    // Handle Control
-    if (caps.can_control) {
-        // Load control scripts
-        try {
-            if (caps.is_android) {
-                await loadScript('/static/capabilities/keyboard.js');
-                await loadScript('/static/capabilities/touch.js');
-                await loadScript('/static/capabilities/scroll.js');
-                show('.feature-android-buttons');
-                show('.feature-control');
-            }
-
-            console.log("Control scripts loaded");
-        } catch (e) {
-            console.error("Failed to load control scripts", e);
-        }
-
-        // Handle Clipboard
-        if (caps.can_clipboard) {
-            try {
-                await loadScript('/static/capabilities/clipboard.js');
-                show('.feature-clipboard');
-            } catch (e) {
-                console.error("Failed to load clipboard script", e);
-            }
-        }
-        // Handle UHID
-        if (caps.can_uhid) {
-            try {
-                await loadScript('/static/capabilities/uhid_mouse.js');
-                await loadScript('/static/capabilities/uhid_keyboard.js');
-                await loadScript('/static/capabilities/uhid_gamepad.js');
-                show('.feature-uhid');
-                console.log("UHID scripts loaded");
-            } catch (e) {
-                console.error("Failed to load UHID scripts", e);
-            }
-        }
-
-    }
-
+export function destroyUHIDDevice(id) {
+    const s = current;
+    if (s?.uhid.delete(id)) sendControlMessage(uhidDestroy(id));
 }
