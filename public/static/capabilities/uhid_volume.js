@@ -43,6 +43,7 @@ const VOLUME_REPORT_DESCRIPTOR = new Uint8Array([
 ]);
 
 let boundChannel = null;
+let tail = Promise.resolve();
 
 export function uhidVolumePress(direction) {
     if (!controlReady()) return false;
@@ -51,15 +52,17 @@ export function uhidVolumePress(direction) {
     if (fresh) {
         if (!createUHIDDevice(UHID_VOLUME_ID, UHID_VOLUME_NAME, VOLUME_REPORT_DESCRIPTOR, UHID_VOLUME_VENDOR, UHID_VOLUME_PRODUCT)) return false;
         boundChannel = channel;
+        tail = Promise.resolve();
     }
     const bit = direction === 'down' ? VOLUME_BIT_DOWN : VOLUME_BIT_UP;
-    const start = fresh ? 150 : 0;
-    const send = value => {
-        if (controlSocket() === channel && controlReady()) {
-            sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(value)));
-        }
-    };
-    setTimeout(() => send(bit), start);
-    setTimeout(() => send(0), start + 100);
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const current = () => controlSocket() === channel && controlReady();
+    tail = tail.then(async () => {
+        if (fresh) await wait(150);
+        if (!current()) return;
+        sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(bit)));
+        await wait(100);
+        if (current()) sendControlMessage(uhidInput(UHID_VOLUME_ID, Uint8Array.of(0)));
+    });
     return true;
-};
+}

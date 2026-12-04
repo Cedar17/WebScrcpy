@@ -10,7 +10,7 @@ function point(event) {
     const coords = getScreenCoordinates(event.clientX, event.clientY);
     if (!coords) return null;
     const pressure = event.pointerType === 'mouse' ? 1 : event.pressure;
-    return {...coords, pressure: Math.round(Math.max(0, Math.min(1, pressure || 1)) * 65535)};
+    return {...coords, pressure: Math.round(Math.max(0, Math.min(1, pressure)) * 65535)};
 }
 
 function send(action, id, p) {

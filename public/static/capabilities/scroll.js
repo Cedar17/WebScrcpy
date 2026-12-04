@@ -10,9 +10,10 @@ remoteVideo.addEventListener('wheel', event => {
     event.preventDefault();
     const coords = getScreenCoordinates(event.clientX, event.clientY);
     if (!coords) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? remoteVideo.clientHeight : 1;
     pending = {...coords,
-        h: (pending?.h || 0) + Math.round(event.deltaX * scale),
-        v: (pending?.v || 0) - Math.round(event.deltaY * scale)};
+        h: (pending?.h || 0) + Math.round(event.deltaX * unit * scale),
+        v: (pending?.v || 0) - Math.round(event.deltaY * unit * scale)};
     if (raf) return;
     raf = requestAnimationFrame(() => {
         raf = 0;

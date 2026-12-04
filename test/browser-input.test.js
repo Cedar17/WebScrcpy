@@ -156,7 +156,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
     }
     const toggle = element(), body = element();
     const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
-    await runModule('public/static/capabilities/uhid_keyboard.js', {
+    const keyboard = await runModule('public/static/capabilities/uhid_keyboard.js', {
         window, document: {body, getElementById: () => toggle, createElement: element}
     }, {'../connect.js': {
         createUHIDDevice: () => true, destroyUHIDDevice() {},
@@ -169,7 +169,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
     key.emit('pointerdown');
     key.emit('lostpointercapture');
     for (const type of ['keydown', 'keyup']) {
-        windowEvents.get(type)({type, code: 'KeyA', preventDefault() {}});
+        keyboard.handleUHIDKey({type, code: 'KeyA', preventDefault() {}});
     }
     assert.deepEqual(reports.map(report => report[2]), [4, 0, 4, 0]);
     windowEvents.get('webscrcpy-control-closed')();

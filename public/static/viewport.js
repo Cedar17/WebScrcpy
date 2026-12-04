@@ -57,7 +57,9 @@ window.addEventListener('resize', updateVideoCache);
 
 export function requestPointerLock() {
     const request = remoteVideo.requestPointerLock || remoteVideo.webkitRequestPointerLock;
-    Promise.resolve(request?.call(remoteVideo)).catch(console.error);
+    if (!request) return Promise.reject(new Error('Pointer Lock unavailable'));
+    try { return Promise.resolve(request.call(remoteVideo)); }
+    catch (error) { return Promise.reject(error); }
 }
 
 export function exitPointerLock() {
@@ -66,9 +68,9 @@ export function exitPointerLock() {
 }
 
 export function getScreenCoordinates(clientX, clientY) {
-    if (!videoRect && !updateVideoCache()) return null;
+    if (!updateVideoCache()) return null;
     return {
-        x: Math.max(0, Math.min(Math.round((clientX - videoRect.left) / videoRect.scale), remoteVideo.videoWidth)),
-        y: Math.max(0, Math.min(Math.round((clientY - videoRect.top) / videoRect.scale), remoteVideo.videoHeight))
+        x: Math.max(0, Math.min(Math.round((clientX - videoRect.left) / videoRect.scale), remoteVideo.videoWidth - 1)),
+        y: Math.max(0, Math.min(Math.round((clientY - videoRect.top) / videoRect.scale), remoteVideo.videoHeight - 1))
     };
 }

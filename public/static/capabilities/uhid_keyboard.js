@@ -7,8 +7,10 @@ const UHID_KEYBOARD_NAME = "Virtual Keyboard";
 export let uhidKeyboardEnabled = false;
 
 // 记录当前按下的键 (HID Usage IDs)
-const pressedKeys = new Set();
-let currentModifiers = 0;
+const physicalKeys = new Set();
+const virtualKeys = new Set();
+let physicalModifiers = 0;
+let virtualModifiers = 0;
 
 // 键盘 HID 描述符 (Standard Keyboard)
 const KEYBOARD_REPORT_DESCRIPTOR = new Uint8Array([
@@ -81,39 +83,39 @@ const toggle = document.getElementById('uhidKeyboardToggleBtn');
 function sendKeyboardReport() {
     if (!uhidKeyboardEnabled) return;
     const report = new Uint8Array(8);
-    report[0] = currentModifiers;
-    report.set(Array.from(pressedKeys).slice(0, 6), 2);
+    report[0] = physicalModifiers | virtualModifiers;
+    report.set(Array.from(new Set([...physicalKeys, ...virtualKeys])).slice(0, 6), 2);
     sendControlMessage(uhidInput(UHID_KEYBOARD_ID, report));
 }
 
-function setKey(hid, down) {
-    if (down === pressedKeys.has(hid)) return;
-    if (down) pressedKeys.add(hid);
-    else pressedKeys.delete(hid);
+function setKey(keys, hid, down) {
+    if (down === keys.has(hid)) return;
+    if (down) keys.add(hid);
+    else keys.delete(hid);
     sendKeyboardReport();
 }
 
-function handleKey(event) {
-    if (!uhidKeyboardEnabled) return;
+export function handleUHIDKey(event) {
+    if (!uhidKeyboardEnabled) return false;
+    if (!MODIFIER_MAP[event.code] && !KEY_MAP[event.code]) return false;
     event.preventDefault();
     const down = event.type === 'keydown';
     const modifier = MODIFIER_MAP[event.code];
     if (modifier) {
-        const next = down ? currentModifiers | modifier : currentModifiers & ~modifier;
-        if (next === currentModifiers) return;
-        currentModifiers = next;
+        const next = down ? physicalModifiers | modifier : physicalModifiers & ~modifier;
+        if (next === physicalModifiers) return true;
+        physicalModifiers = next;
         sendKeyboardReport();
     } else if (KEY_MAP[event.code]) {
-        setKey(KEY_MAP[event.code], down);
+        setKey(physicalKeys, KEY_MAP[event.code], down);
     }
+    return true;
 }
 
-window.addEventListener('keydown', handleKey);
-window.addEventListener('keyup', handleKey);
-
 function clearKeys() {
-    pressedKeys.clear();
-    currentModifiers = 0;
+    physicalKeys.clear();
+    virtualKeys.clear();
+    physicalModifiers = virtualModifiers = 0;
     vkRoot?.querySelectorAll('.vk-locked, .vk-down')
         .forEach(key => key.classList.remove('vk-locked', 'vk-down'));
 }
@@ -143,7 +145,7 @@ const VK_ROWS = [
      { t: '↑', k: 'ArrowUp', w: 1.1 }, { t: '⇧', m: MODIFIER_MAP.ShiftLeft, w: 1.1 }],
     [{ t: 'Alt', m: MODIFIER_MAP.AltLeft, w: 1.2 }, { t: '‹', k: 'ArrowLeft', w: 1.1 },
      { t: '↓', k: 'ArrowDown', w: 1.1 }, { t: '›', k: 'ArrowRight', w: 1.1 },
-     { t: '空格', k: 'Space', w: 5.4 }, { t: 'Del', k: 'Delete', w: 1.2 }]
+     { t: 'Space', k: 'Space', w: 5.4 }, { t: 'Del', k: 'Delete', w: 1.2 }]
 ];
 
 let vkRoot = null;
@@ -156,20 +158,20 @@ function vkKeyElement(item) {
     el.addEventListener('pointerdown', event => {
         event.preventDefault();
         if (item.m) {
-            currentModifiers ^= item.m;
-            el.classList.toggle('vk-locked', Boolean(currentModifiers & item.m));
+            virtualModifiers ^= item.m;
+            el.classList.toggle('vk-locked', Boolean(virtualModifiers & item.m));
             sendKeyboardReport();
             return;
         }
         el.setPointerCapture(event.pointerId);
         el.classList.add('vk-down');
-        setKey(KEY_MAP[item.k], true);
+        setKey(virtualKeys, KEY_MAP[item.k], true);
     });
     const release = event => {
         if (!el.classList.contains('vk-down')) return;
         event.preventDefault();
         el.classList.remove('vk-down');
-        setKey(KEY_MAP[item.k], false);
+        setKey(virtualKeys, KEY_MAP[item.k], false);
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);

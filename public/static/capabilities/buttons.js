@@ -1,5 +1,4 @@
 import {createKeyPacket, sendControlMessage} from '../connect.js';
-import {updateVideoCache} from '../viewport.js';
 import {uhidVolumePress} from './uhid_volume.js';
 function key(action, code) {
     sendControlMessage(createKeyPacket(action, code));
@@ -36,5 +35,4 @@ power.addEventListener('click', event => { if (event.detail === 0) tap(26); });
 window.addEventListener('webscrcpy-control-closed', () => { pressed = false; });
 document.getElementById('rotateButton').addEventListener('click', () => {
     sendControlMessage(Uint8Array.of(11));
-    setTimeout(updateVideoCache, 500);
 });
