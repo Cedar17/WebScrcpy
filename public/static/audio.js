@@ -105,7 +105,7 @@ function opusDuration(packet) {
     return duration > 0 && duration <= 120 ? duration : 20;
 }
 
-export class TCPAudio {
+export class AudioPlayer {
     static supported() {
         return !!window.MediaSource && MediaSource.isTypeSupported(mime);
     }

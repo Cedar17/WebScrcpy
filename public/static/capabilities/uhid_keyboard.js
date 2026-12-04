@@ -1,183 +1,46 @@
 import {createUHIDDevice, destroyUHIDDevice, sendControlMessage} from '../connect.js';
 import {uhidInput} from '../control.js';
+import {videoContainer} from '../viewport.js';
 
 const UHID_KEYBOARD_ID = 1;
 const UHID_KEYBOARD_NAME = 'Virtual Keyboard';
 
 export let uhidKeyboardEnabled = false;
 
-// 记录当前按下的键 (HID Usage IDs)
+// Keep physical and virtual keys independent when they overlap.
 const physicalKeys = new Set();
 const virtualKeys = new Set();
 let physicalModifiers = 0;
 let virtualModifiers = 0;
 
-// 键盘 HID 描述符 (Standard Keyboard)
+// Standard 8-byte boot keyboard report, including LED output.
 const KEYBOARD_REPORT_DESCRIPTOR = new Uint8Array([
-    0x05,
-    0x01, // Usage Page (Generic Desktop)
-    0x09,
-    0x06, // Usage (Keyboard)
-    0xa1,
-    0x01, // Collection (Application)
-    0x05,
-    0x07, //   Usage Page (Key Codes)
-    0x19,
-    0xe0, //   Usage Minimum (224)
-    0x29,
-    0xe7, //   Usage Maximum (231)
-    0x15,
-    0x00, //   Logical Minimum (0)
-    0x25,
-    0x01, //   Logical Maximum (1)
-    0x75,
-    0x01, //   Report Size (1)
-    0x95,
-    0x08, //   Report Count (8)
-    0x81,
-    0x02, //   Input (Data, Variable, Absolute) ; Modifier byte
-    0x95,
-    0x01, //   Report Count (1)
-    0x75,
-    0x08, //   Report Size (8)
-    0x81,
-    0x01, //   Input (Constant) ; Reserved byte
-    0x95,
-    0x05, //   Report Count (5)
-    0x75,
-    0x01, //   Report Size (1)
-    0x05,
-    0x08, //   Usage Page (LEDs)
-    0x19,
-    0x01, //   Usage Minimum (1)
-    0x29,
-    0x05, //   Usage Maximum (5)
-    0x91,
-    0x02, //   Output (Data, Variable, Absolute) ; LED report
-    0x95,
-    0x01, //   Report Count (1)
-    0x75,
-    0x03, //   Report Size (3)
-    0x91,
-    0x01, //   Output (Constant) ; LED report padding
-    0x95,
-    0x06, //   Report Count (6)
-    0x75,
-    0x08, //   Report Size (8)
-    0x15,
-    0x00, //   Logical Minimum (0)
-    0x25,
-    0x65, //   Logical Maximum (101)
-    0x05,
-    0x07, //   Usage Page (Key Codes)
-    0x19,
-    0x00, //   Usage Minimum (0)
-    0x29,
-    0x65, //   Usage Maximum (101)
-    0x81,
-    0x00, //   Input (Data, Array) ; Key arrays (6 bytes)
-    0xc0, // End Collection
+    // prettier-ignore
+    0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x05, 0x07, 0x19, 0xe0, 0x29, 0xe7,
+    0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+    0x95, 0x01, 0x75, 0x08, 0x81, 0x01, 0x95, 0x05, 0x75, 0x01,
+    0x05, 0x08, 0x19, 0x01, 0x29, 0x05, 0x91, 0x02, 0x95, 0x01,
+    0x75, 0x03, 0x91, 0x01, 0x95, 0x06, 0x75, 0x08, 0x15, 0x00,
+    0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00, 0xc0,
 ]);
 
-// JS Code -> HID Usage ID 映射
-const KEY_MAP = {
-    KeyA: 0x04,
-    KeyB: 0x05,
-    KeyC: 0x06,
-    KeyD: 0x07,
-    KeyE: 0x08,
-    KeyF: 0x09,
-    KeyG: 0x0a,
-    KeyH: 0x0b,
-    KeyI: 0x0c,
-    KeyJ: 0x0d,
-    KeyK: 0x0e,
-    KeyL: 0x0f,
-    KeyM: 0x10,
-    KeyN: 0x11,
-    KeyO: 0x12,
-    KeyP: 0x13,
-    KeyQ: 0x14,
-    KeyR: 0x15,
-    KeyS: 0x16,
-    KeyT: 0x17,
-    KeyU: 0x18,
-    KeyV: 0x19,
-    KeyW: 0x1a,
-    KeyX: 0x1b,
-    KeyY: 0x1c,
-    KeyZ: 0x1d,
-    Digit1: 0x1e,
-    Digit2: 0x1f,
-    Digit3: 0x20,
-    Digit4: 0x21,
-    Digit5: 0x22,
-    Digit6: 0x23,
-    Digit7: 0x24,
-    Digit8: 0x25,
-    Digit9: 0x26,
-    Digit0: 0x27,
-    Enter: 0x28,
-    Escape: 0x29,
-    Backspace: 0x2a,
-    Tab: 0x2b,
-    Space: 0x2c,
-    Minus: 0x2d,
-    Equal: 0x2e,
-    BracketLeft: 0x2f,
-    BracketRight: 0x30,
-    Backslash: 0x31,
-    Semicolon: 0x33,
-    Quote: 0x34,
-    Backquote: 0x35,
-    Comma: 0x36,
-    Period: 0x37,
-    Slash: 0x38,
-    CapsLock: 0x39,
-    F1: 0x3a,
-    F2: 0x3b,
-    F3: 0x3c,
-    F4: 0x3d,
-    F5: 0x3e,
-    F6: 0x3f,
-    F7: 0x40,
-    F8: 0x41,
-    F9: 0x42,
-    F10: 0x43,
-    F11: 0x44,
-    F12: 0x45,
-    PrintScreen: 0x46,
-    ScrollLock: 0x47,
-    Pause: 0x48,
-    Insert: 0x49,
-    Home: 0x4a,
-    PageUp: 0x4b,
-    Delete: 0x4c,
-    End: 0x4d,
-    PageDown: 0x4e,
-    ArrowRight: 0x4f,
-    ArrowLeft: 0x50,
-    ArrowDown: 0x51,
-    ArrowUp: 0x52,
-    NumLock: 0x53,
-    NumpadDivide: 0x54,
-    NumpadMultiply: 0x55,
-    NumpadSubtract: 0x56,
-    NumpadAdd: 0x57,
-    NumpadEnter: 0x58,
-    Numpad1: 0x59,
-    Numpad2: 0x5a,
-    Numpad3: 0x5b,
-    Numpad4: 0x5c,
-    Numpad5: 0x5d,
-    Numpad6: 0x5e,
-    Numpad7: 0x5f,
-    Numpad8: 0x60,
-    Numpad9: 0x61,
-    Numpad0: 0x62,
-    NumpadDecimal: 0x63,
-    ContextMenu: 0x65,
-};
+// HID usage IDs are contiguous within these groups.
+const KEY_MAP = {ContextMenu: 0x65};
+function mapKeys(start, codes) {
+    codes.forEach((code, index) => {
+        KEY_MAP[code] = start + index;
+    });
+}
+const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+const digits = [...'1234567890'];
+mapKeys(0x04, letters.map((letter) => 'Key' + letter));
+mapKeys(0x1e, digits.map((digit) => 'Digit' + digit));
+mapKeys(0x28, 'Enter Escape Backspace Tab Space Minus Equal BracketLeft BracketRight Backslash'.split(' '));
+mapKeys(0x33, 'Semicolon Quote Backquote Comma Period Slash CapsLock'.split(' '));
+mapKeys(0x3a, Array.from({length: 12}, (_, i) => 'F' + (i + 1)));
+mapKeys(0x46, 'PrintScreen ScrollLock Pause Insert Home PageUp Delete End PageDown ArrowRight ArrowLeft ArrowDown ArrowUp NumLock NumpadDivide NumpadMultiply NumpadSubtract NumpadAdd NumpadEnter'.split(' '));
+mapKeys(0x59, digits.map((digit) => 'Numpad' + digit));
+KEY_MAP.NumpadDecimal = 0x63;
 
 const MODIFIER_MAP = {
     ControlLeft: 0x01,
@@ -239,63 +102,32 @@ window.addEventListener('blur', () => {
     sendKeyboardReport();
 });
 
-// 布局：{ t: 显示文字, k: 键值, m: modifier 位, w: 宽度倍数 }
+// Virtual keyboard layout shares the physical key mapping.
+const letterKeys = (row) => [...row].map((t) => ({t, k: 'Key' + t.toUpperCase()}));
 const VK_ROWS = [
     [
         {t: 'Esc', k: 'Escape', w: 1.2},
-        {t: '1', k: 'Digit1'},
-        {t: '2', k: 'Digit2'},
-        {t: '3', k: 'Digit3'},
-        {t: '4', k: 'Digit4'},
-        {t: '5', k: 'Digit5'},
-        {t: '6', k: 'Digit6'},
-        {t: '7', k: 'Digit7'},
-        {t: '8', k: 'Digit8'},
-        {t: '9', k: 'Digit9'},
-        {t: '0', k: 'Digit0'},
+        ...digits.map((t) => ({t, k: 'Digit' + t})),
         {t: '-', k: 'Minus'},
         {t: '⌫', k: 'Backspace', w: 1.4},
     ],
     [
         {t: 'Tab', k: 'Tab', w: 1.2},
-        {t: 'q', k: 'KeyQ'},
-        {t: 'w', k: 'KeyW'},
-        {t: 'e', k: 'KeyE'},
-        {t: 'r', k: 'KeyR'},
-        {t: 't', k: 'KeyT'},
-        {t: 'y', k: 'KeyY'},
-        {t: 'u', k: 'KeyU'},
-        {t: 'i', k: 'KeyI'},
-        {t: 'o', k: 'KeyO'},
-        {t: 'p', k: 'KeyP'},
+        ...letterKeys('qwertyuiop'),
         {t: '[', k: 'BracketLeft'},
         {t: ']', k: 'BracketRight'},
         {t: '\\', k: 'Backslash'},
     ],
     [
         {t: 'Ctrl', m: MODIFIER_MAP.ControlLeft, w: 1.3},
-        {t: 'a', k: 'KeyA'},
-        {t: 's', k: 'KeyS'},
-        {t: 'd', k: 'KeyD'},
-        {t: 'f', k: 'KeyF'},
-        {t: 'g', k: 'KeyG'},
-        {t: 'h', k: 'KeyH'},
-        {t: 'j', k: 'KeyJ'},
-        {t: 'k', k: 'KeyK'},
-        {t: 'l', k: 'KeyL'},
+        ...letterKeys('asdfghjkl'),
         {t: ';', k: 'Semicolon'},
         {t: "'", k: 'Quote'},
         {t: 'Enter', k: 'Enter', w: 1.6, tone: 'accent'},
     ],
     [
         {t: 'Shift', m: MODIFIER_MAP.ShiftLeft, w: 1.6},
-        {t: 'z', k: 'KeyZ'},
-        {t: 'x', k: 'KeyX'},
-        {t: 'c', k: 'KeyC'},
-        {t: 'v', k: 'KeyV'},
-        {t: 'b', k: 'KeyB'},
-        {t: 'n', k: 'KeyN'},
-        {t: 'm', k: 'KeyM'},
+        ...letterKeys('zxcvbnm'),
         {t: ',', k: 'Comma'},
         {t: '.', k: 'Period'},
         {t: '/', k: 'Slash'},
@@ -319,12 +151,15 @@ function vkKeyElement(item) {
     el.className =
         'vk-key' + (item.m ? ' vk-mod' : '') + (item.tone === 'accent' ? ' vk-accent' : '');
     el.textContent = item.t;
+    if (item.m) el.dataset.modifier = item.m;
     if (item.w && item.w > 1) el.style.flexGrow = String(item.w);
     el.addEventListener('pointerdown', (event) => {
         event.preventDefault();
         if (item.m) {
             virtualModifiers ^= item.m;
-            el.classList.toggle('vk-locked', Boolean(virtualModifiers & item.m));
+            vkRoot.querySelectorAll(`[data-modifier="${item.m}"]`).forEach((key) => {
+                key.classList.toggle('vk-locked', Boolean(virtualModifiers & item.m));
+            });
             sendKeyboardReport();
             return;
         }
@@ -350,7 +185,6 @@ function buildVirtualKeyboard() {
     vkRoot = document.createElement('div');
     vkRoot.id = 'virtual-keyboard';
 
-    // 拖动把手：整块面板可拖到不挡画面的位置
     const handle = document.createElement('div');
     handle.id = 'vk-drag';
     handle.textContent = '⋯⋯';
@@ -366,7 +200,7 @@ function buildVirtualKeyboard() {
     });
     vkRoot.appendChild(rows);
 
-    document.body.appendChild(vkRoot);
+    videoContainer.appendChild(vkRoot);
     vkSetupDrag(handle);
 }
 

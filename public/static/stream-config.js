@@ -1,6 +1,6 @@
 const settingsKey = 'webscrcpy_settings';
 
-const defaults = () => ({av_sync: false, use_local_timestamp: false, capture: {}});
+const defaults = () => ({av_sync: false, capture: {}});
 
 function validatedCapture(value) {
     const capture = {};
@@ -27,7 +27,6 @@ export function loadStreamConfig() {
         const capture = saved?.capture;
         return {
             av_sync: saved?.av_sync === true,
-            use_local_timestamp: saved?.use_local_timestamp === true,
             capture:
                 capture && typeof capture === 'object' && !Array.isArray(capture)
                     ? validatedCapture(capture)

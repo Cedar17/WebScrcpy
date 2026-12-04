@@ -1,5 +1,5 @@
 export const remoteVideo = document.getElementById('remoteVideo');
-const videoContainer = document.querySelector('.video-container');
+export const videoContainer = document.querySelector('.video-container');
 const toast = document.getElementById('webscrcpy-toast');
 let toastTimer;
 
@@ -26,15 +26,6 @@ export function fullscreenPlayer() {
         Promise.resolve(request?.call(videoContainer)).catch(console.error);
     }
 }
-
-function handleFullscreenChange() {
-    videoContainer.classList.toggle(
-        'fullscreen',
-        !!(document.fullscreenElement || document.webkitFullscreenElement),
-    );
-}
-document.addEventListener('fullscreenchange', handleFullscreenChange);
-document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
 export function requestPointerLock() {
     const request = remoteVideo.requestPointerLock || remoteVideo.webkitRequestPointerLock;

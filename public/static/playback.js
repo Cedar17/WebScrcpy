@@ -46,7 +46,7 @@ export class VideoPlayer {
             throw new Error('Invalid video metadata');
         }
         this.video = video;
-        this.config = config;
+        this.avSync = config.av_sync;
         this.fps = meta.fps;
         this.queueLimit = meta.max_video_packet_bytes * 2;
         this.queue = [];
@@ -84,11 +84,10 @@ export class VideoPlayer {
     feed(payload, pts) {
         if (this.closed) return;
         const arrival = performance.now();
-        const stamp = this.config.use_local_timestamp ? arrival * 1000 : pts;
         const nominal = 1000 / this.fps;
-        let duration = this.lastPTS === null ? nominal : (stamp - this.lastPTS) / 1000;
+        let duration = this.lastPTS === null ? nominal : (pts - this.lastPTS) / 1000;
         const idle = this.lastArrival === null ? 0 : arrival - this.lastArrival;
-        this.lastPTS = stamp;
+        this.lastPTS = pts;
         this.lastArrival = arrival;
         // Do not turn a static screen's long timestamp gap into buffered video.
         if (
@@ -100,7 +99,7 @@ export class VideoPlayer {
         }
         duration = Math.min(
             duration,
-            this.config.av_sync ? Math.max(120, nominal) : Math.max(40, 2 * nominal),
+            this.avSync ? Math.max(120, nominal) : Math.max(40, 2 * nominal),
         );
         const item = {
             video: payload,
@@ -116,7 +115,6 @@ export class VideoPlayer {
             this.queue.push(item);
         }
         this.firstFrame = true;
-        if (this.video.paused) this.video.play().catch(() => {});
     }
 
     catchUp(policy) {

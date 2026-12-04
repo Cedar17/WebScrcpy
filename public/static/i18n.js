@@ -25,7 +25,6 @@ const translations = {
         video_encoder: 'Video Encoder',
         video_bit_rate: 'Video Bitrate',
         av_sync: 'Match audio/video latency',
-        use_local_timestamp: 'Use Local Timestamp',
         max_fps: 'Max FPS',
         resolution: 'Resolution',
         max_size: 'Max Size',
@@ -89,7 +88,6 @@ const translations = {
         audio: '音频',
         control: '控制',
         av_sync: '音画延迟对齐',
-        use_local_timestamp: '使用本地时间戳',
         max_fps: '最大 FPS',
         resolution: '分辨率',
         max_size: '最大尺寸',
@@ -141,7 +139,7 @@ lang ||= navigator.language.slice(0, 2);
 if (!Object.hasOwn(translations, lang)) lang = 'en';
 
 function t(key, params = {}) {
-    let text = translations[lang]?.[key] || translations.en[key] || key;
+    let text = translations[lang][key] || key;
     for (const [name, value] of Object.entries(params))
         text = text.replace('{' + name + '}', () => String(value));
     return text;
@@ -150,9 +148,7 @@ function t(key, params = {}) {
 function apply() {
     document.documentElement.lang = lang;
     for (const el of document.querySelectorAll('[data-i18n]')) {
-        const value = t(el.dataset.i18n);
-        if (el.tagName === 'INPUT' && el.hasAttribute('placeholder')) el.placeholder = value;
-        else el.textContent = value;
+        el.textContent = t(el.dataset.i18n);
     }
     for (const el of document.querySelectorAll('[data-i18n-title]')) {
         const value = t(el.dataset.i18nTitle);
@@ -173,5 +169,5 @@ function setLang(value) {
     apply();
 }
 
-export const i18n = {t, apply, setLang};
+export const i18n = {t, setLang};
 document.addEventListener('DOMContentLoaded', apply);

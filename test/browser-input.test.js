@@ -215,6 +215,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
         return {
             children: [],
             style: {},
+            dataset: {},
             classList: {
                 add: (name) => classes.add(name),
                 remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -245,6 +246,7 @@ test('UHID keyboard shares the HID mapping and releases virtual keys on lost cap
                 destroyUHIDDevice() {},
                 sendControlMessage: (report) => reports.push(report),
             },
+            '../viewport.js': {videoContainer: body},
             '../control.js': {
                 uhidInput: (id, report) => {
                     assert.equal(id, 1);

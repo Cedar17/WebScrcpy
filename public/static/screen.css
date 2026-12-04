@@ -60,22 +60,16 @@ body {
     inline-size: 55%;
     block-size: auto;
 }
-.control-btn:hover:not(:disabled) {
-    background: var(--outline);
-}
 .control-btn:focus-visible {
     outline-offset: -0.125em;
 }
-.control-btn.primary {
-    background: var(--secondary);
-    color: var(--on-secondary);
-}
-.control-btn.primary:hover:not(:disabled) {
-    opacity: 0.9;
-}
+.control-btn.primary,
 .control-btn.active {
     background: var(--secondary);
     color: var(--on-secondary);
+}
+.control-btn:hover:not(:disabled) {
+    filter: brightness(1.15);
 }
 .separator {
     inline-size: 100%;
@@ -85,7 +79,7 @@ a.control-btn {
     text-decoration: none;
 }
 
-.video-container.fullscreen #remoteVideo {
+.video-container:is(:fullscreen, :-webkit-full-screen) #remoteVideo {
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -203,14 +197,13 @@ a.control-btn {
     background: var(--secondary);
     color: var(--on-secondary);
 }
-.vk-key.vk-down {
-    background: var(--primary);
-    color: var(--on-primary);
-    transform: translateY(0.0625em);
-}
+.vk-key.vk-down,
 .vk-key.vk-locked {
     background: var(--primary);
     color: var(--on-primary);
+}
+.vk-key.vk-down {
+    transform: translateY(0.0625em);
 }
 
 @media (orientation: portrait) {
