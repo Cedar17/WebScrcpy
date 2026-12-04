@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = providers.environmentVariable("WEBSCRCPY_VERSION_CODE").orElse("1").get().toInt()
-        versionName = "1.5.0"
+        versionName = "1.6.0"
         ndk {
             abiFilters += "arm64-v8a"
         }

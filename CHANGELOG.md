@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.5.0 — Local device (development)
+## 1.6.0 — Development
+
+- Make the browser PIN optional for manual and boot startup. Show the six digits as entered in the Android app.
+- Show Root permission and service status on one line each.
+- Shorten the browser device subtitle and center the text inside stream settings badges.
+
+## 1.5.0 — Local device
 
 - Rename the Android application to WebScrcpy (`io.github.cedar17.webscrcpy`); uninstall v1.4 before installing and granting root again.
 - Bundle the browser UI and scrcpy server in one Android arm64 APK; use native HTTP/WebSocket TCP and local abstract sockets.
