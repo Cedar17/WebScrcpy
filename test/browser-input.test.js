@@ -6,47 +6,80 @@ const vm = require('node:vm');
 async function runModule(path, globals, imports) {
     const context = vm.createContext(globals);
     const module = new vm.SourceTextModule(fs.readFileSync(path, 'utf8'), {context});
-    await module.link(specifier => {
+    await module.link((specifier) => {
         const bindings = imports[specifier];
         assert.ok(bindings, specifier);
-        return new vm.SyntheticModule(Object.keys(bindings), function () {
-            for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
-        }, {context});
+        return new vm.SyntheticModule(
+            Object.keys(bindings),
+            function () {
+                for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
+            },
+            {context},
+        );
     });
     await module.evaluate();
     return module.namespace;
 }
 
 test('PIN keypad and keyboard share submission and respect the lockout', async () => {
-    const listeners = new Map(), requests = [];
+    const listeners = new Map(),
+        requests = [];
     const controls = {};
     const pin = {value: '', focus() {}};
     const status = {dataset: {}, classList: {toggle() {}}};
-    let submission, finishRequest, tick, now = 0, destination;
+    let submission,
+        finishRequest,
+        tick,
+        now = 0,
+        destination;
     const form = {
-        requestSubmit() { submission = listeners.get('unlockForm:submit')({preventDefault() {}}); }
+        requestSubmit() {
+            submission = listeners.get('unlockForm:submit')({preventDefault() {}});
+        },
     };
-    const elements = {unlockForm: form, pin, pinControls: controls, pinKeypad: {},
-        'status-text': status, forgotPin: {}};
+    const elements = {
+        unlockForm: form,
+        pin,
+        pinControls: controls,
+        pinKeypad: {},
+        'status-text': status,
+        forgotPin: {},
+    };
     for (const [id, element] of Object.entries(elements)) {
         element.addEventListener = (type, listener) => listeners.set(id + ':' + type, listener);
     }
-    await runModule('public/static/unlock.js', {
-        document: {getElementById: id => elements[id]},
-        fetch: (_, options) => {
-            requests.push(JSON.parse(options.body).pin);
-            return new Promise(resolve => { finishRequest = resolve; });
+    await runModule(
+        'public/static/unlock.js',
+        {
+            document: {getElementById: (id) => elements[id]},
+            fetch: (_, options) => {
+                requests.push(JSON.parse(options.body).pin);
+                return new Promise((resolve) => {
+                    finishRequest = resolve;
+                });
+            },
+            location: {
+                replace: (url) => {
+                    destination = url;
+                },
+            },
+            performance: {now: () => now},
+            setInterval: (fn) => {
+                tick = fn;
+                return 1;
+            },
+            clearInterval() {
+                tick = undefined;
+            },
         },
-        location: {replace: url => { destination = url; }},
-        performance: {now: () => now},
-        setInterval: fn => { tick = fn; return 1; },
-        clearInterval() { tick = undefined; }
-    }, {'./i18n.js': {i18n: {t: key => key}}});
+        {'./i18n.js': {i18n: {t: (key) => key}}},
+    );
 
-    const tap = key => listeners.get('pinKeypad:click')({
-        detail: 1,
-        target: {closest: () => ({dataset: {key}})}
-    });
+    const tap = (key) =>
+        listeners.get('pinKeypad:click')({
+            detail: 1,
+            target: {closest: () => ({dataset: {key}})},
+        });
     tap('1');
     tap('backspace');
     for (const digit of '012345') tap(digit);
@@ -55,7 +88,7 @@ test('PIN keypad and keyboard share submission and respect the lockout', async (
     tap('6');
     finishRequest({
         headers: {get: () => 'Fri, 04 Dec 2026 10:00:00 GMT'},
-        json: () => ({result: 'failed', leftTries: 0, lockUntil: '2026-12-04T10:00:02Z'})
+        json: () => ({result: 'failed', leftTries: 0, lockUntil: '2026-12-04T10:00:02Z'}),
     });
     await submission;
     assert.equal(status.textContent, 'unlock_retry_seconds');
@@ -75,46 +108,86 @@ test('PIN keypad and keyboard share submission and respect the lockout', async (
 });
 
 test('pointer input preserves distinct contacts and never sends MOVE after UP', async () => {
-    const listeners = new Map(), windowEvents = new Map(), frames = new Map(), packets = [];
+    const listeners = new Map(),
+        windowEvents = new Map(),
+        frames = new Map(),
+        packets = [];
     let sequence = 0;
     const remoteVideo = {
-        videoWidth: 1080, videoHeight: 2400,
+        videoWidth: 1080,
+        videoHeight: 2400,
         addEventListener: (type, fn) => listeners.set(type, fn),
-        setPointerCapture() {}, hasPointerCapture: () => false, releasePointerCapture() {}
+        setPointerCapture() {},
+        hasPointerCapture: () => false,
+        releasePointerCapture() {},
     };
     const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
     let mouseMode = false;
-    const mouse = {"../viewport.js": {
-        remoteVideo, updateVideoCache() {}, getScreenCoordinates: (x, y) => ({x, y})
-    }};
+    const mouse = {
+        '../viewport.js': {
+            remoteVideo,
+            updateVideoCache() {},
+            getScreenCoordinates: (x, y) => ({x, y}),
+        },
+    };
     const context = vm.createContext({
-        window, document: {},
-        requestAnimationFrame: fn => { frames.set(++sequence, fn); return sequence; },
-        cancelAnimationFrame: id => frames.delete(id)
+        window,
+        document: {},
+        requestAnimationFrame: (fn) => {
+            frames.set(++sequence, fn);
+            return sequence;
+        },
+        cancelAnimationFrame: (id) => frames.delete(id),
     });
-    const module = new vm.SourceTextModule(fs.readFileSync('public/static/capabilities/touch.js', 'utf8'), {context});
-    const mouseModeModule = new vm.SyntheticModule(['isUHIDMouseEnabled'], function () {
-        this.setExport('isUHIDMouseEnabled', mouseMode);
-    }, {context});
+    const module = new vm.SourceTextModule(
+        fs.readFileSync('public/static/capabilities/touch.js', 'utf8'),
+        {context},
+    );
+    const mouseModeModule = new vm.SyntheticModule(
+        ['isUHIDMouseEnabled'],
+        function () {
+            this.setExport('isUHIDMouseEnabled', mouseMode);
+        },
+        {context},
+    );
     const imports = {
         ...mouse,
         '../connect.js': {
             controlReady: () => true,
-            sendControlMessage: packet => { packets.push(new DataView(packet)); return true; }
-        }
+            sendControlMessage: (packet) => {
+                packets.push(new DataView(packet));
+                return true;
+            },
+        },
     };
-    await module.link(specifier => {
+    await module.link((specifier) => {
         if (specifier === './uhid_mouse.js') return mouseModeModule;
         const bindings = imports[specifier];
-        return new vm.SyntheticModule(Object.keys(bindings), function () {
-            for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
-        }, {context});
+        return new vm.SyntheticModule(
+            Object.keys(bindings),
+            function () {
+                for (const [name, value] of Object.entries(bindings)) this.setExport(name, value);
+            },
+            {context},
+        );
     });
     await module.evaluate();
     const emit = (type, id, pointerType = 'touch', x = 100) =>
-        listeners.get(type)({type, pointerId: id, pointerType, clientX: x, clientY: 200,
-            pressure: 0.5, button: 0, buttons: 1, preventDefault() {}});
-    const flush = () => { for (const fn of frames.values()) fn(); frames.clear(); };
+        listeners.get(type)({
+            type,
+            pointerId: id,
+            pointerType,
+            clientX: x,
+            clientY: 200,
+            pressure: 0.5,
+            button: 0,
+            buttons: 1,
+            preventDefault() {},
+        });
+    const flush = () => {
+        for (const fn of frames.values()) fn();
+        frames.clear();
+    };
     emit('pointerdown', 11);
     emit('pointerdown', 21);
     emit('pointermove', 11, 'touch', 300);
@@ -122,8 +195,16 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
     emit('pointermove', 21, 'touch', 400);
     flush();
     emit('pointercancel', 21);
-    assert.deepEqual(packets.map(p => [p.getUint8(1), Number(p.getBigUint64(2))]),
-        [[0, 11], [0, 21], [1, 11], [2, 21], [1, 21]]);
+    assert.deepEqual(
+        packets.map((p) => [p.getUint8(1), Number(p.getBigUint64(2))]),
+        [
+            [0, 11],
+            [0, 21],
+            [1, 11],
+            [2, 21],
+            [1, 21],
+        ],
+    );
     assert.equal(packets[3].getUint32(10), 400);
     mouseModeModule.setExport('isUHIDMouseEnabled', true);
     emit('pointerdown', 1, 'mouse');
@@ -136,72 +217,118 @@ test('pointer input preserves distinct contacts and never sends MOVE after UP', 
 });
 
 test('UHID keyboard shares the HID mapping and releases virtual keys on lost capture', async () => {
-    const windowEvents = new Map(), reports = [];
+    const windowEvents = new Map(),
+        reports = [];
     function element() {
         const classes = new Set();
         const listeners = new Map();
         return {
-            children: [], style: {},
+            children: [],
+            style: {},
             classList: {
-                add: name => classes.add(name),
-                remove: (...names) => names.forEach(name => classes.delete(name)),
-                contains: name => classes.has(name)
+                add: (name) => classes.add(name),
+                remove: (...names) => names.forEach((name) => classes.delete(name)),
+                contains: (name) => classes.has(name),
             },
             addEventListener: (type, fn) => listeners.set(type, fn),
-            emit: type => listeners.get(type)({pointerId: 1, preventDefault() {}}),
-            appendChild(child) { this.children.push(child); },
+            emit: (type) => listeners.get(type)({pointerId: 1, preventDefault() {}}),
+            appendChild(child) {
+                this.children.push(child);
+            },
             setPointerCapture() {},
-            querySelectorAll: () => []
+            querySelectorAll: () => [],
         };
     }
-    const toggle = element(), body = element();
+    const toggle = element(),
+        body = element();
     const window = {addEventListener: (type, fn) => windowEvents.set(type, fn)};
-    const keyboard = await runModule('public/static/capabilities/uhid_keyboard.js', {
-        window, Event: class {}, document: {body, getElementById: () => toggle, createElement: element}
-    }, {'../connect.js': {
-        createUHIDDevice: () => true, destroyUHIDDevice() {},
-        uhidInput: (id, report) => { assert.equal(id, 1); return Array.from(report); },
-        sendControlMessage: report => reports.push(report)
-    }});
+    const keyboard = await runModule(
+        'public/static/capabilities/uhid_keyboard.js',
+        {
+            window,
+            Event: class {},
+            document: {body, getElementById: () => toggle, createElement: element},
+        },
+        {
+            '../connect.js': {
+                createUHIDDevice: () => true,
+                destroyUHIDDevice() {},
+                uhidInput: (id, report) => {
+                    assert.equal(id, 1);
+                    return Array.from(report);
+                },
+                sendControlMessage: (report) => reports.push(report),
+            },
+        },
+    );
     toggle.emit('click');
     const rows = body.children[0].children[1];
-    const key = rows.children[2].children.find(button => button.textContent === 'a');
+    const key = rows.children[2].children.find((button) => button.textContent === 'a');
     key.emit('pointerdown');
     key.emit('lostpointercapture');
     for (const type of ['keydown', 'keyup']) {
         keyboard.handleUHIDKey({type, code: 'KeyA', preventDefault() {}});
     }
-    assert.deepEqual(reports.map(report => report[2]), [4, 0, 4, 0]);
+    assert.deepEqual(
+        reports.map((report) => report[2]),
+        [4, 0, 4, 0],
+    );
     windowEvents.get('webscrcpy-control-closed')();
     assert.equal(toggle.classList.contains('active'), false);
 });
 
 test('UHID mouse preserves excess movement and releases on pointer-lock loss', async () => {
-    const videoEvents = new Map(), documentEvents = new Map(), frames = new Map(), reports = [];
+    const videoEvents = new Map(),
+        documentEvents = new Map(),
+        frames = new Map(),
+        reports = [];
     const buttonEvents = new Map();
-    let id = 0, destroyed = 0;
+    let id = 0,
+        destroyed = 0;
     const remoteVideo = {addEventListener: (type, fn) => videoEvents.set(type, fn)};
     const toggle = {
         classList: {add() {}, remove() {}},
         setAttribute() {},
-        addEventListener: (type, fn) => buttonEvents.set(type, fn)
+        addEventListener: (type, fn) => buttonEvents.set(type, fn),
     };
-    const document = {getElementById: () => toggle, addEventListener: (type, fn) => documentEvents.set(type, fn)};
-    const mouse = await runModule('public/static/capabilities/uhid_mouse.js', {
-        document, window: {addEventListener() {}},
-        requestAnimationFrame: fn => { frames.set(++id, fn); return id; },
-        cancelAnimationFrame: id => frames.delete(id)
-    }, {
-        '../connect.js': {
-            createUHIDDevice: () => true, destroyUHIDDevice: () => { destroyed++; },
-            sendControlMessage: report => { reports.push(Array.from(report)); return true; },
-            uhidInput: (_, report) => report
+    const document = {
+        getElementById: () => toggle,
+        addEventListener: (type, fn) => documentEvents.set(type, fn),
+    };
+    const mouse = await runModule(
+        'public/static/capabilities/uhid_mouse.js',
+        {
+            document,
+            window: {addEventListener() {}},
+            requestAnimationFrame: (fn) => {
+                frames.set(++id, fn);
+                return id;
+            },
+            cancelAnimationFrame: (id) => frames.delete(id),
         },
-        '../viewport.js': {
-            remoteVideo, requestPointerLock: async () => { document.pointerLockElement = remoteVideo; },
-            exitPointerLock: () => { document.pointerLockElement = null; }
-        }
-    });
+        {
+            '../connect.js': {
+                createUHIDDevice: () => true,
+                destroyUHIDDevice: () => {
+                    destroyed++;
+                },
+                sendControlMessage: (report) => {
+                    reports.push(Array.from(report));
+                    return true;
+                },
+                uhidInput: (_, report) => report,
+            },
+            '../viewport.js': {
+                remoteVideo,
+                requestPointerLock: async () => {
+                    document.pointerLockElement = remoteVideo;
+                },
+                exitPointerLock: () => {
+                    document.pointerLockElement = null;
+                },
+            },
+        },
+    );
     buttonEvents.get('click')();
     assert.equal(mouse.isUHIDMouseEnabled, true);
     videoEvents.get('mousemove')({movementX: 300, movementY: 0});
@@ -210,7 +337,10 @@ test('UHID mouse preserves excess movement and releases on pointer-lock loss', a
         frames.delete(key);
         fn();
     }
-    assert.deepEqual(reports.map(report => report[1]), [127, 127, 46]);
+    assert.deepEqual(
+        reports.map((report) => report[1]),
+        [127, 127, 46],
+    );
     document.pointerLockElement = null;
     documentEvents.get('pointerlockchange')();
     assert.equal(mouse.isUHIDMouseEnabled, false);
@@ -219,27 +349,52 @@ test('UHID mouse preserves excess movement and releases on pointer-lock loss', a
 });
 
 test('UHID volume taps are serialized instead of overlapping releases', async () => {
-    const reports = [], channel = {};
-    const volume = await runModule('public/static/capabilities/uhid_volume.js', {
-        setTimeout: fn => setTimeout(fn, 0)
-    }, {'../connect.js': {
-        controlReady: () => true, controlSocket: () => channel,
-        createUHIDDevice: () => true,
-        sendControlMessage: report => { reports.push(report[0]); return true; },
-        uhidInput: (_, report) => report
-    }});
+    const reports = [],
+        channel = {};
+    const volume = await runModule(
+        'public/static/capabilities/uhid_volume.js',
+        {
+            setTimeout: (fn) => setTimeout(fn, 0),
+        },
+        {
+            '../connect.js': {
+                controlReady: () => true,
+                controlSocket: () => channel,
+                createUHIDDevice: () => true,
+                sendControlMessage: (report) => {
+                    reports.push(report[0]);
+                    return true;
+                },
+                uhidInput: (_, report) => report,
+            },
+        },
+    );
     assert.equal(volume.uhidVolumePress('up'), true);
     assert.equal(volume.uhidVolumePress('down'), true);
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     assert.deepEqual(reports, [1, 0, 2, 0]);
 });
 
 test('invalid persisted settings cannot override typed capture defaults', async () => {
-    const config = await runModule('public/static/stream-config.js', {
-        localStorage: {getItem: () => JSON.stringify({
-            av_sync: 'true', capture: {audio: 'false', control: false, video_codec: 'bad', max_fps: -2, max_size: 1920}
-        })}
-    }, {});
+    const config = await runModule(
+        'public/static/stream-config.js',
+        {
+            localStorage: {
+                getItem: () =>
+                    JSON.stringify({
+                        av_sync: 'true',
+                        capture: {
+                            audio: 'false',
+                            control: false,
+                            video_codec: 'bad',
+                            max_fps: -2,
+                            max_size: 1920,
+                        },
+                    }),
+            },
+        },
+        {},
+    );
     const value = config.loadStreamConfig();
     assert.equal(value.av_sync, false);
     assert.equal(value.capture.audio, undefined);

@@ -35,4 +35,3 @@ export function createKeyPacket(action, keyCode) {
     view.setUint32(2, keyCode);
     return packet;
 }
-

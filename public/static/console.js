@@ -12,35 +12,44 @@ const stream = document.getElementById('startStream');
 const configError = document.getElementById('configError');
 const captureForm = document.getElementById('captureSettings');
 const playbackForm = document.getElementById('playbackSettings');
-let defaults, config, videoEncoders = [];
+let defaults,
+    config,
+    videoEncoders = [];
 const codecInput = captureForm.elements.video_codec;
 const encoderInput = captureForm.elements.video_encoder;
 
 function filterEncoders(selected = encoderInput.value) {
-    const names = videoEncoders.filter(encoder => encoder.codec === codecInput.value).map(encoder => encoder.name);
-    encoderInput.replaceChildren(new Option('—', ''), ...names.map(name => new Option(name, name)));
+    const names = videoEncoders
+        .filter((encoder) => encoder.codec === codecInput.value)
+        .map((encoder) => encoder.name);
+    encoderInput.replaceChildren(
+        new Option('—', ''),
+        ...names.map((name) => new Option(name, name)),
+    );
     encoderInput.value = names.includes(selected) ? selected : '';
 }
 codecInput.addEventListener('change', () => filterEncoders());
 
 stream.onclick = () => location.assign('/screen');
 configError.onclick = loadLocalDevice;
-for (const form of [captureForm, playbackForm]) form.onsubmit = event => event.preventDefault();
+for (const form of [captureForm, playbackForm]) form.onsubmit = (event) => event.preventDefault();
 
 function renderBadges() {
     const values = {...defaults, ...config.capture};
-    const badges = ['audio', 'control', 'video_codec', 'video_encoder', 'video_bit_rate'].flatMap(name => {
-        const value = values[name];
-        if (value === undefined || value === '') return [];
-        const badge = document.createElement('span');
-        badge.className = 'badge';
-        if (typeof value === 'boolean') {
-            badge.dataset.i18n = name;
-            badge.textContent = i18n.t(name);
-            badge.classList.toggle('inactive', !value);
-        } else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
-        return [badge];
-    });
+    const badges = ['audio', 'control', 'video_codec', 'video_encoder', 'video_bit_rate'].flatMap(
+        (name) => {
+            const value = values[name];
+            if (value === undefined || value === '') return [];
+            const badge = document.createElement('span');
+            badge.className = 'badge';
+            if (typeof value === 'boolean') {
+                badge.dataset.i18n = name;
+                badge.textContent = i18n.t(name);
+                badge.classList.toggle('inactive', !value);
+            } else badge.textContent = name === 'video_codec' ? value.toUpperCase() : value;
+            return [badge];
+        },
+    );
     document.getElementById('badges').replaceChildren(...badges);
 }
 
@@ -49,7 +58,11 @@ function fillForm(form, values) {
         const value = values[input.name];
         if (input.type === 'checkbox') input.checked = value === true;
         else {
-            if (input.tagName === 'SELECT' && value && !Array.from(input.options).some(option => option.value === value)) {
+            if (
+                input.tagName === 'SELECT' &&
+                value &&
+                !Array.from(input.options).some((option) => option.value === value)
+            ) {
                 input.add(new Option(value, value));
             }
             input.value = value ?? '';
@@ -61,7 +74,8 @@ function readForm(form) {
     const values = {};
     for (const input of form.elements) {
         if (input.type === 'checkbox') values[input.name] = input.checked;
-        else if (input.value.trim() !== '') values[input.name] = input.type === 'number' ? input.valueAsNumber : input.value.trim();
+        else if (input.value.trim() !== '')
+            values[input.name] = input.type === 'number' ? input.valueAsNumber : input.value.trim();
     }
     return values;
 }

@@ -1,77 +1,246 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WebScrcpy</title>
-    <link rel="manifest" href="/static/manifest.json">
-    <link rel="stylesheet" href="/static/ui.css">
-    <script type="module" src="/static/console.js"></script>
-</head>
-<body class="console">
-    <header class="app-bar">
-        <div>
-            <div class="brand">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="4" width="14" height="11" rx="1"/><path d="M1 18h13"/><rect x="17" y="9" width="5" height="11" rx="1"/></svg>
-                <h1>WebScrcpy</h1>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>WebScrcpy</title>
+        <link rel="manifest" href="/static/manifest.json" />
+        <link rel="stylesheet" href="/static/ui.css" />
+        <script type="module" src="/static/console.js"></script>
+    </head>
+    <body class="console">
+        <header class="app-bar">
+            <div>
+                <div class="brand">
+                    <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.5"
+                        aria-hidden="true"
+                    >
+                        <rect x="2.5" y="4" width="14" height="11" rx="1" />
+                        <path d="M1 18h13" />
+                        <rect x="17" y="9" width="5" height="11" rx="1" />
+                    </svg>
+                    <h1>WebScrcpy</h1>
+                </div>
+                <div class="language-picker">
+                    <button class="lang-btn" data-lang="en">EN</button>
+                    <button class="lang-btn" data-lang="zh">中文</button>
+                    <button class="lang-btn" data-lang="ja">JP</button>
+                </div>
             </div>
-            <div class="language-picker">
-                <button class="lang-btn" data-lang="en">EN</button>
-                <button class="lang-btn" data-lang="zh">中文</button>
-                <button class="lang-btn" data-lang="ja">JP</button>
-            </div>
-        </div>
-    </header>
-    <main>
-        <h2 data-i18n="local_device"></h2>
-        <p class="subtitle" data-i18n="local_device_subtitle"></p>
-        <article class="device-card">
-            <div class="device-heading">
-                <div class="device-identity">
-                    <div class="device-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg>
+        </header>
+        <main>
+            <h2 data-i18n="local_device"></h2>
+            <p class="subtitle" data-i18n="local_device_subtitle"></p>
+            <article class="device-card">
+                <div class="device-heading">
+                    <div class="device-identity">
+                        <div class="device-icon">
+                            <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.6"
+                                aria-hidden="true"
+                            >
+                                <rect x="7" y="2" width="10" height="20" rx="2" />
+                                <path d="M10 18h4" />
+                            </svg>
+                        </div>
+                        <h3 id="deviceName" aria-live="polite" data-i18n="loading_device">
+                            Android
+                        </h3>
                     </div>
-                    <h3 id="deviceName" aria-live="polite" data-i18n="loading_device">Android</h3>
+                    <button
+                        id="settingsButton"
+                        class="icon-button"
+                        data-i18n-title="settings"
+                        aria-label="Settings"
+                        disabled
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            aria-hidden="true"
+                        >
+                            <path d="M4 7h16M4 17h16" />
+                            <circle cx="9" cy="7" r="2.5" fill="var(--card)" />
+                            <circle cx="15" cy="17" r="2.5" fill="var(--card)" />
+                        </svg>
+                    </button>
                 </div>
-                <button id="settingsButton" class="icon-button" data-i18n-title="settings" aria-label="Settings" disabled>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--card)"/><circle cx="15" cy="17" r="2.5" fill="var(--card)"/></svg>
-                </button>
-            </div>
-            <div id="badges" class="badges"></div>
-            <button id="startStream" class="primary-button" type="button" disabled data-i18n="start_stream"></button>
-        </article>
-        <button id="configError" type="button" hidden data-i18n="call_api_failed"></button>
-    </main>
-    <dialog id="configModal" aria-labelledby="configModalTitle">
-        <div class="dialog-panel">
-            <div class="dialog-heading">
-                <div>
-                    <h3 id="configModalTitle" data-i18n="configure_device"></h3>
-                    <p data-i18n="configure_subtitle"></p>
+                <div id="badges" class="badges"></div>
+                <button
+                    id="startStream"
+                    class="primary-button"
+                    type="button"
+                    disabled
+                    data-i18n="start_stream"
+                ></button>
+            </article>
+            <button id="configError" type="button" hidden data-i18n="call_api_failed"></button>
+        </main>
+        <dialog id="configModal" aria-labelledby="configModalTitle">
+            <div class="dialog-panel">
+                <div class="dialog-heading">
+                    <div>
+                        <h3 id="configModalTitle" data-i18n="configure_device"></h3>
+                        <p data-i18n="configure_subtitle"></p>
+                    </div>
+                    <button
+                        class="icon-button"
+                        data-close-dialog
+                        data-i18n-title="cancel"
+                        aria-label="Close"
+                    >
+                        ×
+                    </button>
                 </div>
-                <button class="icon-button" data-close-dialog data-i18n-title="cancel" aria-label="Close">×</button>
+                <form id="captureSettings" class="settings-panel">
+                    <div class="setting-row">
+                        <div class="setting-toggle">
+                            <label for="audio" class="setting-label" data-i18n="audio"></label
+                            ><input id="audio" name="audio" type="checkbox" class="md-switch" />
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <div class="setting-toggle">
+                            <label for="control" class="setting-label" data-i18n="control"></label
+                            ><input id="control" name="control" type="checkbox" class="md-switch" />
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label
+                            for="video_codec"
+                            class="setting-label"
+                            data-i18n="video_codec"
+                        ></label
+                        ><select id="video_codec" name="video_codec" class="md-input">
+                            <option value="h264">H.264</option>
+                            <option value="h265">H.265</option>
+                        </select>
+                    </div>
+                    <div class="setting-row">
+                        <label
+                            for="video_encoder"
+                            class="setting-label"
+                            data-i18n="video_encoder"
+                        ></label
+                        ><select id="video_encoder" name="video_encoder" class="md-input">
+                            <option value="">—</option>
+                        </select>
+                        <p class="setting-hint">Android MediaCodec</p>
+                    </div>
+                    <div class="setting-row">
+                        <label
+                            for="video_bit_rate"
+                            class="setting-label"
+                            data-i18n="video_bit_rate"
+                        ></label
+                        ><input
+                            id="video_bit_rate"
+                            name="video_bit_rate"
+                            type="text"
+                            class="md-input"
+                        />
+                        <p class="setting-hint">e.g. 4M = 4 Mbps</p>
+                    </div>
+                    <div class="setting-row">
+                        <label
+                            for="video_codec_options"
+                            class="setting-label"
+                            data-i18n="video_codec_options"
+                        ></label
+                        ><input
+                            id="video_codec_options"
+                            name="video_codec_options"
+                            type="text"
+                            class="md-input"
+                        />
+                        <p class="setting-hint">e.g. profile=1</p>
+                    </div>
+                    <div class="setting-row">
+                        <label for="max_size" class="setting-label" data-i18n="max_size"></label
+                        ><input
+                            id="max_size"
+                            name="max_size"
+                            type="number"
+                            class="md-input"
+                            min="0"
+                            step="1"
+                        />
+                        <p class="setting-hint">px</p>
+                    </div>
+                    <div class="setting-row">
+                        <label for="max_fps" class="setting-label" data-i18n="max_fps"></label
+                        ><input
+                            id="max_fps"
+                            name="max_fps"
+                            type="number"
+                            class="md-input"
+                            min="0"
+                            step="1"
+                        />
+                        <p class="setting-hint">FPS</p>
+                    </div>
+                    <div class="setting-row">
+                        <div class="setting-toggle">
+                            <label
+                                for="new_display"
+                                class="setting-label"
+                                data-i18n="new_display"
+                            ></label
+                            ><input
+                                id="new_display"
+                                name="new_display"
+                                type="checkbox"
+                                class="md-switch"
+                            />
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label for="resolution" class="setting-label" data-i18n="resolution"></label
+                        ><input id="resolution" name="resolution" type="text" class="md-input" />
+                        <p class="setting-hint">e.g. 1920x1080</p>
+                    </div>
+                </form>
+                <form id="playbackSettings" class="settings-panel">
+                    <div class="setting-row">
+                        <div class="setting-toggle">
+                            <label for="av_sync" class="setting-label" data-i18n="av_sync"></label
+                            ><input id="av_sync" name="av_sync" type="checkbox" class="md-switch" />
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <div class="setting-toggle">
+                            <label
+                                for="use_local_timestamp"
+                                class="setting-label"
+                                data-i18n="use_local_timestamp"
+                            ></label
+                            ><input
+                                id="use_local_timestamp"
+                                name="use_local_timestamp"
+                                type="checkbox"
+                                class="md-switch"
+                            />
+                        </div>
+                    </div>
+                </form>
+                <div class="dialog-actions">
+                    <button class="text-button" data-close-dialog data-i18n="cancel"></button>
+                    <button
+                        id="saveSettings"
+                        class="primary-button"
+                        data-i18n="save_settings"
+                    ></button>
+                </div>
             </div>
-            <form id="captureSettings" class="settings-panel">
-                <div class="setting-row"><div class="setting-toggle"><label for="audio" class="setting-label" data-i18n="audio"></label><input id="audio" name="audio" type="checkbox" class="md-switch"></div></div>
-                <div class="setting-row"><div class="setting-toggle"><label for="control" class="setting-label" data-i18n="control"></label><input id="control" name="control" type="checkbox" class="md-switch"></div></div>
-                <div class="setting-row"><label for="video_codec" class="setting-label" data-i18n="video_codec"></label><select id="video_codec" name="video_codec" class="md-input"><option value="h264">H.264</option><option value="h265">H.265</option></select></div>
-                <div class="setting-row"><label for="video_encoder" class="setting-label" data-i18n="video_encoder"></label><select id="video_encoder" name="video_encoder" class="md-input"><option value="">—</option></select><p class="setting-hint">Android MediaCodec</p></div>
-                <div class="setting-row"><label for="video_bit_rate" class="setting-label" data-i18n="video_bit_rate"></label><input id="video_bit_rate" name="video_bit_rate" type="text" class="md-input"><p class="setting-hint">e.g. 4M = 4 Mbps</p></div>
-                <div class="setting-row"><label for="video_codec_options" class="setting-label" data-i18n="video_codec_options"></label><input id="video_codec_options" name="video_codec_options" type="text" class="md-input"><p class="setting-hint">e.g. profile=1</p></div>
-                <div class="setting-row"><label for="max_size" class="setting-label" data-i18n="max_size"></label><input id="max_size" name="max_size" type="number" class="md-input" min="0" step="1"><p class="setting-hint">px</p></div>
-                <div class="setting-row"><label for="max_fps" class="setting-label" data-i18n="max_fps"></label><input id="max_fps" name="max_fps" type="number" class="md-input" min="0" step="1"><p class="setting-hint">FPS</p></div>
-                <div class="setting-row"><div class="setting-toggle"><label for="new_display" class="setting-label" data-i18n="new_display"></label><input id="new_display" name="new_display" type="checkbox" class="md-switch"></div></div>
-                <div class="setting-row"><label for="resolution" class="setting-label" data-i18n="resolution"></label><input id="resolution" name="resolution" type="text" class="md-input"><p class="setting-hint">e.g. 1920x1080</p></div>
-            </form>
-            <form id="playbackSettings" class="settings-panel">
-                <div class="setting-row"><div class="setting-toggle"><label for="av_sync" class="setting-label" data-i18n="av_sync"></label><input id="av_sync" name="av_sync" type="checkbox" class="md-switch"></div></div>
-                <div class="setting-row"><div class="setting-toggle"><label for="use_local_timestamp" class="setting-label" data-i18n="use_local_timestamp"></label><input id="use_local_timestamp" name="use_local_timestamp" type="checkbox" class="md-switch"></div></div>
-            </form>
-            <div class="dialog-actions">
-                <button class="text-button" data-close-dialog data-i18n="cancel"></button>
-                <button id="saveSettings" class="primary-button" data-i18n="save_settings"></button>
-            </div>
-        </div>
-    </dialog>
-</body>
+        </dialog>
+    </body>
 </html>

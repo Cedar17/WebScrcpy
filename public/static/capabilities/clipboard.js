@@ -4,7 +4,7 @@ import {showToast} from '../viewport.js';
 function setClipboard(text) {
     if (!controlReady() || text === null) return;
     const data = new TextEncoder().encode(text);
-    if (data.length > 1024*1024-14) {
+    if (data.length > 1024 * 1024 - 14) {
         showToast(i18n.t('clipboard_too_large'), 3000);
         return;
     }
@@ -29,7 +29,8 @@ document.getElementById('setClipboardButton').addEventListener('click', async ()
 window.addEventListener('webscrcpy-control-open', () => sendControlMessage(Uint8Array.of(8, 0)));
 
 function copyDeviceClipboard(message) {
-    if (navigator.clipboard) navigator.clipboard.writeText(message).catch(() => copyFallback(message));
+    if (navigator.clipboard)
+        navigator.clipboard.writeText(message).catch(() => copyFallback(message));
     else copyFallback(message);
 }
 function copyFallback(message) {
@@ -40,9 +41,11 @@ function copyFallback(message) {
     document.body.appendChild(field);
     field.select();
     let copied = false;
-    try { copied = document.execCommand('copy'); } catch (_) {}
+    try {
+        copied = document.execCommand('copy');
+    } catch (_) {}
     field.remove();
     if (!copied) window.prompt(i18n.t('copy_from_device'), message);
 }
 
-window.addEventListener('webscrcpy-clipboard', event => copyDeviceClipboard(event.detail));
+window.addEventListener('webscrcpy-clipboard', (event) => copyDeviceClipboard(event.detail));

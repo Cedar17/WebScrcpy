@@ -39,7 +39,7 @@ function lock(duration) {
     tick();
 }
 
-form.addEventListener('submit', async event => {
+form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (controls.disabled || !/^[0-9]{6}$/.test(pin.value)) return;
     setBusy(true);
@@ -48,7 +48,7 @@ form.addEventListener('submit', async event => {
         const response = await fetch('/api/unlock', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({pin: pin.value})
+            body: JSON.stringify({pin: pin.value}),
         });
         const data = await response.json();
         if (data.result === 'success') {
@@ -78,7 +78,7 @@ function updatePin(value) {
 }
 
 pin.addEventListener('input', () => updatePin(pin.value));
-keypad.addEventListener('click', event => {
+keypad.addEventListener('click', (event) => {
     const key = event.target.closest('button[data-key]')?.dataset.key;
     if (!key) return;
     updatePin(key === 'backspace' ? pin.value.slice(0, -1) : pin.value + key);

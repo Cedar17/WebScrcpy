@@ -11,7 +11,7 @@ export function showToast(message, duration) {
 }
 
 for (const event of ['click', 'dblclick']) {
-    remoteVideo.addEventListener(event, e => {
+    remoteVideo.addEventListener(event, (e) => {
         e.preventDefault();
         e.stopPropagation();
     });
@@ -28,7 +28,10 @@ export function fullscreenPlayer() {
 }
 
 function handleFullscreenChange() {
-    videoContainer.classList.toggle('fullscreen', !!(document.fullscreenElement || document.webkitFullscreenElement));
+    videoContainer.classList.toggle(
+        'fullscreen',
+        !!(document.fullscreenElement || document.webkitFullscreenElement),
+    );
 }
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
@@ -36,8 +39,11 @@ document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 export function requestPointerLock() {
     const request = remoteVideo.requestPointerLock || remoteVideo.webkitRequestPointerLock;
     if (!request) return Promise.reject(new Error('Pointer Lock unavailable'));
-    try { return Promise.resolve(request.call(remoteVideo)); }
-    catch (error) { return Promise.reject(error); }
+    try {
+        return Promise.resolve(request.call(remoteVideo));
+    } catch (error) {
+        return Promise.reject(error);
+    }
 }
 
 export function exitPointerLock() {
@@ -54,6 +60,6 @@ export function getScreenCoordinates(clientX, clientY) {
     const top = rect.top + (rect.height - height * scale) / 2;
     return {
         x: Math.max(0, Math.min(Math.round((clientX - left) / scale), width - 1)),
-        y: Math.max(0, Math.min(Math.round((clientY - top) / scale), height - 1))
+        y: Math.max(0, Math.min(Math.round((clientY - top) / scale), height - 1)),
     };
 }

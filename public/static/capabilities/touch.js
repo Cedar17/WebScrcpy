@@ -28,18 +28,23 @@ function send(action, id, p) {
     return sendControlMessage(packet.buffer);
 }
 
-remoteVideo.addEventListener('pointerdown', event => {
+remoteVideo.addEventListener('pointerdown', (event) => {
     if (!controlReady() || active.size >= 10 || active.has(event.pointerId)) return;
-    if (event.pointerType === 'mouse' && (event.button !== 0 || isUHIDMouseEnabled ||
-        document.pointerLockElement === remoteVideo)) return;
+    if (
+        event.pointerType === 'mouse' &&
+        (event.button !== 0 || isUHIDMouseEnabled || document.pointerLockElement === remoteVideo)
+    )
+        return;
     const p = point(event);
     if (!p || !send(0, event.pointerId, p)) return;
     event.preventDefault();
     active.set(event.pointerId, p);
-    try { remoteVideo.setPointerCapture(event.pointerId); } catch (_) {}
+    try {
+        remoteVideo.setPointerCapture(event.pointerId);
+    } catch (_) {}
 });
 
-remoteVideo.addEventListener('pointermove', event => {
+remoteVideo.addEventListener('pointermove', (event) => {
     if (!controlReady() || !active.has(event.pointerId)) return;
     if (event.pointerType === 'mouse' && !(event.buttons & 1)) {
         finish(event);
@@ -49,11 +54,12 @@ remoteVideo.addEventListener('pointermove', event => {
     if (!p) return;
     active.set(event.pointerId, p);
     pending.set(event.pointerId, p);
-    if (!raf) raf = requestAnimationFrame(() => {
-        raf = 0;
-        for (const [id, p] of pending) if (active.has(id)) send(2, id, p);
-        pending.clear();
-    });
+    if (!raf)
+        raf = requestAnimationFrame(() => {
+            raf = 0;
+            for (const [id, p] of pending) if (active.has(id)) send(2, id, p);
+            pending.clear();
+        });
 });
 
 function finish(event) {
@@ -76,7 +82,9 @@ window.addEventListener('webscrcpy-control-closed', () => {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     for (const id of active.keys()) {
-        try { remoteVideo.releasePointerCapture(id); } catch (_) {}
+        try {
+            remoteVideo.releasePointerCapture(id);
+        } catch (_) {}
     }
     active.clear();
     pending.clear();
