@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.0 — Development
+## 1.6.0 — Optional PIN and UI refinements
 
 - Make the browser PIN optional for manual and boot startup. Show the six digits as entered in the Android app.
 - Show Root permission and service status on one line each.

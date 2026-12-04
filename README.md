@@ -36,7 +36,7 @@ make prepare-apk
 
 CI version codes use `1000000 + GITHUB_RUN_NUMBER`, independent of branch commit counts. Local builds default to version code 1; set `WEBSCRCPY_VERSION_CODE` explicitly when building a compatible update to a CI APK. CI builds retain the existing public test certificate; local private signing uses `WEBSCRCPY_KEYSTORE` and its password/alias environment variables. Do not use the public test key for production distribution. Run `make format` to format Go and browser sources. Push a version tag from main to publish a release; manual workflow runs only build an APK.
 
-Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
+Stop WebScrcpy before updating. CI-signed v1.5 installations can update directly to v1.6 and keep their settings. To upgrade from v1.4, uninstall it first, install the APK with application ID `io.github.cedar17.webscrcpy`, then grant root and configure startup options. See [CHANGELOG](CHANGELOG.md).
 
 The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use one native HTML form backed by typed server defaults; video bitrate is entered in kbps (4000 = 4 Mbps). Older development builds' string bitrate values are not migrated.
 
