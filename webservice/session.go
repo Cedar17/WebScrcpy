@@ -208,8 +208,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	}
 	connClosed := make(chan struct{})
 	context.AfterFunc(ctx, func() {
-		switch context.Cause(ctx) {
-		case sessionReplaced:
+		if errors.Is(context.Cause(ctx), sessionReplaced) {
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
 		}
 		_ = conn.Close()
@@ -265,7 +264,10 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		}
 		return
 	}
-	_ = capture.KeyFrameRequest()
+	if err := capture.KeyFrameRequest(); err != nil {
+		writeStreamError(conn, "capture_failed", err.Error())
+		return
+	}
 	_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 	if conn.WriteJSON(capture.Info()) != nil {
 		return

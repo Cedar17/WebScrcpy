@@ -36,7 +36,7 @@ jobs:
       - name: Check WebScrcpy product naming
         run: |
           # Upstream repository names are retained only in the attribution.
-          if git grep -IinE 'webscreen|webdroid|web[ _-]scrcpy' -- . ':!README.md' ':!ci/signing/webscrcpy.p12.b64' ':!public/static/vendor' ':!scrcpy/bin' ':!.github/workflows/build.yml'; then
+          if git grep -IinE 'webscreen|webdroid|web[ _-]scrcpy' -- . ':!ci/signing/webscrcpy.p12.b64' ':!public/static/vendor' ':!scrcpy/bin' ':!.github/workflows/build.yml' | grep -vE '^README.md:[0-9]+:Based on '; then
             echo 'Unexpected legacy product name'
             exit 1
           fi

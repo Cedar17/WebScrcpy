@@ -38,9 +38,6 @@ func main() {
 		}
 	}
 
-	if err := scrcpy.Install(); err != nil {
-		log.Fatal(err)
-	}
 	log.Println("WebScrcpy: local Android mode (root, no adb)")
 
 	pub, err := fs.Sub(publicFS, "public")
@@ -48,6 +45,9 @@ func main() {
 		log.Fatal(err)
 	}
 	handler := webservice.New(pub, *pin, *theme)
+	if err := scrcpy.Install(); err != nil {
+		log.Fatal(err)
+	}
 	server := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", strconv.Itoa(*port)), Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second,

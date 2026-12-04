@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,10 +25,13 @@ func TestMediaWire(t *testing.T) {
 			return
 		}
 		defer conn.Close()
-		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
 		ctx, cancel := context.WithCancelCause(context.Background())
 		defer cancel(nil)
-		(&streamSession{conn: conn, ctx: ctx, cancel: cancel}).sendMedia(audioMessage, frame)
+		session := &streamSession{conn: conn, ctx: ctx, cancel: cancel}
+		var writers sync.WaitGroup
+		writers.Go(func() { session.sendMedia(audioMessage, frame) })
+		writers.Go(func() { session.sendMedia(videoMessage, frame) })
+		writers.Wait()
 	}))
 	defer server.Close()
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
@@ -36,15 +40,21 @@ func TestMediaWire(t *testing.T) {
 	}
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	kind, data, err := conn.ReadMessage()
-	if err != nil {
-		t.Fatal(err)
+	seen := map[byte]bool{}
+	for range 2 {
+		kind, data, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind != websocket.BinaryMessage || len(data) != len(payload)+mediaHeaderSize ||
+			data[1] != 1 || binary.BigEndian.Uint64(data[2:10]) != frame.PTS ||
+			!bytes.Equal(data[10:], payload) {
+			t.Fatal("media wire format changed")
+		}
+		seen[data[0]] = true
 	}
-	if kind != websocket.BinaryMessage || len(data) != len(payload)+mediaHeaderSize ||
-		data[0] != audioMessage || data[1] != 1 ||
-		binary.BigEndian.Uint64(data[2:10]) != frame.PTS ||
-		!bytes.Equal(data[10:], payload) {
-		t.Fatal("media wire format changed")
+	if !seen[audioMessage] || !seen[videoMessage] {
+		t.Fatal("concurrent audio and video writes did not produce two distinct messages")
 	}
 }
 

@@ -92,11 +92,10 @@ class WebScrcpyService : Service() {
                         if (launchedProcess === process) {
                             launchedProcess = null
                             if (!isReady()) {
-                                if (ServerState.status.phase == Phase.STARTING) {
-                                    publish(Status(Phase.ERROR, "WebScrcpy 已退出 ($exit)"))
-                                } else {
-                                    publish(Status())
-                                }
+                                val state = ServerState.status
+                                publish(if (state.phase == Phase.STARTING) Status(Phase.ERROR, "WebScrcpy 已退出 ($exit)") else Status())
+                            } else {
+                                publish(Status(Phase.RUNNING))
                             }
                         }
                     }
@@ -274,9 +273,6 @@ class WebScrcpyService : Service() {
                 connection.instanceFollowRedirects = false
                 if (connection.responseCode != 200) return null
                 connection.inputStream.bufferedReader().use { parseHealthPid(it.readLine().orEmpty()) }
-                    if (size == reply.size) return null
-                    parseHealthPid(String(reply, 0, size, Charsets.UTF_8))
-                }
             } catch (_: Exception) {
                 null
             } finally {
