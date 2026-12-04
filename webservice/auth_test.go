@@ -11,6 +11,7 @@ import (
 
 func TestPINSession(t *testing.T) {
 	wm := New(fstest.MapFS{"console.html": &fstest.MapFile{Data: []byte("console")}}, "012345")
+	defer wm.Close()
 	request := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if cookie != nil {
@@ -25,6 +26,9 @@ func TestPINSession(t *testing.T) {
 	}
 	if w := request("GET", "/screen/ws", "", nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated WebSocket: %d", w.Code)
+	}
+	if w := request("POST", "/api/unlock", `{"pin":"012345"} {}`, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("accepted trailing JSON: %d", w.Code)
 	}
 	w := request("POST", "/api/unlock", `{"pin":"012345"}`, nil)
 	cookies := w.Result().Cookies()

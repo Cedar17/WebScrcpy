@@ -3,6 +3,7 @@ package webservice
 import (
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -26,7 +27,7 @@ const (
 	tcpPongWait        = 50 * time.Second
 	tcpPingPeriod      = 20 * time.Second
 	tcpQueueSize       = 64
-	tcpQueueBytes      = 24 * 1024 * 1024
+	tcpQueueBytes      = scrcpy.MaxVideoPacketBytes + 4*1024*1024
 )
 
 var tcpUpgrader = websocket.Upgrader{
@@ -47,7 +48,20 @@ func (m streamMessage) size() int {
 	return len(m.data)
 }
 
-var sessionReplaced = errors.New("session replaced")
+var (
+	sessionReplaced = errors.New("session replaced")
+	sessionBusy     = errors.New("another browser owns the active session")
+	queueCongested  = errors.New("stream queue congested")
+)
+
+type streamError struct {
+	Code    string `json:"error_code"`
+	Message string `json:"error"`
+}
+
+func writeStreamError(conn *websocket.Conn, code, message string) {
+	_ = conn.WriteJSON(streamError{Code: code, Message: message})
+}
 
 type streamSession struct {
 	browser  string
@@ -74,7 +88,7 @@ func (s *streamSession) enqueue(m streamMessage) bool {
 		}
 	}
 	s.bytes.Add(-size)
-	s.cancel(errors.New("stream queue congested"))
+	s.cancel(queueCongested)
 	return false
 }
 
@@ -140,8 +154,9 @@ func tcpJSON(v any) streamMessage {
 }
 
 const (
-	replacedCloseCode = 4001
-	unlockCloseCode   = 4401
+	replacedCloseCode  = 4001
+	unlockCloseCode    = 4401
+	congestedCloseCode = 4002
 )
 
 // Automatic retries may resume the same browser, but cannot steal a new session.
@@ -160,7 +175,7 @@ func (srv *Server) reserve(s *streamSession, takeover bool) (*streamSession, err
 	old := srv.session
 	if old != nil {
 		if !canTakeover(old.browser, s.browser, takeover) {
-			return nil, errors.New("another browser owns the active session; reconnect manually to take over")
+			return nil, sessionBusy
 		}
 		old.cancel(sessionReplaced)
 	}
@@ -201,13 +216,17 @@ func (srv *Server) handleScreenTCP(w http.ResponseWriter, r *http.Request) {
 		Browser  string `json:"browser"`
 		Takeover bool   `json:"takeover"`
 	}{CaptureConfig: scrcpy.DefaultCaptureConfig()}
-	if err := conn.ReadJSON(&request); err != nil || len(request.Browser) != 32 {
-		_ = conn.WriteJSON(map[string]string{"error": "Invalid capture configuration"})
+	if err := conn.ReadJSON(&request); err != nil {
+		writeStreamError(conn, "invalid_config", "Invalid capture configuration")
+		return
+	}
+	if id, err := hex.DecodeString(request.Browser); err != nil || len(id) != 16 {
+		writeStreamError(conn, "invalid_config", "Invalid browser identity")
 		return
 	}
 	plan, err := request.Prepare()
 	if err != nil {
-		_ = conn.WriteJSON(map[string]string{"error": err.Error()})
+		writeStreamError(conn, "invalid_config", err.Error())
 		return
 	}
 
@@ -221,14 +240,20 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		released: make(chan struct{}), queue: make(chan streamMessage, tcpQueueSize)}
 	previous, err := srv.reserve(s, takeover)
 	if err != nil {
-		_ = conn.WriteJSON(map[string]string{"error": err.Error()})
+		code := "capture_failed"
+		if errors.Is(err, sessionBusy) {
+			code = "session_busy"
+		}
+		writeStreamError(conn, code, err.Error())
 		return
 	}
 	connClosed := make(chan struct{})
 	context.AfterFunc(ctx, func() {
-		if errors.Is(context.Cause(ctx), sessionReplaced) {
-			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(
-				replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
+		switch context.Cause(ctx) {
+		case sessionReplaced:
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(replacedCloseCode, "Session replaced"), time.Now().Add(time.Second))
+		case queueCongested:
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(congestedCloseCode, "Stream queue congested"), time.Now().Add(time.Second))
 		}
 		_ = conn.Close()
 		close(connClosed)
@@ -256,7 +281,8 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 		if capture != nil {
 			capture.Stop()
 		}
-		if len(srv.backlight.saved) != 0 {
+		// A canceled reservation must not touch its predecessor’s backlight.
+		if capture != nil && len(srv.backlight.saved) != 0 {
 			if err := srv.backlight.restore(); err != nil {
 				log.Printf("[backlight] restore failed: %v", err)
 			}
@@ -278,7 +304,7 @@ func (srv *Server) serveStream(parent context.Context, conn *websocket.Conn, bro
 	_ = conn.SetWriteDeadline(time.Now().Add(tcpWriteWait))
 	if err != nil {
 		if ctx.Err() == nil {
-			_ = conn.WriteJSON(map[string]string{"error": err.Error()})
+			writeStreamError(conn, "capture_failed", err.Error())
 		}
 		return
 	}

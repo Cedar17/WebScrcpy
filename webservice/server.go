@@ -2,9 +2,11 @@ package webservice
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -40,7 +42,7 @@ func New(staticFS fs.FS, pin string) *Server {
 	mux.HandleFunc("GET /unlock", page("unlock.html"))
 	mux.HandleFunc("POST /api/unlock", srv.handleUnlock)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("WebScrcpy ready"))
+		fmt.Fprintf(w, "WebScrcpy ready %d", os.Getpid())
 	})
 	mux.HandleFunc("GET /{$}", srv.requireAuth(page("console.html"), true))
 	mux.HandleFunc("GET /screen", srv.requireAuth(page("screen.html"), true))

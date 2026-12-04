@@ -2,6 +2,10 @@ package io.github.cedar17.webscrcpy
 
 import android.util.Log
 
+internal fun parseHealthPid(reply: String): Int? = reply.removePrefix("WebScrcpy ready ")
+    .takeIf { reply.startsWith("WebScrcpy ready ") }
+    ?.toIntOrNull()?.takeIf { it > 0 }
+
 /**
  * Shared, in-process state of the webscrcpy server, read by the activity and
  * written by the service.

@@ -114,7 +114,7 @@ func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	var response map[string]string
-	if err := authorized.ReadJSON(&response); err != nil || !strings.Contains(response["error"], "unsupported video codec") {
+	if err := authorized.ReadJSON(&response); err != nil || response["error_code"] != "invalid_config" || !strings.Contains(response["error"], "unsupported video codec") {
 		t.Fatalf("expected authenticated request to reach config validation: %v, %v", response, err)
 	}
 }

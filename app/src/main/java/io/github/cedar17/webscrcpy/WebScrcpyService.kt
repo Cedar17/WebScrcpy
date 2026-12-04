@@ -70,11 +70,11 @@ class WebScrcpyService : Service() {
         publish(Status(Phase.STARTING, deadline = SystemClock.elapsedRealtime() + 20_000))
         try {
             // The previous service instance may have left a Go process starting.
-            if (detectRunning()) {
+            if (runningPids().isNotEmpty()) {
                 if (isReady()) publish(Status(Phase.RUNNING))
                 return
             }
-            check(!isReady()) { "端口 $SERVER_PORT 已被其他进程占用" }
+            check(healthPid() == null) { "端口 $SERVER_PORT 已被其他进程占用" }
             val binary = RootShell.packagedBinary(this)
             check(binary.isFile) { "APK 中缺少 WebScrcpy 二进制 (${binary.absolutePath})" }
             val pin = Prefs(this).pin
@@ -105,10 +105,11 @@ class WebScrcpyService : Service() {
             val stopped = RootShell.run(listOf("pkill", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
             check(!stopped.timedOut && (stopped.exitCode == 0 || stopped.exitCode == 1 && stopped.output.isBlank())) { "无法停止 WebScrcpy: ${stopped.output.take(200)}" }
             val deadline = SystemClock.elapsedRealtime() + 5000
-            while (detectRunning()) {
+            while (runningPids().isNotEmpty()) {
                 check(SystemClock.elapsedRealtime() < deadline) { "服务仍在运行，请查看 Root 权限和日志" }
                 Thread.sleep(200)
             }
+            verifiedPid = null
             check(!isReady()) { "服务仍在运行，请查看 Root 权限和日志" }
             publish(Status())
             ServerState.append("[app] WebScrcpy stopped")
@@ -196,6 +197,7 @@ class WebScrcpyService : Service() {
 
         private val worker = Executors.newSingleThreadScheduledExecutor()
         private var failedProbes = 0
+        private var verifiedPid: Int? = null
         private var nextProbe: ScheduledFuture<*>? = null
 
         private fun publish(status: Status) {
@@ -205,6 +207,7 @@ class WebScrcpyService : Service() {
                 status.error?.let { ServerState.append("[app] $it") }
             }
             if (status.phase != Phase.STARTING && status.phase != Phase.RUNNING) {
+                verifiedPid = null
                 nextProbe?.cancel(false)
                 nextProbe = null
             } else if (nextProbe == null) {
@@ -217,8 +220,7 @@ class WebScrcpyService : Service() {
 
         private fun probe() {
             val observed = ServerState.status
-            val ready = isReady() && (observed.phase == Phase.RUNNING || observed.phase == Phase.STARTING ||
-                runCatching { detectRunning() }.getOrDefault(false))
+            val ready = isReady()
             if (!ready && observed.phase == Phase.RUNNING && ++failedProbes < 3) {
                 publish(observed)
                 return
@@ -253,33 +255,46 @@ class WebScrcpyService : Service() {
         }
 
         private fun isReady(): Boolean {
+            val pid = healthPid() ?: return false
+            if (pid == verifiedPid) return true
+            val matches = runCatching { pid in runningPids() }.getOrDefault(false)
+            if (matches) verifiedPid = pid
+            return matches
+        }
+
+        private fun healthPid(): Int? {
             val connection = runCatching {
                 URL("http://127.0.0.1:$SERVER_PORT/healthz").openConnection(Proxy.NO_PROXY) as HttpURLConnection
-            }.getOrElse { return false }
+            }.getOrElse { return null }
             return try {
                 connection.connectTimeout = 1000
                 connection.readTimeout = 1000
                 connection.instanceFollowRedirects = false
-                if (connection.responseCode != 200) return false
+                if (connection.responseCode != 200) return null
                 connection.inputStream.use { input ->
-                    val marker = "WebScrcpy ready".toByteArray()
-                    val reply = ByteArray(marker.size)
-                    java.io.DataInputStream(input).readFully(reply)
-                    marker.contentEquals(reply) && input.read() == -1
+                    val reply = ByteArray(64)
+                    var size = 0
+                    while (size < reply.size) {
+                        val count = input.read(reply, size, reply.size - size)
+                        if (count < 0) break
+                        size += count
+                    }
+                    if (size == reply.size) return null
+                    parseHealthPid(String(reply, 0, size, Charsets.UTF_8))
                 }
             } catch (_: Exception) {
-                false
+                null
             } finally {
                 connection.disconnect()
             }
         }
 
         /** True when a webscrcpy process is alive (checked through su). */
-        private fun detectRunning(): Boolean {
+        private fun runningPids(): Set<Int> {
             val result = RootShell.run(listOf("pgrep", "-f", RootShell.PROCESS_PATTERN), timeoutSeconds = 20)
             check(!result.timedOut && (result.exitCode == 0 || result.exitCode == 1 && result.output.isBlank())) { "无法检测 WebScrcpy 进程: ${result.output.take(200)}" }
-            if (!result.ok) return false
-            return result.output.lineSequence().any { line -> line.isNotBlank() && line.all(Char::isDigit) }
+            if (!result.ok) return emptySet()
+            return result.output.lineSequence().mapNotNull { it.trim().toIntOrNull() }.toSet()
         }
     }
 }
