@@ -15,7 +15,9 @@ const browserID = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
 
 export function controlSocket() {
     const s = current;
-    return s?.player?.ready && s.canControl && s.socket.readyState === WebSocket.OPEN ? s.socket : null;
+    return s?.player?.ready && s.canControl && s.socket.readyState === WebSocket.OPEN
+        ? s.socket
+        : null;
 }
 
 export function sendControlMessage(data) {
@@ -56,7 +58,7 @@ function scheduleRetry() {
             retryTimer = null;
             start(false);
         },
-        Math.min(8000, 500 * Math.pow(2, Math.min(retryCount++, 4))),
+        Math.min(8000, 500 * 2 ** Math.min(retryCount++, 4)),
     );
 }
 function failSession(s, message, retry = true) {

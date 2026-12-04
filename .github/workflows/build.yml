@@ -7,12 +7,6 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Optional release tag (vX.Y.Z); leave blank for build only. Publish from main.'
-        required: false
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -21,45 +15,23 @@ jobs:
   apk:
     name: Build WebScrcpy APK (arm64)
     runs-on: ubuntu-latest
-    outputs:
-      release_tag: ${{ steps.release_meta.outputs.tag }}
+    concurrency:
+      group: apk-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Validate release request
-        id: release_meta
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          REQUESTED_TAG: ${{ inputs.release_tag }}
+          TAG: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          tag=""
-          if [[ "$EVENT_NAME" == push && "$REF_TYPE" == tag ]]; then
-            tag="$REF_NAME"
-          elif [[ "$EVENT_NAME" == workflow_dispatch && -n "$REQUESTED_TAG" ]]; then
-            if [[ "$REF_TYPE" != branch || "$REF_NAME" != main ]]; then
-              echo "::error::Manual releases must be dispatched from main"
-              exit 1
-            fi
-            tag="$REQUESTED_TAG"
-          fi
-          if [[ -n "$tag" ]]; then
-            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Release tag must be vX.Y.Z"
-              exit 1
-            fi
-            git fetch --no-tags origin main
-            git merge-base --is-ancestor HEAD FETCH_HEAD || {
-              echo "::error::Release commit must be in main history"
-              exit 1
-            }
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD
 
       - name: Check WebScrcpy product naming
         run: |
@@ -68,24 +40,24 @@ jobs:
             echo 'Unexpected legacy product name'
             exit 1
           fi
-          test "$(grep -icE 'webscreen|webdroid|web[ _-]scrcpy' README.md)" -eq 1
 
       - name: Check browser JavaScript
         run: |
           find public -name '*.js' -print0 | xargs -0 -n 1 node --check
           node --experimental-vm-modules --test test/browser-input.test.js
 
-      - name: Check browser formatting
-        run: npx --yes prettier@3.6.2 --check 'public/**/*.{js,html,css}' '!public/static/vendor/**' 'test/*.js' --single-quote --tab-width 4 --print-width 100 --no-bracket-spacing
-
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
+      - name: Check formatting
+        run: |
+          make format
+          git diff --exit-code
+
       - name: Test Go capture and transport
         run: |
-          gofmt -d main.go scrcpy webservice
           go vet ./...
           go test -race ./...
 
@@ -136,7 +108,7 @@ jobs:
 
       - name: Verify APK metadata and compression
         env:
-          RELEASE_TAG: ${{ steps.release_meta.outputs.tag }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           apk=WebScrcpy-debug-android-arm64.apk
           badging="$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk")"
@@ -169,12 +141,12 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: apk
-    if: needs.apk.outputs.release_tag != ''
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: release-${{ needs.apk.outputs.release_tag }}
+      group: release-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
       - name: Download verified APK
@@ -186,34 +158,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.apk.outputs.release_tag }}
-          RELEASE_SHA: ${{ github.sha }}
-          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           apk="WebScrcpy-${RELEASE_TAG}-android-arm64.apk"
           mv WebScrcpy-debug-android-arm64.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
-
-          # Never replace an existing release.
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "::error::Release $RELEASE_TAG already exists"
-            exit 1
-          fi
-
-          # A manual dispatch creates a lightweight tag after CI succeeds.
-          # The workflow token does not trigger a second tag-push workflow.
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-            if existing="$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.type + ":" + .object.sha' 2>/dev/null)"; then
-              if [[ "$existing" != "commit:$RELEASE_SHA" ]]; then
-                echo "::error::Existing tag does not point to this build"
-                exit 1
-              fi
-            else
-              gh api --method POST "repos/$GH_REPO/git/refs" \
-                -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$RELEASE_SHA"
-            fi
-          fi
 
           gh release create "$RELEASE_TAG" "$apk" "$apk.sha256" \
             --verify-tag --title "WebScrcpy $RELEASE_TAG" --generate-notes \

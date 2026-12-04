@@ -27,14 +27,14 @@ WebScrcpy is an independently maintained fork focused exclusively on rooted Andr
 
 ## Build
 
-Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34. A full Git clone is required for local development builds:
+Use GitHub Actions **Build APK**, or use Go, JDK 17 and Android SDK 34. For local development builds:
 
 ```sh
 make prepare-apk
 ./gradlew assembleDebug
 ```
 
-CI version codes use `1000000 + GITHUB_RUN_NUMBER`, independent of branch commit counts. Local builds default to Git history count; set `WEBSCRCPY_VERSION_CODE` explicitly when building a compatible update to a CI APK. CI builds retain the existing public test certificate; local private signing uses `WEBSCRCPY_KEYSTORE` and its password/alias environment variables. Do not distribute the public test certificate as a production key.
+CI version codes use `1000000 + GITHUB_RUN_NUMBER`, independent of branch commit counts. Local builds default to version code 1; set `WEBSCRCPY_VERSION_CODE` explicitly when building a compatible update to a CI APK. CI builds retain the existing public test certificate; local private signing uses `WEBSCRCPY_KEYSTORE` and its password/alias environment variables. Do not use the public test key for production distribution. Run `make format` to format Go and browser sources. Push a version tag from main to publish a release; manual workflow runs only build an APK.
 
 Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
 

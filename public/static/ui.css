@@ -231,7 +231,6 @@ button:disabled {
 }
 dialog {
     inline-size: min(var(--content-width), calc(100% - 2 * var(--gutter)));
-    max-block-size: 85vh;
     max-block-size: 85dvh;
     padding: 0;
     border: thin solid var(--outline);
@@ -267,7 +266,6 @@ dialog::backdrop {
 }
 .settings-panel {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     border-radius: 1rem;
     background: var(--field);
@@ -322,7 +320,6 @@ dialog::backdrop {
     background: var(--on-primary);
 }
 .unlock {
-    min-height: 100vh;
     min-height: 100dvh;
     display: grid;
     place-items: center;

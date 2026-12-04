@@ -10,33 +10,12 @@ const UHID_VOLUME_PRODUCT = 0x0003;
 const VOLUME_BIT_UP = 0x01;
 const VOLUME_BIT_DOWN = 0x02;
 
-// Consumer Control 报告描述符
+// Consumer Control report: increment, decrement, six padding bits.
+// prettier-ignore
 const VOLUME_REPORT_DESCRIPTOR = new Uint8Array([
-    0x05,
-    0x0c, // Usage Page (Consumer)
-    0x09,
-    0x01, // Usage (Consumer Control)
-    0xa1,
-    0x01, // Collection (Application)
-    0x15,
-    0x00, //   Logical Minimum (0)
-    0x25,
-    0x01, //   Logical Maximum (1)
-    0x75,
-    0x01, //   Report Size (1)
-    0x95,
-    0x02, //   Report Count (2)
-    0x09,
-    0xe9, //   Usage (Volume Increment)
-    0x09,
-    0xea, //   Usage (Volume Decrement)
-    0x81,
-    0x02, //   Input (Data,Var,Abs)
-    0x95,
-    0x06, //   Report Count (6)   ← 补齐到 1 字节
-    0x81,
-    0x01, //   Input (Const,Array,Abs)
-    0xc0, // End Collection
+    0x05, 0x0c, 0x09, 0x01, 0xa1, 0x01, 0x15, 0x00, 0x25, 0x01,
+    0x75, 0x01, 0x95, 0x02, 0x09, 0xe9, 0x09, 0xea, 0x81, 0x02,
+    0x95, 0x06, 0x81, 0x01, 0xc0,
 ]);
 
 // Queue only key timing; device creation is owned by the active stream.

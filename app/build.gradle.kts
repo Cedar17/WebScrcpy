@@ -3,30 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// CI supplies a globally increasing build number; local development uses full Git history.
-fun buildVersionCode(): Int {
-    System.getenv("WEBSCRCPY_VERSION_CODE")?.let { value ->
-        return value.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
-            ?: error("Invalid WEBSCRCPY_VERSION_CODE")
-    }
-    return try {
-        val shallow = ProcessBuilder("git", "rev-parse", "--is-shallow-repository")
-            .directory(project.rootDir).start()
-        val shallowOutput = shallow.inputStream.bufferedReader().readText().trim()
-        check(shallow.waitFor() == 0 && shallowOutput == "false") { "Full Git history required for versionCode" }
-        val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
-            .directory(project.rootDir)
-            .redirectErrorStream(true)
-            .start()
-        val text = proc.inputStream.bufferedReader().readText().trim()
-        proc.waitFor()
-        check(proc.exitValue() == 0) { "git rev-list failed" }
-        text.toIntOrNull()?.takeIf { it > 0 } ?: error("Invalid Git version code")
-    } catch (e: Exception) {
-        throw GradleException("Cannot derive versionCode from Git history", e)
-    }
-}
-
 // Optional distribution signing (a fixed keystore passed by CI through the
 // environment, so consecutive builds can update each other). Without it the
 // regular debug signature is used.
@@ -43,7 +19,7 @@ android {
         applicationId = "io.github.cedar17.webscrcpy"
         minSdk = 26
         targetSdk = 34
-        versionCode = buildVersionCode()
+        versionCode = providers.environmentVariable("WEBSCRCPY_VERSION_CODE").orElse("1").get().toInt()
         versionName = "1.5.0"
         ndk {
             abiFilters += "arm64-v8a"

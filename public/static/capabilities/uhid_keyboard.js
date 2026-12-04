@@ -14,8 +14,8 @@ let physicalModifiers = 0;
 let virtualModifiers = 0;
 
 // Standard 8-byte boot keyboard report, including LED output.
+// prettier-ignore
 const KEYBOARD_REPORT_DESCRIPTOR = new Uint8Array([
-    // prettier-ignore
     0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x05, 0x07, 0x19, 0xe0, 0x29, 0xe7,
     0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
     0x95, 0x01, 0x75, 0x08, 0x81, 0x01, 0x95, 0x05, 0x75, 0x01,
@@ -35,10 +35,13 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const digits = [...'1234567890'];
 mapKeys(0x04, letters.map((letter) => 'Key' + letter));
 mapKeys(0x1e, digits.map((digit) => 'Digit' + digit));
-mapKeys(0x28, 'Enter Escape Backspace Tab Space Minus Equal BracketLeft BracketRight Backslash'.split(' '));
+mapKeys(0x28, 'Enter Escape Backspace Tab Space Minus Equal'.split(' '));
+mapKeys(0x2f, 'BracketLeft BracketRight Backslash'.split(' '));
 mapKeys(0x33, 'Semicolon Quote Backquote Comma Period Slash CapsLock'.split(' '));
 mapKeys(0x3a, Array.from({length: 12}, (_, i) => 'F' + (i + 1)));
-mapKeys(0x46, 'PrintScreen ScrollLock Pause Insert Home PageUp Delete End PageDown ArrowRight ArrowLeft ArrowDown ArrowUp NumLock NumpadDivide NumpadMultiply NumpadSubtract NumpadAdd NumpadEnter'.split(' '));
+mapKeys(0x46, 'PrintScreen ScrollLock Pause Insert Home PageUp Delete End PageDown'.split(' '));
+mapKeys(0x4f, 'ArrowRight ArrowLeft ArrowDown ArrowUp NumLock'.split(' '));
+mapKeys(0x54, 'NumpadDivide NumpadMultiply NumpadSubtract NumpadAdd NumpadEnter'.split(' '));
 mapKeys(0x59, digits.map((digit) => 'Numpad' + digit));
 KEY_MAP.NumpadDecimal = 0x63;
 
