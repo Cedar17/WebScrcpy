@@ -33,12 +33,10 @@
             style="@style/Card">
 
             <TextView
-                style="@style/CardLabel"
-                android:text="@string/label_root" />
-
-            <TextView
                 android:id="@+id/rootStatus"
                 style="@style/CardValue"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/checking_root" />
         </LinearLayout>
 
@@ -48,12 +46,10 @@
             android:layout_marginTop="12dp">
 
             <TextView
-                style="@style/CardLabel"
-                android:text="@string/label_server" />
-
-            <TextView
                 android:id="@+id/serverStatus"
                 style="@style/CardValue"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/server_stopped" />
 
             <TextView
@@ -92,7 +88,7 @@
                 android:layout_height="wrap_content"
                 android:importantForAutofill="no"
                 android:hint="@string/pin_hint"
-                android:inputType="numberPassword"
+                android:inputType="number"
                 android:maxLength="6"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary" />

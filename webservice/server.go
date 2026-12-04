@@ -45,8 +45,12 @@ func newServer(staticFS fs.FS, pin, palette string, backlight backlightState) *S
 			http.ServeFileFS(w, r, staticFS, name)
 		}
 	}
-	mux.HandleFunc("GET /unlock", page("unlock.html"))
-	mux.HandleFunc("POST /api/unlock", srv.handleUnlock)
+	if pin == "" {
+		mux.Handle("GET /unlock", http.RedirectHandler("/", http.StatusSeeOther))
+	} else {
+		mux.HandleFunc("GET /unlock", page("unlock.html"))
+		mux.HandleFunc("POST /api/unlock", srv.handleUnlock)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "WebScrcpy ready %d", os.Getpid())
 	})

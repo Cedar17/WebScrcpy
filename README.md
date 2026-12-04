@@ -8,7 +8,7 @@
 
 1. Download the Android arm64 APK from [Releases](https://github.com/Cedar17/WebScrcpy/releases) or the Build APK Actions artifact for development builds.
 2. Install on a rooted Android 8+ device and grant root.
-3. Configure a six-digit PIN, start the service and open the displayed HTTP URL (default port 8079) in your browser.
+3. Optionally set a six-digit PIN. Start the service and open the displayed HTTP URL (default port 8079) in your browser.
 4. Start streaming from the local device page. H.264 is recommended; H.265 and Opus audio depend on browser and device support.
 
 ## Architecture
@@ -36,17 +36,17 @@ make prepare-apk
 
 CI version codes use `1000000 + GITHUB_RUN_NUMBER`, independent of branch commit counts. Local builds default to version code 1; set `WEBSCRCPY_VERSION_CODE` explicitly when building a compatible update to a CI APK. CI builds retain the existing public test certificate; local private signing uses `WEBSCRCPY_KEYSTORE` and its password/alias environment variables. Do not use the public test key for production distribution. Run `make format` to format Go and browser sources. Push a version tag from main to publish a release; manual workflow runs only build an APK.
 
-Version 1.5 uses the Android application ID `io.github.cedar17.webscrcpy`. Stop WebScrcpy before updating. When migrating from v1.4, uninstall it before installing v1.5. Grant root to the new app and configure your PIN and boot setting again. See [CHANGELOG](CHANGELOG.md).
+Stop WebScrcpy before updating. CI-signed v1.5 installations can update directly to v1.6 and keep their settings. To upgrade from v1.4, uninstall it first, install the APK with application ID `io.github.cedar17.webscrcpy`, then grant root and configure startup options. See [CHANGELOG](CHANGELOG.md).
 
 The Go gateway uses one concrete `scrcpy` session package and one HTTP/WebSocket service; video dimensions come from the browser decoder. Capture settings use one native HTML form backed by typed server defaults; video bitrate is entered in kbps (4000 = 4 Mbps). Older development builds' string bitrate values are not migrated.
 
 Video playback uses [JMuxer 2.1.4](https://github.com/samirkumardas/jmuxer) with the [local SourceBuffer queue-drain fix](https://github.com/Cedar17/WebScrcpy/commit/ecfcb06a5b6bb430d14ef4fde235c2f87cd65f0a); audio uses Opus/WebM. Video uses capture PTS; the audio/video latency option matches live-buffer delay, not sample-accurate PTS synchronization.
 
-All browser pages share the Android service's dark theme, using the actual system dynamic colors (Android 12+) resolved when the service starts. Restart the service after changing the system palette. The browser UI supports English and Chinese. No frontend build is required. A WebSocket upgrade is allowed for an unauthenticated browser only to deliver the PIN-required close code; it never reserves capture or accepts control packets.
+All browser pages share the Android service's dark theme, using the actual system dynamic colors (Android 12+) resolved when the service starts. Restart the service after changing the system palette. The browser UI supports English and Chinese. No frontend build is required. When a PIN is set, an unauthenticated WebSocket receives the PIN-required close code before capture starts.
 
 ## Security and compatibility
 
-HTTP/WS is unencrypted. A six-digit PIN is required, with unlimited retries and no rate limiting. Authentication lasts two hours for new requests and reconnects; established streams can continue. Use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
+HTTP/WS is unencrypted. With PIN left blank, anyone who can reach the service can view and control the device. When a PIN is set, retries are unlimited and authentication lasts two hours for new requests and reconnects. Established streams can continue. Use a trusted private network or secure VPN; never expose this root service directly to the Internet. The APK serves all browser assets locally. The public CI test signing key is not suitable for production distribution; a privately signed release requires uninstalling test-signed APKs first.
 
 ## Credits and license
 

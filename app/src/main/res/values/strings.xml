@@ -3,24 +3,22 @@
     <string name="app_name">WebScrcpy</string>
     <string name="subtitle">通过浏览器投屏并控制本机</string>
 
-    <string name="label_root">Root 权限</string>
-    <string name="checking_root">正在检查 Root 权限…</string>
-    <string name="root_granted">● 已获得 Root</string>
-    <string name="need_root">需要 Root 权限才能运行 WebScrcpy</string>
+    <string name="checking_root">Root 权限：正在检查…</string>
+    <string name="root_granted">Root 权限：已授权</string>
+    <string name="need_root">Root 权限：未授权</string>
 
-    <string name="label_server">服务状态</string>
-    <string name="server_starting">● 正在启动…</string>
-    <string name="server_stopping">● 正在停止…</string>
-    <string name="server_running">● 运行中</string>
-    <string name="server_stopped">● 已停止</string>
-    <string name="server_error">● 服务异常：%1$s</string>
+    <string name="server_starting">服务状态：正在启动…</string>
+    <string name="server_stopping">服务状态：正在停止…</string>
+    <string name="server_running">服务状态：运行中</string>
+    <string name="server_stopped">服务状态：已停止</string>
+    <string name="server_error">服务状态：%1$s</string>
 
     <string name="label_address">访问地址（点击复制）</string>
     <string name="copied">已复制：%1$s</string>
 
-    <string name="label_pin">PIN（6 位数字）</string>
-    <string name="pin_hint">输入 6 位数字，启动时生效</string>
-    <string name="invalid_pin">PIN 必须是 6 位数字</string>
+    <string name="label_pin">PIN（可选）</string>
+    <string name="pin_hint">留空可直接访问，或输入 6 位数字</string>
+    <string name="invalid_pin">请输入 6 位数字，或留空</string>
     <string name="label_autostart">开机自动启动</string>
 
     <string name="action_start">启动 WebScrcpy</string>

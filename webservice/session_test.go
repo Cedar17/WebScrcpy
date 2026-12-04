@@ -81,7 +81,7 @@ func TestTakeoverCancelsThePreviousReservationImmediately(t *testing.T) {
 }
 
 func TestScreenRequiresPINOverTheWebSocket(t *testing.T) {
-	wm := &Server{sessions: map[string]time.Time{"valid": time.Now().Add(time.Minute)}}
+	wm := &Server{pin: "012345", sessions: map[string]time.Time{"valid": time.Now().Add(time.Minute)}}
 	server := httptest.NewServer(http.HandlerFunc(wm.handleStream))
 	defer server.Close()
 	url := "ws" + strings.TrimPrefix(server.URL, "http")
