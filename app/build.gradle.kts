@@ -48,9 +48,9 @@ android {
         if (keystore != null) {
             create("distribution") {
                 storeFile = keystore
-                storePassword = System.getenv("WEBSCRCPY_KEYSTORE_PASSWORD") ?: "webscreen"
-                keyAlias = System.getenv("WEBSCRCPY_KEY_ALIAS") ?: "webscreen"
-                keyPassword = System.getenv("WEBSCRCPY_KEY_PASSWORD") ?: "webscreen"
+                storePassword = System.getenv("WEBSCRCPY_KEYSTORE_PASSWORD") ?: "webscrcpy"
+                keyAlias = System.getenv("WEBSCRCPY_KEY_ALIAS") ?: "webscrcpy"
+                keyPassword = System.getenv("WEBSCRCPY_KEY_PASSWORD") ?: "webscrcpy"
                 storeType = "PKCS12"
             }
         }

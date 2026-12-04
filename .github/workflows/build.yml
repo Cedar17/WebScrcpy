@@ -100,7 +100,7 @@ jobs:
       - name: Restore signing keystore
         run: |
           base64 -d ci/signing/webscrcpy.p12.b64 > "$RUNNER_TEMP/webscrcpy.p12"
-          keytool -list -keystore "$RUNNER_TEMP/webscrcpy.p12" -storetype PKCS12 -storepass webscreen > /dev/null
+          keytool -list -keystore "$RUNNER_TEMP/webscrcpy.p12" -storetype PKCS12 -storepass webscrcpy -alias webscrcpy > /dev/null
 
       - name: Test and package WebScrcpy
         env:
@@ -129,7 +129,8 @@ jobs:
               if lib.compress_type != zipfile.ZIP_DEFLATED:
                   raise SystemExit("WebScrcpy server binary must be compressed inside the APK")
           EOF
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-cert.txt"
+          grep -Fi "3addc9e5d6be37dcd5c10fee3f3131add98aeba0b9ea1d2391a7b567f9a5885f" "$RUNNER_TEMP/apk-cert.txt"
           echo "APK bytes: $(stat -c%s "$apk")" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload WebScrcpy APK
