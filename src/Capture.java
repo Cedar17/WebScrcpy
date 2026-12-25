@@ -68,7 +68,11 @@ final class Capture {
         LocalSocket video = accept(server);
         LocalSocket audio = "1".equals(params.get("audio")) ? accept(server) : null;
         LocalSocket input = "1".equals(params.get("control")) ? accept(server) : null;
-        server.close();
+        synchronized (this) {
+            server.close();
+            listener = null;
+            if (closed) throw new IOException("closed");
+        }
         if (input != null) control = input.getOutputStream();
         pump(video,1,sink,lost);
         if (audio != null) pump(audio,2,sink,lost);
@@ -164,7 +168,12 @@ final class Capture {
     synchronized void close() {
         if (closed) return;
         closed = true;
-        if (listener != null) try { listener.close(); } catch (IOException ignored) {}
+        if (listener != null) {
+            // Unblock accept even if the child exited before connecting every channel.
+            try { android.system.Os.shutdown(listener.getFileDescriptor(),android.system.OsConstants.SHUT_RDWR); }
+            catch (android.system.ErrnoException ignored) {}
+            try { listener.close(); } catch (IOException ignored) {}
+        }
         for (LocalSocket socket : channels) {
             try { socket.shutdownInput(); } catch (IOException ignored) {}
             try { socket.close(); } catch (IOException ignored) {}

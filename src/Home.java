@@ -19,7 +19,7 @@ public final class Home extends Activity {
     private Button action;
     private int[] colors;
     private String ip;
-    private boolean granted;
+    private Boolean granted;
 
     static int[] palette(Context c) {
         if (Build.VERSION.SDK_INT < 31)
@@ -127,6 +127,7 @@ public final class Home extends Activity {
     @Override protected void onStart() {
         super.onStart();
         Host.change = this::render;
+        ip = localAddress();
         render();
         new Thread(() -> {
             boolean ok = false;
@@ -136,19 +137,18 @@ public final class Home extends Activity {
                 p.waitFor();
             } catch (Exception e) { Host.log(e.toString()); }
             boolean result = ok;
-            String url = localAddress();
-            runOnUiThread(() -> { granted = result; ip = url; render(); });
+            runOnUiThread(() -> { granted = result; render(); });
         }).start();
     }
 
     @Override protected void onStop() { Host.change = null; super.onStop(); }
 
     private void render() {
-        root.setText("Root 权限：" + (granted ? "已授权" : "待授权"));
+        root.setText("Root 权限：" + (granted == null ? "检查中" : granted ? "已授权" : "未授权"));
         state.setText("服务状态：" + (Host.running ? "运行中" : "已停止"));
         address.setText(ip == null ? "http://<手机 IP>:8079" : ip);
         pin.setEnabled(!Host.running);
-        action.setEnabled(granted || Host.running);
+        action.setEnabled(Boolean.TRUE.equals(granted) || Host.running);
         action.setAlpha(action.isEnabled() ? 1f : .55f);
         action.setText(Host.running ? "停止 WebScrcpy" : "启动 WebScrcpy");
         logs.setText(Host.history.isEmpty() ? "暂无输出" : TextUtils.join("\n",Host.history));

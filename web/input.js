@@ -20,7 +20,11 @@ function controls(send, enabled, leave, reconnect) {
         if (document.fullscreenElement) document.exitFullscreen();
         else document.documentElement.requestFullscreen?.();
     });
-    listen(video,'pointerdown',() => document.querySelector('audio').play().catch(() => {}));
+    if (!send) return;
+    listen(video,'pointerdown',() => {
+        const sound = document.querySelector('audio');
+        if (sound.src && sound.paused) sound.play().catch(() => {});
+    });
     if (!enabled) return () => events.abort();
 
     const emit = (...data) => send(Uint8Array.from(data));
@@ -88,11 +92,11 @@ function controls(send, enabled, leave, reconnect) {
         mouse = toggle(2,'05010902a1010901a1000509190129031500250195037501810295017505810305010930093109381581257f750895038106c0c0',pointer);
     });
     const keys = {
-        Enter:[40,66], Escape:[41,4], Backspace:[42,67], Tab:[43,61], Space:[44,62],
+        Enter:[40,66], Escape:[41,111], Backspace:[42,67], Tab:[43,61], Space:[44,62],
         Minus:[45,69], Equal:[46,70], BracketLeft:[47,71], BracketRight:[48,72],
         Backslash:[49,73], Semicolon:[51,74], Quote:[52,75], Backquote:[53,68],
         Comma:[54,55], Period:[55,56], Slash:[56,76], CapsLock:[57,115],
-        Insert:[73,124], Home:[74,122], PageUp:[75,92], Delete:[76,112], End:[77,123],
+        Insert:[73,124], Home:[74,3], PageUp:[75,92], Delete:[76,112], End:[77,123],
         PageDown:[78,93], ArrowRight:[79,22], ArrowLeft:[80,21], ArrowDown:[81,20], ArrowUp:[82,19],
         ControlLeft:[224,113],ShiftLeft:[225,59],AltLeft:[226,57],MetaLeft:[227,117],
         ControlRight:[228,114],ShiftRight:[229,60],AltRight:[230,58],MetaRight:[231,118]
@@ -151,6 +155,11 @@ function controls(send, enabled, leave, reconnect) {
             else touches.delete(e.pointerId);
         });
     }
+    listen(video,'lostpointercapture',e => {
+        const point = touches.get(e.pointerId);
+        if (point) touch(1,e.pointerId,point);
+        touches.delete(e.pointerId);
+    });
     listen(video,'contextmenu',e => e.preventDefault());
     listen(video,'wheel',e => {
         e.preventDefault();

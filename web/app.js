@@ -104,11 +104,13 @@ function dispose() {
     clearTimeout(old.deadline);
     clearInterval(old.ping);
     old.release?.();
+    $('aside').replaceChildren();
     old.ws.close();
     old.playback.stop();
 }
 function leave() {
     dispose();
+    $('aside').replaceChildren();
     $('#stage').hidden = true;
     $('#home').hidden = false;
     if (document.fullscreenElement) document.exitFullscreen();
@@ -144,13 +146,18 @@ function start(retry=false, fallback=false) {
     try { current.playback = player(options,failed); }
     catch { current.playback = {stop(){}}; failed(); return; }
     current.deadline = setTimeout(failed,18000);
-    $('video').onloadeddata = () => { clearTimeout(current.deadline); failures = 0; };
+    $('video').onloadeddata = () => {
+        clearTimeout(current.deadline);
+        failures = 0;
+        if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
+    };
     $('video').onerror = failed;
     let active = false;
     current.release = controls(data => {
         if (active && ws.readyState === WebSocket.OPEN) ws.send(data);
     },options.control,leave,() => start());
     ws.onopen = () => {
+        if (current !== session) return;
         current.ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); },10000);
     };
     ws.onmessage = event => {
@@ -165,13 +172,14 @@ function start(retry=false, fallback=false) {
     };
     ws.onclose = event => {
         if (current !== session) return;
-        if (['busy','replaced'].includes(event.reason)) {
-            dispose();
+        const displaced = ['busy','replaced'].includes(event.reason);
+        if (!displaced && (['failed','timeout'].includes(event.reason) || ++failures > 4)) return failed();
+        dispose();
+        controls(null,false,leave,() => start());
+        if (displaced) {
             notice(t('其他浏览器已接管，点击重连可接管','Another browser took over. Reconnect manually.'),0);
             return;
         }
-        if (['failed','timeout'].includes(event.reason) || ++failures > 4) return failed();
-        dispose();
         notice(t('连接中断，正在重连…','Reconnecting…'));
         retryTimer = setTimeout(async () => {
             try {

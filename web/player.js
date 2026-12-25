@@ -111,7 +111,7 @@ function player(options, failed) {
         for (const node of voice ? [video,audio] : [video]) {
             const delta = lag(node) - delay;
             if (delta > .16 && !node.seeking) node.currentTime += delta;
-            node.playbackRate = delta > .05 ? 1.06 : 1;
+            node.playbackRate = delta > .05 ? 1.06 : options.sync && delta < -.04 ? .96 : 1;
         }
     }, 40);
     return {

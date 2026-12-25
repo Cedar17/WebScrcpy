@@ -8,7 +8,8 @@ ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 apk=WebScrcpy-2.0.0-arm64.apk
 mkdir -p out
 cd out
-rm -rf classes assets lib
+rm -rf classes assets lib tests
+rm -f classes*.dex
 mkdir -p classes assets lib/arm64-v8a
 fetch() {
     test -s "$1" || curl -fsSL --retry 3 "$2" -o "$1"
@@ -29,7 +30,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk" -d tests ../test/Protocol.java
 java -ea -cp "tests:classes:$sdk" io.github.cedar17.webscrcpy.Protocol
-d8 --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes -name '*.class')
+d8 --release --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes -name '*.class')
 unzip -p ../vendor/scrcpy-server-v5.0.1 classes.dex > classes2.dex
 aapt package -f -M ../AndroidManifest.xml -S ../res -A assets -I "$sdk" \
     --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
@@ -41,5 +42,6 @@ cd ..
 apksigner verify --print-certs "$apk" | tee out/cert
 grep -q 3addc9e5d6be37dcd5c10fee3f3131add98aeba0b9ea1d2391a7b567f9a5885f out/cert
 aapt dump badging "$apk" > out/badging
+grep "^package: name='io.github.cedar17.webscrcpy'.*versionName='2.0.0'" out/badging
 grep "^native-code: 'arm64-v8a'$" out/badging
 sha256sum "$apk"
