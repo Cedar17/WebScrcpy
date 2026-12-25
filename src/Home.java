@@ -69,6 +69,12 @@ public final class Home extends Activity {
         return text;
     }
 
+    private void feedback(View view) {
+        view.setFocusable(true);
+        view.setForeground(new RippleDrawable(ColorStateList.valueOf((colors[2] & 0xffffff) | 0x30000000),
+            null,shape(0xffffffff,16)));
+    }
+
     private ColorStateList checked(int on, int off) {
         return new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{on,off});
     }
@@ -111,6 +117,7 @@ public final class Home extends Activity {
         address.setSingleLine();
         address.setAutoSizeTextTypeUniformWithConfiguration(12,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         address.setTextColor(colors[2]);
+        feedback(address);
         address.setOnClickListener(v -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WebScrcpy",address.getText()));
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(this,"已复制",Toast.LENGTH_SHORT).show();
@@ -150,7 +157,7 @@ public final class Home extends Activity {
         action.setTextColor(colors[4]);
         action.setMinHeight(dp(54));
         action.setTextSize(17);
-        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000),shape(colors[2],32),null));
+        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000),shape(colors[2],32),shape(0xffffffff,32)));
         add(page,action);
         action.setOnClickListener(v -> {
             Intent host = new Intent(this,Host.class);
@@ -164,6 +171,7 @@ public final class Home extends Activity {
         details = label(page,"",15);
         details.setGravity(Gravity.CENTER);
         details.setMinHeight(dp(56));
+        feedback(details);
         details.setOnClickListener(v -> { Host.showLogs = !Host.showLogs; render(); });
         logs = label(page,"",13);
         logs.setTextIsSelectable(true);
@@ -171,12 +179,14 @@ public final class Home extends Activity {
         clear.setMinHeight(dp(48));
         clear.setGravity(Gravity.CENTER);
         clear.setTextColor(colors[2]);
+        feedback(clear);
         clear.setOnClickListener(v -> { Host.history.clear(); render(); });
 
         page.addView(new Space(this),new LinearLayout.LayoutParams(0,0,1));
         TextView footer = label(page,getString(R.string.version) + "  ·  GitHub ↗",13);
         footer.setMinHeight(dp(48));
         footer.setGravity(Gravity.CENTER);
+        feedback(footer);
         footer.setOnClickListener(v -> {
             Uri repo = Uri.parse("https://github.com/Cedar17/WebScrcpy");
             try { startActivity(new Intent(Intent.ACTION_VIEW,repo)); }

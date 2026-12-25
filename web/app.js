@@ -5,6 +5,23 @@ const zh = navigator.language.startsWith('zh');
 const t = (cn,en) => zh ? cn : en;
 document.documentElement.lang = t('zh','en');
 if (!zh) for (const el of document.querySelectorAll('[data-en]')) el.textContent = el.dataset.en;
+// Some touch browsers defer :active until the tap ends. Never intercept the click.
+let pressed;
+function releasePress() {
+    pressed?.classList.remove('pressed');
+    pressed = null;
+}
+document.addEventListener('pointerdown',e => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    releasePress();
+    const target = e.target.closest('button,summary,input,select,label');
+    pressed = target?.control || target;
+    pressed?.classList.add('pressed');
+});
+for (const type of ['pointerup','pointercancel','lostpointercapture'])
+    document.addEventListener(type,e => { if (e.isPrimary) releasePress(); },true);
+window.addEventListener('blur',releasePress);
+
 let toast;
 function notice(message, ms=3200) {
     clearTimeout(toast);
@@ -100,8 +117,8 @@ async function enter(key) {
     finally { checking = false; digits = ''; dots(); }
 }
 dots();
-for (const digit of '123456789 0⌫') {
-    const button = document.createElement(digit === ' ' ? 'div' : 'button');
+for (const digit of '1234567890⌫') {
+    const button = document.createElement('button');
     if (digit === '⌫') {
         button.setAttribute('aria-label',t('删除','Delete'));
         button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5H21V19H9L2 12ZM11 9L17 15M17 9L11 15"/></svg>';
