@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           bash build.sh
       - uses: actions/upload-artifact@v4
         with:

@@ -27,6 +27,8 @@ for f in ../web/*.js; do node --check "$f"; done
     -Wall -Werror -Os -s -Wl,-z,max-page-size=16384 ../src/launch.c -o lib/arm64-v8a/liblaunch.so
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java
+java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk" -d tests ../test/Protocol.java
+java -ea -cp "tests:classes:$sdk" io.github.cedar17.webscrcpy.Protocol
 d8 --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes -name '*.class')
 unzip -p ../vendor/scrcpy-server-v5.0.1 classes.dex > classes2.dex
 aapt package -f -M ../AndroidManifest.xml -S ../res -A assets -I "$sdk" \

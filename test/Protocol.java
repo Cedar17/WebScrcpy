@@ -1,0 +1,50 @@
+package io.github.cedar17.webscrcpy;
+
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.util.*;
+
+public class Protocol {
+    private static DataInputStream stream(ByteBuffer data) {
+        return new DataInputStream(new ByteArrayInputStream(data.array(),0,data.position()));
+    }
+
+    public static void main(String[] args) throws Exception {
+        Map<String,String> p = new HashMap<>();
+        assert Capture.options(p).contains("video_bit_rate=4000000");
+        p.put("new_display","");
+        assert Capture.options(p).contains("new_display=");
+        p.put("video_encoder","bad input");
+        try { Capture.options(p); throw new AssertionError(); }
+        catch (IllegalArgumentException expected) {}
+        assert Capture.valid(new byte[]{10,1});
+        assert !Capture.valid(new byte[]{10,1,0});
+        assert !Capture.valid(new byte[]{12,0,1,1,0,0,0,-1,0,0});
+        assert Capture.valid(new byte[]{13,0,3,0,1,1});
+        assert !Capture.valid(new byte[]{13,0,3,0,2,1});
+        byte[] clip = ByteBuffer.allocate(15).put(0,(byte)9).putInt(10,1).array();
+        assert Capture.valid(clip);
+        assert !Capture.valid(Arrays.copyOf(clip,14));
+
+        List<byte[]> out = new ArrayList<>();
+        ByteBuffer video = ByteBuffer.allocate(80).putInt(0x68323634)
+            .putInt(Integer.MIN_VALUE).putInt(1080).putInt(1920)
+            .putLong(1L << 62).putInt(1).put((byte)7)
+            .putLong((1L << 61) + 123456).putInt(1).put((byte)8);
+        try { Capture.media(stream(video),1,out::add); }
+        catch (EOFException expected) {}
+        assert out.size() == 3;
+        assert ByteBuffer.wrap(out.get(0)).getInt(1) == 1080;
+        assert out.get(1)[1] == 64 && out.get(1)[9] == 7;
+        assert out.get(2)[1] == 32 && ByteBuffer.wrap(out.get(2)).getInt(5) == 123456;
+        Capture.media(stream(ByteBuffer.allocate(4).putInt(0)),2,out::add);
+        assert out.get(3)[0] == 4;
+        ByteBuffer device = ByteBuffer.allocate(30).put((byte)1).putLong(2)
+            .put((byte)2).putShort((short)1).putShort((short)0)
+            .put((byte)0).putInt(2).putShort((short)42);
+        try { Capture.device(stream(device),out::add); }
+        catch (EOFException expected) {}
+        assert Arrays.equals(out.get(4),new byte[]{3,0,42});
+        System.out.println("Protocol tests passed");
+    }
+}
