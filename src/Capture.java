@@ -36,7 +36,9 @@ final class Capture {
         for (String key : Arrays.asList("video_encoder","video_codec_options","new_display")) {
             String value = p.get(key);
             if (value == null || (value.isEmpty() && !key.equals("new_display"))) continue;
-            if (!value.matches("[a-zA-Z0-9_.:=,+/@-]{0,512}")) throw new IllegalArgumentException(key);
+            if (value.length() > 512 || !value.matches(key.equals("new_display")
+                    ? "([0-9]+x[0-9]+)?(/[0-9]+)?" : "[a-zA-Z0-9_.:=,+/@-]+"))
+                throw new IllegalArgumentException(key);
             args.add(key + "=" + value);
         }
         return args;
@@ -44,11 +46,11 @@ final class Capture {
 
     private static String quoted(String value) { return "'" + value.replace("'","'\\''") + "'"; }
 
-    void open(Map<String,String> params, Sink sink, Runnable lost) throws IOException {
+    void open(List<String> args, Sink sink, Runnable lost) throws IOException {
         String id = String.format(Locale.ROOT,"%08x",new SecureRandom().nextInt() & Integer.MAX_VALUE);
         String command = "exec " + quoted(context.getApplicationInfo().nativeLibraryDir + "/liblaunch.so")
             + " " + quoted(context.getPackageCodePath()) + " / com.genymobile.scrcpy.Server 5.0.1 scid=" + id
-            + " " + String.join(" ",options(params));
+            + " " + String.join(" ",args);
         Process child;
         LocalServerSocket server;
         synchronized (this) {
@@ -66,8 +68,8 @@ final class Capture {
         },"scrcpy").start();
 
         LocalSocket video = accept(server);
-        LocalSocket audio = "1".equals(params.get("audio")) ? accept(server) : null;
-        LocalSocket input = "1".equals(params.get("control")) ? accept(server) : null;
+        LocalSocket audio = args.contains("audio=true") ? accept(server) : null;
+        LocalSocket input = args.contains("control=true") ? accept(server) : null;
         synchronized (this) {
             server.close();
             listener = null;
@@ -97,7 +99,11 @@ final class Capture {
                 if (kind == 3) device(in,sink);
                 else media(in,kind,sink);
             } catch (IOException e) {
-                if (!closed && kind != 2) lost.run();
+                if (closed) return;
+                if (kind == 2) {
+                    try { sink.send(new byte[]{4}); return; } catch (IOException ignored) {}
+                }
+                lost.run();
             }
         },"channel-" + kind).start();
     }
@@ -165,8 +171,8 @@ final class Capture {
         if (control != null && !closed && valid(packet)) control.write(packet);
     }
 
-    synchronized void close() {
-        if (closed) return;
+    synchronized boolean close() {
+        if (closed) return false;
         closed = true;
         if (listener != null) {
             // Unblock accept even if the child exited before connecting every channel.
@@ -179,5 +185,6 @@ final class Capture {
             try { socket.close(); } catch (IOException ignored) {}
         }
         if (process != null) process.destroy();
+        return true;
     }
 }

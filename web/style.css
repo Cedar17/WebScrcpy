@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  --bg:#101619; --card:#1e282c; --accent:#99e0cf; --fg:#edf6f6; --ink:#0e3936;
+  --bg:var(--theme-bg,#101619); --card:var(--theme-card,#1e282c); --accent:var(--theme-accent,#99e0cf); --fg:var(--theme-fg,#edf6f6); --ink:var(--theme-ink,#0e3936);
   --soft:color-mix(in srgb,var(--accent) 12%,var(--card));
   font: 1rem/1.45 system-ui,sans-serif;
 }
@@ -42,5 +42,5 @@ aside button {display:grid;place-items:center;flex:none;width:2.5rem;height:2.5r
 aside svg {width:1.18em;height:1.18em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #message {position:fixed;inset:auto 50% 8% auto;transform:translateX(50%);width:max-content;max-width:80vw;background:var(--fg);color:var(--bg);padding:.7em 1.25em;border-radius:1.5em;pointer-events:none;z-index:2}
 @media(prefers-color-scheme:light) {
-  :root.locked {color-scheme:light;--bg:#f2f5f5;--card:white;--fg:#192427;--accent:var(--dark);--ink:#e5f5f4}
+  :root.locked {color-scheme:light;--bg:#f2f5f5;--card:white;--fg:#192427;--accent:var(--theme-ink,#103535);--ink:#e5f5f4}
 }

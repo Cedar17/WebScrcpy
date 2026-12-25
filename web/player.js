@@ -26,22 +26,25 @@ function opusHeader(head) {
     return bytes(webm, hex('1853806701ffffffffffffff'), info, element('1654ae6b', track));
 }
 
-function sound(node) {
+function sound(node, mute) {
     const source = new MediaSource();
     const url = URL.createObjectURL(source);
     const queue = [];
     let buffer, origin;
     function drain() {
-        if (!buffer || buffer.updating || !queue.length) return;
-        if (buffer.buffered.length && node.currentTime - buffer.buffered.start(0) > 25)
-            buffer.remove(0, node.currentTime - 5);
-        else buffer.appendBuffer(queue.shift());
+        if (source.readyState !== 'open' || !queue.length || buffer?.updating) return;
+        try {
+            if (!buffer) {
+                buffer = source.addSourceBuffer(opusMime);
+                buffer.onupdateend = drain;
+                buffer.onerror = mute;
+            }
+            if (buffer.buffered.length && node.currentTime - buffer.buffered.start(0) > 25)
+                buffer.remove(0, node.currentTime - 5);
+            else buffer.appendBuffer(queue.shift());
+        } catch { mute(); }
     }
-    source.onsourceopen = () => {
-        buffer = source.addSourceBuffer(opusMime);
-        buffer.onupdateend = drain;
-        drain();
-    };
+    source.onsourceopen = drain;
     node.src = url;
     node.play().catch(() => {});
     return {
@@ -59,7 +62,7 @@ function sound(node) {
         },
         stop() {
             source.onsourceopen = null;
-            if (buffer) buffer.onupdateend = null;
+            if (buffer) buffer.onupdateend = buffer.onerror = null;
             buffer = null;
             URL.revokeObjectURL(url);
             node.removeAttribute('src');
@@ -69,22 +72,20 @@ function sound(node) {
 }
 
 function player(options, failed) {
-    const video = document.querySelector('video'), audio = document.querySelector('audio');
-    let mux, voice, last, dimensions, ready, pending, config, stopped = false;
-    const nominal = 1000 / (+options.fps || 120);
+    const audio = $('audio');
+    let mux, voice, last, dimensions, pending, config;
+    const fps = +options.fps || 120, nominal = 1000 / fps;
     function reset() {
         mux?.destroy();
         last = config = null;
         pending = [];
-        ready = false;
         const next = new JMuxer({
             node: video, mode: 'video', videoCodec: options.codec.toUpperCase(),
-            fps: +options.fps || 120, flushingTime: 0, maxDelay: 350,
+            fps, flushingTime: 0, maxDelay: 350,
             onReady() {
-                if (stopped || mux !== next) return;
-                ready = true;
+                if (mux !== next || !pending) return;
                 for (const packet of pending) mux.feed(packet);
-                pending = [];
+                pending = null;
             },
             onError: failed, onUnsupportedCodec: failed
         });
@@ -98,21 +99,24 @@ function player(options, failed) {
     }
     reset();
     if (options.audio) {
-        try { voice = sound(audio); } catch { mute(); }
+        try { voice = sound(audio,mute); } catch { mute(); }
     }
     function lag(node) {
         const b = node.buffered;
         return b.length ? b.end(b.length - 1) - node.currentTime : 0;
     }
+    function tune(node, delta) {
+        if (delta > .16 && !node.seeking) node.currentTime += delta;
+        const rate = delta > .05 ? 1.06 : delta < -.04 ? .96 : 1;
+        if (node.playbackRate !== rate) node.playbackRate = rate;
+    }
     const tick = setInterval(() => {
         // Drain fragments even if the last frame arrived while MSE was updating.
-        if (ready && mux.bufferControllers) mux.releaseBuffer();
-        const delay = options.sync && voice ? Math.min(.16, Math.max(lag(video), lag(audio))) : .04;
-        for (const node of voice ? [video,audio] : [video]) {
-            const delta = lag(node) - delay;
-            if (delta > .16 && !node.seeking) node.currentTime += delta;
-            node.playbackRate = delta > .05 ? 1.06 : options.sync && delta < -.04 ? .96 : 1;
-        }
+        if (!pending && mux.bufferControllers) mux.releaseBuffer();
+        const v = lag(video), a = voice ? lag(audio) : 0;
+        const delay = options.sync && voice ? Math.min(.16, Math.max(v,a)) : .04;
+        tune(video,v-delay);
+        if (voice) tune(audio,a-delay);
     }, 40);
     return {
         feed(raw) {
@@ -140,14 +144,14 @@ function player(options, failed) {
             };
             config = null;
             last = pts;
-            if (ready) mux.feed(packet);
+            if (!pending) mux.feed(packet);
             else if (pending.length < 120) pending.push(packet);
             else failed();
         },
         stop() {
-            stopped = true;
             clearInterval(tick);
             mux.destroy();
+            mux = null;
             voice?.stop();
             video.replaceChildren();
             video.removeAttribute('src');

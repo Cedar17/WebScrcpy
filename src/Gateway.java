@@ -9,10 +9,9 @@ import fi.iki.elonen.NanoHTTPD.Response.Status;
 import fi.iki.elonen.NanoWSD.WebSocketFrame.CloseCode;
 import java.io.*;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.*;
+import java.util.concurrent.atomic.AtomicReference;
 import org.json.*;
 
 final class Gateway extends NanoWSD {
@@ -24,7 +23,7 @@ final class Gateway extends NanoWSD {
     private volatile boolean stopped;
 
     Gateway(Context context, String pin) {
-        super(8079);
+        super(Host.PORT);
         this.context = context;
         this.pin = pin;
     }
@@ -40,13 +39,13 @@ final class Gateway extends NanoWSD {
         return id != null && tickets.getOrDefault(id,0L) > SystemClock.elapsedRealtime();
     }
 
-    private Response info(IHTTPSession request) throws JSONException {
+    private Response info(boolean unlocked) throws JSONException {
         JSONObject data = new JSONObject();
-        data.put("locked",!authorized(request));
+        data.put("locked",!unlocked);
         JSONArray palette = new JSONArray();
         for (int c : Home.palette(context)) palette.put(String.format("#%06x",c & 0xffffff));
         data.put("colors",palette);
-        if (authorized(request)) {
+        if (unlocked) {
             JSONArray avc = new JSONArray(), hevc = new JSONArray();
             boolean opus = false;
             for (MediaCodecInfo codec : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
@@ -67,7 +66,7 @@ final class Gateway extends NanoWSD {
         String route = request.getUri();
         boolean same = ("http://" + headers.get("host")).equals(headers.get("origin"));
         if (isWebsocketRequested(request)) {
-            if (!same || !route.equals("/live") || !authorized(request) || stopped)
+            if (!same || !route.equals("/live") || stopped)
                 return newFixedLengthResponse(Status.FORBIDDEN,MIME_PLAINTEXT,"Locked");
             return super.serve(request);
         }
@@ -80,10 +79,10 @@ final class Gateway extends NanoWSD {
                 tickets.values().removeIf(t -> t <= now);
                 String id = UUID.randomUUID().toString();
                 tickets.put(id,now + 7200000);
-                response = newFixedLengthResponse("OK");
+                response = info(true);
                 response.addHeader("Set-Cookie","session=" + id + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=7200");
             } else if (route.equals("/info")) {
-                response = info(request);
+                response = info(authorized(request));
             } else {
                 if (route.equals("/")) route = "/index.html";
                 if (!route.matches("/(index[.]html|style[.]css|(app|input|player|mux)[.]js)"))
@@ -114,28 +113,33 @@ final class Gateway extends NanoWSD {
 
     private final class Link extends WebSocket {
         final Capture capture = new Capture(context);
-        final AtomicBoolean ended = new AtomicBoolean();
 
         Link(IHTTPSession request) { super(request); }
 
         @Override protected void onOpen() {
-            Map<String,String> params = getHandshakeRequest().getParms();
-            if ("1".equals(params.get("retry"))) {
-                if (!owner.compareAndSet(null,this)) { finish("busy"); return; }
-            } else {
-                Link previous = owner.getAndSet(this);
-                if (previous != null) new Thread(() -> previous.finish("replaced")).start();
-            }
-            if (stopped || owner.get() != this) { finish("replaced"); return; }
+            IHTTPSession request = getHandshakeRequest();
+            if (!authorized(request)) { finish("locked"); return; }
+            Map<String,String> params = request.getParms();
+            ScheduledFuture<?> deadline = null;
             try {
-                ScheduledFuture<?> deadline = timer.schedule(() -> finish("timeout"),15,TimeUnit.SECONDS);
-                capture.open(params,this::send,() -> finish("lost"));
-                deadline.cancel(false);
+                List<String> args = Capture.options(params);
+                if ("1".equals(params.get("retry"))) {
+                    if (!owner.compareAndSet(null,this)) { finish("busy"); return; }
+                } else {
+                    Link previous = owner.getAndSet(this);
+                    if (previous != null) new Thread(() -> previous.finish("replaced")).start();
+                }
+                if (stopped || owner.get() != this) { finish("replaced"); return; }
+                deadline = timer.schedule(() -> finish("timeout"),15,TimeUnit.SECONDS);
+                capture.open(args,this::send,() -> finish("lost"));
+                if (owner.get() != this) return;
                 send("ready");
-                Host.log("已连接 " + getHandshakeRequest().getRemoteIpAddress());
+                Host.log("已连接 " + request.getRemoteIpAddress());
             } catch (Exception e) {
-                Host.log("串流启动失败 " + e);
+                if (owner.get() == this) Host.log("串流启动失败 " + e);
                 finish("failed");
+            } finally {
+                if (deadline != null) deadline.cancel(false);
             }
         }
 
@@ -152,9 +156,8 @@ final class Gateway extends NanoWSD {
         @Override protected void onClose(CloseCode code,String reason,boolean remote) { finish(null); }
 
         private void finish(String reason) {
-            if (!ended.compareAndSet(false,true)) return;
             owner.compareAndSet(this,null);
-            capture.close();
+            if (!capture.close()) return;
             if (reason != null && isOpen()) {
                 try { close(CloseCode.NormalClosure,reason,false); } catch (IOException ignored) {}
             }

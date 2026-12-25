@@ -8,7 +8,7 @@ import android.os.*;
 import android.text.InputType;
 import android.text.InputFilter;
 import android.text.TextUtils;
-import android.view.*;
+import java.util.concurrent.TimeUnit;
 import android.widget.*;
 import java.net.*;
 import java.util.*;
@@ -18,8 +18,7 @@ public final class Home extends Activity {
     private EditText pin;
     private Button action;
     private int[] colors;
-    private String ip;
-    private Boolean granted;
+    private Boolean granted = false;
 
     static int[] palette(Context c) {
         if (Build.VERSION.SDK_INT < 31)
@@ -35,16 +34,18 @@ public final class Home extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(18),dp(12),dp(18),dp(12));
-        if (parent != null) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(colors[1]);
-            bg.setCornerRadius(dp(22));
-            layout.setBackground(bg);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1,-2);
-            p.topMargin = dp(12);
-            parent.addView(layout,p);
-        }
+        if (parent != null) card(parent,layout,colors[1],22,-2);
         return layout;
+    }
+
+    private void card(LinearLayout parent, android.view.View view, int color, int radius, int height) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(radius));
+        view.setBackground(bg);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,height);
+        params.topMargin = dp(12);
+        parent.addView(view,params);
     }
 
     private TextView label(LinearLayout group, String value, int size) {
@@ -75,20 +76,24 @@ public final class Home extends Activity {
         label(status,"访问地址（点击复制）",14);
         address = label(status,"",19);
         address.setOnClickListener(v -> {
-            if (ip == null) return;
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WebScrcpy",ip));
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WebScrcpy",address.getText()));
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(this,"已复制",Toast.LENGTH_SHORT).show();
         });
 
         SharedPreferences prefs = Host.prefs(this);
         LinearLayout options = section(page);
         label(options,"PIN（可选）",16);
-        pin = new EditText(this);
+        pin = new EditText(this) {
+            @Override protected void onTextChanged(CharSequence text, int start, int before, int count) {
+                super.onTextChanged(text,start,before,count);
+                if (this == pin) prefs.edit().putString("pin",text.toString()).apply();
+            }
+        };
+        pin.setText(prefs.getString("pin",""));
         pin.setInputType(InputType.TYPE_CLASS_NUMBER);
         pin.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
         pin.setHint("留空允许直接访问，或输入 6 位数字");
         pin.setTextSize(16);
-        pin.setText(prefs.getString("pin",""));
         pin.setBackgroundTintList(ColorStateList.valueOf(colors[2]));
         options.addView(pin,-1,-2);
         Switch boot = new Switch(this);
@@ -100,19 +105,12 @@ public final class Home extends Activity {
         action = new Button(this);
         action.setAllCaps(false);
         action.setTextColor(colors[4]);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(26));
-        shape.setColor(colors[2]);
-        action.setBackground(shape);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,dp(52));
-        lp.topMargin = dp(14);
-        page.addView(action,lp);
+        card(page,action,colors[2],26,dp(52));
         action.setOnClickListener(v -> {
             Intent host = new Intent(this,Host.class);
             if (Host.running) { stopService(host); return; }
-            String digits = pin.getText().toString();
-            if (!digits.matches("([0-9]{6})?")) { pin.setError("请输入 6 位数字或留空"); return; }
-            prefs.edit().putString("pin",digits).apply();
+            if (Boolean.FALSE.equals(granted)) { checkRoot(); return; }
+            if (!pin.getText().toString().matches(Host.PIN)) { pin.setError("请输入 6 位数字或留空"); return; }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
             startForegroundService(host);
@@ -127,14 +125,21 @@ public final class Home extends Activity {
     @Override protected void onStart() {
         super.onStart();
         Host.change = this::render;
-        ip = localAddress();
+        String ip = localAddress();
+        address.setEnabled(ip != null);
+        address.setText("http://" + (ip == null ? "<手机 IP>" : ip) + ":" + Host.PORT);
+        if (Boolean.FALSE.equals(granted)) checkRoot(); else render();
+    }
+
+    private void checkRoot() {
+        granted = null;
         render();
         new Thread(() -> {
             boolean ok = false;
             try {
-                java.lang.Process p = new ProcessBuilder("su","-c","id -u").start();
-                ok = "0".equals(new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream())).readLine());
-                p.waitFor();
+                java.lang.Process p = new ProcessBuilder("su","-c","test $(id -u) = 0").start();
+                if (p.waitFor(30,TimeUnit.SECONDS)) ok = p.exitValue() == 0;
+                else p.destroy();
             } catch (Exception e) { Host.log(e.toString()); }
             boolean result = ok;
             runOnUiThread(() -> { granted = result; render(); });
@@ -146,11 +151,10 @@ public final class Home extends Activity {
     private void render() {
         root.setText("Root 权限：" + (granted == null ? "检查中" : granted ? "已授权" : "未授权"));
         state.setText("服务状态：" + (Host.running ? "运行中" : "已停止"));
-        address.setText(ip == null ? "http://<手机 IP>:8079" : ip);
         pin.setEnabled(!Host.running);
-        action.setEnabled(Boolean.TRUE.equals(granted) || Host.running);
+        action.setEnabled(granted != null || Host.running);
         action.setAlpha(action.isEnabled() ? 1f : .55f);
-        action.setText(Host.running ? "停止 WebScrcpy" : "启动 WebScrcpy");
+        action.setText(Host.running ? "停止 WebScrcpy" : Boolean.FALSE.equals(granted) ? "重新授权" : "启动 WebScrcpy");
         logs.setText(Host.history.isEmpty() ? "暂无输出" : TextUtils.join("\n",Host.history));
     }
 
@@ -161,7 +165,7 @@ public final class Home extends Activity {
                 if (!nic.isUp() || nic.isLoopback()) continue;
                 for (InetAddress a : Collections.list(nic.getInetAddresses())) {
                     if (!(a instanceof Inet4Address)) continue;
-                    String value = "http://" + a.getHostAddress() + ":8079";
+                    String value = a.getHostAddress();
                     if (nic.getName().startsWith("wlan")) return value;
                     if (url == null || nic.getName().startsWith("eth")) url = value;
                 }

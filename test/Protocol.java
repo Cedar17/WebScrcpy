@@ -14,9 +14,14 @@ public class Protocol {
         assert Capture.options(p).contains("video_bit_rate=4000000");
         p.put("new_display","");
         assert Capture.options(p).contains("new_display=");
-        p.put("video_encoder","bad input");
-        try { Capture.options(p); throw new AssertionError(); }
-        catch (IllegalArgumentException expected) {}
+        p.put("new_display","1080x1920/420");
+        assert Capture.options(p).contains("new_display=1080x1920/420");
+        for (String[] bad : new String[][]{{"video_encoder","bad input"},{"new_display","bad"},{"rate","0"}}) {
+            p.clear();
+            p.put(bad[0],bad[1]);
+            try { Capture.options(p); throw new AssertionError(bad[0]); }
+            catch (IllegalArgumentException expected) {}
+        }
         assert Capture.valid(new byte[]{10,1});
         assert !Capture.valid(new byte[]{10,1,0});
         assert !Capture.valid(new byte[]{12,0,1,1,0,0,0,-1,0,0});

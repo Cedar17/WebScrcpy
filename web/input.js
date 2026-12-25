@@ -1,7 +1,7 @@
 'use strict';
 
-function controls(send, enabled, leave, reconnect) {
-    const bar = document.querySelector('aside'), video = document.querySelector('video');
+function controls(send, enabled) {
+    const bar = $('aside');
     const events = new AbortController();
     const listen = (node, type, fn) => node.addEventListener(type, fn, {signal: events.signal, passive:false});
     function button(label, path, fn) {
@@ -15,14 +15,14 @@ function controls(send, enabled, leave, reconnect) {
     }
     bar.replaceChildren();
     button(t('退出','Exit'),'M5 5L19 19M19 5L5 19',leave);
-    button(t('重新连接','Reconnect'),'M4 11a8 8 0 1 1 2 7M4 4v7h7',reconnect);
+    button(t('重新连接','Reconnect'),'M4 11a8 8 0 1 1 2 7M4 4v7h7',() => start());
     button(t('全屏','Fullscreen'),'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15',() => {
         if (document.fullscreenElement) document.exitFullscreen();
         else document.documentElement.requestFullscreen?.();
     });
     if (!send) return;
     listen(video,'pointerdown',() => {
-        const sound = document.querySelector('audio');
+        const sound = $('audio');
         if (sound.src && sound.paused) sound.play().catch(() => {});
     });
     if (!enabled) return () => events.abort();
@@ -39,11 +39,11 @@ function controls(send, enabled, leave, reconnect) {
     }
     function report(id,...data) { emit(13,...u16(id),...u16(data.length),...data); }
     function toggle(id,descriptor,button) {
-        if (button.classList.toggle('active')) hid(id,descriptor);
-        else emit(14,...u16(id));
-        return button.classList.contains('active');
+        const active = button.classList.toggle('active');
+        if (active) hid(id,descriptor); else emit(14,...u16(id));
+        return active;
     }
-    let dark = false, mouse = false, keyboard = false, volume = false;
+    let dark = false, mouse = false, keyboard = false, nextVolume = 0;
     const pressed = new Set(), touches = new Map();
     button(t('返回','Back'),'M17 4L6 12L17 20Z',() => tap(4));
     button(t('主页','Home'),'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0',() => tap(3));
@@ -58,9 +58,10 @@ function controls(send, enabled, leave, reconnect) {
     function releasePower() { if (held) key(26,true); held = false; }
     listen(power,'lostpointercapture',releasePower);
     function adjust(bit) {
-        const delay = volume ? 0 : 180;
-        if (!volume) hid(3,'050c0901a101150025017501950209e909ea8102750695018103c0');
-        volume = true;
+        const now = performance.now();
+        if (!nextVolume) hid(3,'050c0901a101150025017501950209e909ea8102750695018103c0');
+        const delay = nextVolume ? Math.max(0,nextVolume-now) : 180;
+        nextVolume = now + delay + 110;
         setTimeout(() => report(3,bit),delay);
         setTimeout(() => report(3,0),delay + 80);
     }
@@ -105,14 +106,14 @@ function controls(send, enabled, leave, reconnect) {
     for (let i=0;i<10;i++) keys['Digit'+i] = [i ? 29+i : 39,7+i];
     for (let i=1;i<=12;i++) keys['F'+i] = [57+i,130+i];
     function keyboardReport() {
-        let mask = 0;
-        const codes = [];
+        const data = new Uint8Array(8);
+        let slot = 2;
         for (const name of pressed) {
             const usage = keys[name][0];
-            if (usage >= 224) mask |= 1 << (usage-224);
-            else codes.push(usage);
+            if (usage >= 224) data[0] |= 1 << (usage-224);
+            else if (slot < data.length) data[slot++] = usage;
         }
-        report(1,mask,0,...codes.concat([0,0,0,0,0,0]).slice(0,6));
+        report(1,...data);
     }
     function keyboardEvent(e) {
         if (!keys[e.code]) return;

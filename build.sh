@@ -5,14 +5,16 @@ sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
 ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 : "${ndk:?Set ANDROID_NDK_HOME}"
-apk=WebScrcpy-2.0.0-arm64.apk
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+apk=WebScrcpy-$version-arm64.apk
 mkdir -p out
 cd out
 rm -rf classes assets lib tests
 rm -f classes*.dex
 mkdir -p classes assets lib/arm64-v8a
 fetch() {
-    test -s "$1" || curl -fsSL --retry 3 "$2" -o "$1"
+    test -s "$1" || curl -fsSL --retry 3 --remove-on-error "$2" -o "$1"
     echo "$3  $1" | sha256sum -c -
 }
 maven=https://repo.maven.apache.org/maven2/org/nanohttpd
@@ -34,7 +36,7 @@ d8 --release --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes
 unzip -p ../vendor/scrcpy-server-v5.0.1 classes.dex > classes2.dex
 aapt package -f -M ../AndroidManifest.xml -S ../res -A assets -I "$sdk" \
     --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
-zip -q raw.apk classes*.dex lib/arm64-v8a/*
+zip -9q raw.apk classes*.dex lib/arm64-v8a/*
 zipalign -f 4 raw.apk aligned.apk
 base64 -d ../ci/signing/webscrcpy.p12.b64 > test.p12
 apksigner sign --ks test.p12 --ks-pass pass:webscrcpy --out "../$apk" aligned.apk
@@ -42,6 +44,6 @@ cd ..
 apksigner verify --print-certs "$apk" | tee out/cert
 grep -q 3addc9e5d6be37dcd5c10fee3f3131add98aeba0b9ea1d2391a7b567f9a5885f out/cert
 aapt dump badging "$apk" > out/badging
-grep "^package: name='io.github.cedar17.webscrcpy'.*versionName='2.0.0'" out/badging
+grep "^package: name='io.github.cedar17.webscrcpy'.*versionName='$version'" out/badging
 grep "^native-code: 'arm64-v8a'$" out/badging
 sha256sum "$apk"

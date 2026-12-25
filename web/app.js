@@ -13,7 +13,7 @@ function notice(message, ms=3200) {
     if (ms) toast = setTimeout(() => $('#message').hidden = true,ms);
 }
 
-const form = $('#config'), fields = form.elements;
+const form = $('#config'), fields = form.elements, dialog = $('dialog'), video = $('video');
 let device, settings = {}, digits = '', checking = false;
 try { settings = JSON.parse(localStorage.getItem('capture2') || '{}') || {}; } catch {}
 function encoders() {
@@ -22,6 +22,7 @@ function encoders() {
     for (const name of device[fields.codec.value]) list.add(new Option(name,name));
 }
 function render() {
+    form.reset();
     for (const input of form.elements) {
         if (!(input.name in settings) || input.name === 'video_encoder') continue;
         if (input.type === 'checkbox') input.checked = settings[input.name];
@@ -29,8 +30,7 @@ function render() {
     }
     encoders();
     if (device[fields.codec.value].includes(settings.video_encoder)) fields.video_encoder.value = settings.video_encoder;
-    $('#resolution').hidden = !fields.virtual.checked;
-    fields.new_display.disabled = !fields.virtual.checked;
+    fields.virtual.onchange();
     const labels = [fields.audio.checked && t('音频','Audio'), fields.control.checked && t('控制','Control'),
         fields.codec.selectedOptions[0].text, fields.rate.value/1000 + ' Mbps'];
     $('#chips').replaceChildren(...labels.filter(Boolean).map(text => {
@@ -41,11 +41,11 @@ function render() {
 }
 fields.codec.onchange = encoders;
 fields.virtual.onchange = () => $('#resolution').hidden = fields.new_display.disabled = !fields.virtual.checked;
-$('#settings').onclick = () => { render(); $('dialog').showModal(); };
-$('#cancel').onclick = () => $('dialog').close();
+$('#settings').onclick = () => dialog.showModal();
+$('#cancel').onclick = () => dialog.close();
 function read() {
     const p = Object.fromEntries(new FormData(form));
-    for (const name of ['audio','control','sync']) p[name] = +fields[name].checked;
+    for (const name of ['audio','control','sync','virtual']) p[name] = +fields[name].checked;
     return p;
 }
 form.onsubmit = e => {
@@ -53,22 +53,26 @@ form.onsubmit = e => {
     settings = read();
     try { localStorage.setItem('capture2',JSON.stringify(settings)); }
     catch { notice(t('无法保存设置','Settings cannot be saved')); }
-    $('dialog').close();
+    dialog.close();
 };
-$('dialog').onclose = render;
+dialog.onclose = render;
 
-async function load() {
-    const response = await fetch('/info',{cache:'no-store'});
+async function load(pin) {
+    const response = pin ? await fetch('/unlock',{method:'POST',headers:{'X-Pin':pin}}) : await fetch('/info');
+    if (response.status === 403) return false;
     if (!response.ok) throw Error(response.status);
     device = await response.json();
     const root = document.documentElement;
-    ['bg','card','accent','fg','ink','dark'].forEach((name,i) =>
-        root.style.setProperty('--'+name,device.colors[Math.min(i,4)]));
-    root.classList.toggle('locked',device.locked);
-    $('#lock').hidden = !device.locked;
-    $('#device').hidden = device.locked;
+    ['bg','card','accent','fg','ink'].forEach((name,i) =>
+        root.style.setProperty('--theme-'+name,device.colors[i]));
+    showLock(device.locked);
     if (!device.locked) render();
     return !device.locked;
+}
+function showLock(locked) {
+    document.documentElement.classList.toggle('locked',locked);
+    $('#lock').hidden = !locked;
+    $('#device').hidden = locked;
 }
 function dots() { $('#dots').textContent = '●'.repeat(digits.length) + '○'.repeat(6-digits.length); }
 async function enter(key) {
@@ -79,9 +83,7 @@ async function enter(key) {
     if (digits.length !== 6) return;
     checking = true;
     try {
-        const r = await fetch('/unlock',{method:'POST',headers:{'X-Pin':digits}});
-        if (!r.ok || !await load()) notice(t('解锁失败','Unlock failed'));
-        else notice('');
+        notice(await load(digits) ? '' : t('解锁失败','Unlock failed'));
     } catch { notice(t('网络错误，请重试','Network error, retry')); }
     finally { checking = false; digits = ''; dots(); }
 }
@@ -97,16 +99,14 @@ window.addEventListener('keydown',e => { if (!e.repeat) enter(e.key); });
 let session, retryTimer, failures = 0;
 function dispose() {
     clearTimeout(retryTimer);
-    const old = session;
+    if (!session) return;
+    video.onerror = video.onloadeddata = null;
+    clearTimeout(session.deadline);
+    clearInterval(session.ping);
+    session.release?.();
+    session.ws.close();
+    session.playback?.stop();
     session = null;
-    if (!old) return;
-    $('video').onerror = $('video').onloadeddata = null;
-    clearTimeout(old.deadline);
-    clearInterval(old.ping);
-    old.release?.();
-    $('aside').replaceChildren();
-    old.ws.close();
-    old.playback.stop();
 }
 function leave() {
     dispose();
@@ -137,59 +137,47 @@ function start(retry=false, fallback=false) {
     ws.binaryType = 'arraybuffer';
     $('#home').hidden = true;
     $('#stage').hidden = false;
+    controls();
     function failed() {
         if (current !== session) return;
-        if (options.codec === 'h265') return start(true,true);
+        if (options.codec === 'h265') {
+            if (ws.readyState === WebSocket.CLOSED) return start(true,true);
+            current.downgrade = true;
+            ws.close();
+            return;
+        }
         leave();
         notice(t('串流启动失败，请检查日志和设置','Start failed. Check logs and settings.'));
     }
-    try { current.playback = player(options,failed); }
-    catch { current.playback = {stop(){}}; failed(); return; }
     current.deadline = setTimeout(failed,18000);
-    $('video').onloadeddata = () => {
+    video.onloadeddata = () => {
         clearTimeout(current.deadline);
         failures = 0;
         if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
     };
-    $('video').onerror = failed;
-    let active = false;
-    current.release = controls(data => {
-        if (active && ws.readyState === WebSocket.OPEN) ws.send(data);
-    },options.control,leave,() => start());
-    ws.onopen = () => {
-        if (current !== session) return;
-        current.ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); },10000);
-    };
-    ws.onmessage = event => {
-        if (current !== session) return;
-        if (typeof event.data === 'string') {
-            if (event.data === 'ready') active = true;
-            return;
-        }
-        if (new Uint8Array(event.data)[0] === 3)
-            return prompt(t('从设备复制','Copy from device'),new TextDecoder().decode(new Uint8Array(event.data,1)));
-        try { current.playback.feed(event.data); } catch { failed(); }
+    video.onerror = failed;
+    const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); };
+    ws.onmessage = ({data}) => {
+        if (current !== session || data === 'pong') return;
+        if (data === 'ready') {
+            current.release = controls(send,options.control);
+            current.ping = setInterval(send,10000,'ping');
+        } else if (new Uint8Array(data)[0] === 3) {
+            prompt(t('从设备复制','Copy from device'),new TextDecoder().decode(new Uint8Array(data,1)));
+        } else try { current.playback.feed(data); } catch { failed(); }
     };
     ws.onclose = event => {
         if (current !== session) return;
+        if (event.reason === 'locked') { leave(); showLock(true); return; }
         const displaced = ['busy','replaced'].includes(event.reason);
-        if (!displaced && (['failed','timeout'].includes(event.reason) || ++failures > 4)) return failed();
+        if (!displaced && (current.downgrade || ['failed','timeout'].includes(event.reason) || ++failures > 4)) return failed();
         dispose();
-        controls(null,false,leave,() => start());
-        if (displaced) {
-            notice(t('其他浏览器已接管，点击重连可接管','Another browser took over. Reconnect manually.'),0);
-            return;
-        }
+        controls();
+        if (displaced) return notice(t('其他浏览器已接管，点击重连可接管','Another browser took over. Reconnect manually.'),0);
         notice(t('连接中断，正在重连…','Reconnecting…'));
-        retryTimer = setTimeout(async () => {
-            try {
-                const ok = await load();
-                if (session || $('#stage').hidden) return;
-                if (!ok) return leave();
-            } catch {}
-            if (!session && !$('#stage').hidden) start(true,fallback);
-        },1000*failures);
+        retryTimer = setTimeout(() => start(true,fallback),1000*failures);
     };
+    try { current.playback = player(options,failed); } catch { failed(); }
 }
 $('#start').onclick = () => start();
 window.addEventListener('pagehide',leave);
