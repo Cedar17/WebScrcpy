@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WebScrcpy</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="mux.js"></script>
+<script defer src="player.js"></script>
+<script defer src="input.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main id="home">
+  <header>WebScrcpy</header>
+  <section id="lock" hidden>
+    <h2 data-en="Enter your 6-digit PIN">请输入 6 位 PIN 码以解锁</h2>
+    <output id="dots"></output>
+    <div id="pad"></div>
+  </section>
+  <section id="device" hidden>
+    <h1 data-en="This device">本机</h1>
+    <p data-en="Mirror and control from your browser">在浏览器中投屏并操控</p>
+    <div id="chips"></div>
+    <div class="row">
+      <button id="settings" data-en="Settings">设置</button>
+      <button class="primary" id="start" data-en="Start stream">开始串流</button>
+    </div>
+  </section>
+</main>
+<dialog>
+  <form id="config">
+    <h2 data-en="Stream settings">串流设置</h2>
+    <label><span data-en="Audio">音频</span><input type="checkbox" name="audio" checked></label>
+    <label><span data-en="Control">控制</span><input type="checkbox" name="control" checked></label>
+    <label><span data-en="Match A/V latency">音画延迟对齐</span><input type="checkbox" name="sync"></label>
+    <label><span data-en="Codec">视频编码</span><select name="codec"><option value="h264">H.264</option><option value="h265">H.265</option></select></label>
+    <label><span data-en="Encoder">视频编码器</span><select name="video_encoder"></select></label>
+    <label><span data-en="Bitrate (kbps)">码率 (kbps)</span><input name="rate" type="number" min="1" max="2147483" value="4000" required></label>
+    <label><span data-en="FPS (0 = unlimited)">帧率 (0 不限)</span><input name="fps" type="number" min="0" max="1000" value="120" required></label>
+    <label><span data-en="Max size (px)">最大尺寸 (px)</span><input name="size" type="number" min="0" max="65535" value="3840" required></label>
+    <label><span data-en="Codec options">编码器选项</span><input name="video_codec_options" maxlength="512"></label>
+    <label><span data-en="New display">新显示器</span><input name="virtual" type="checkbox"></label>
+    <label id="resolution"><span data-en="Resolution">分辨率</span><input name="new_display" placeholder="1080x1920/420" pattern="([0-9]+x[0-9]+)?(/[0-9]+)?"></label>
+    <div class="row"><button type="button" id="cancel" data-en="Cancel">取消</button><button class="primary" data-en="Save">保存设置</button></div>
+  </form>
+</dialog>
+<div id="stage" hidden>
+  <div id="frame"><video muted autoplay playsinline></video><audio autoplay></audio></div>
+  <aside></aside>
+</div>
+<div id="message" role="status" hidden></div>
+</body>
+</html>
