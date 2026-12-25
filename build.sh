@@ -10,9 +10,9 @@ version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xm
 apk=WebScrcpy-$version-arm64.apk
 mkdir -p out
 cd out
-rm -rf classes assets lib tests
+rm -rf classes assets lib tests generated
 rm -f classes*.dex
-mkdir -p classes assets lib/arm64-v8a
+mkdir -p classes assets lib/arm64-v8a generated/res/values
 fetch() {
     test -s "$1" || curl -fsSL --retry 3 --remove-on-error "$2" -o "$1"
     echo "$3  $1" | sha256sum -c -
@@ -28,14 +28,19 @@ tar -xOf mux.tgz package/dist/jmuxer.min.js > assets/mux.js
 for f in ../web/*.js; do node --check "$f"; done
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
     -Wall -Werror -Os -s -Wl,-z,max-page-size=16384 ../src/launch.c -o lib/arm64-v8a/liblaunch.so
+label="v$version"
+if [[ ${GITHUB_REF_TYPE:-} != tag && -n ${GITHUB_RUN_NUMBER:-} ]]; then
+    label+="  ·  Build $GITHUB_RUN_NUMBER"
+fi
+printf '<resources><string name="version">%s</string></resources>' "$label" > generated/res/values/version.xml
+aapt package -f -M ../AndroidManifest.xml -S ../res -S generated/res -m -J generated -A assets -I "$sdk" \
+    --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
-    -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java
+    -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java generated/io/github/cedar17/webscrcpy/R.java
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk" -d tests ../test/Protocol.java
 java -ea -cp "tests:classes:$sdk" io.github.cedar17.webscrcpy.Protocol
 d8 --release --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes -name '*.class')
 unzip -p ../vendor/scrcpy-server-v5.0.1 classes.dex > classes2.dex
-aapt package -f -M ../AndroidManifest.xml -S ../res -A assets -I "$sdk" \
-    --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
 zip -9q raw.apk classes*.dex lib/arm64-v8a/*
 zipalign -f 4 raw.apk aligned.apk
 base64 -d ../ci/signing/webscrcpy.p12.b64 > test.p12

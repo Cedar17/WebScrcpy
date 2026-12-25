@@ -14,6 +14,7 @@ function notice(message, ms=3200) {
 }
 
 const form = $('#config'), fields = form.elements, dialog = $('dialog'), video = $('video');
+$('#host').textContent = location.host;
 let device, settings = {}, digits = '', checking = false;
 try { settings = JSON.parse(localStorage.getItem('capture2') || '{}') || {}; } catch {}
 function encoders() {
@@ -40,8 +41,15 @@ function render() {
     }));
 }
 fields.codec.onchange = encoders;
-fields.virtual.onchange = () => $('#resolution').hidden = fields.new_display.disabled = !fields.virtual.checked;
-$('#settings').onclick = () => dialog.showModal();
+fields.virtual.onchange = () => {
+    $('#resolution').hidden = fields.new_display.disabled = !fields.virtual.checked;
+    if (dialog.open && fields.virtual.checked) $('#resolution').scrollIntoView({block:'nearest'});
+};
+$('#settings').onclick = () => {
+    $('details').open = fields.virtual.checked || !!fields.video_encoder.value || !!fields.video_codec_options.value;
+    dialog.showModal();
+    $('.options').scrollTop = 0;
+};
 $('#cancel').onclick = () => dialog.close();
 function read() {
     const p = Object.fromEntries(new FormData(form));
@@ -74,7 +82,11 @@ function showLock(locked) {
     $('#lock').hidden = !locked;
     $('#device').hidden = locked;
 }
-function dots() { $('#dots').textContent = '●'.repeat(digits.length) + '○'.repeat(6-digits.length); }
+function dots() {
+    const output = $('#dots');
+    output.setAttribute('aria-label',t('已输入 ','Digits entered ') + digits.length + ' / 6');
+    output.replaceChildren(...Array.from({length:6},(_,i) => document.createElement(i < digits.length ? 'b' : 'i')));
+}
 async function enter(key) {
     if (checking || $('#lock').hidden) return;
     if (key === 'Backspace') digits = digits.slice(0,-1);
@@ -90,11 +102,19 @@ async function enter(key) {
 dots();
 for (const digit of '123456789 0⌫') {
     const button = document.createElement(digit === ' ' ? 'div' : 'button');
-    button.textContent = digit;
+    if (digit === '⌫') {
+        button.setAttribute('aria-label',t('删除','Delete'));
+        button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5H21V19H9L2 12ZM11 9L17 15M17 9L11 15"/></svg>';
+    } else button.textContent = digit;
     button.onclick = () => enter(digit === '⌫' ? 'Backspace' : digit);
     $('#pad').append(button);
 }
-window.addEventListener('keydown',e => { if (!e.repeat) enter(e.key); });
+window.addEventListener('keydown',e => {
+    if (!$('#lock').hidden && !e.repeat && (/^[0-9]$/.test(e.key) || e.key === 'Backspace')) {
+        e.preventDefault();
+        enter(e.key);
+    }
+});
 
 let session, retryTimer, failures = 0;
 function dispose() {

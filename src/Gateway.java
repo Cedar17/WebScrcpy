@@ -136,7 +136,7 @@ final class Gateway extends NanoWSD {
                 send("ready");
                 Host.log("已连接 " + request.getRemoteIpAddress());
             } catch (Exception e) {
-                if (owner.get() == this) Host.log("串流启动失败 " + e);
+                if (owner.get() == this) Host.log("串流启动失败 " + e,true);
                 finish("failed");
             } finally {
                 if (deadline != null) deadline.cancel(false);

@@ -9,7 +9,7 @@ public final class Host extends Service {
     static final int PORT = 8079;
     static final String PIN = "([0-9]{6})?";
     private static final Handler main = new Handler(Looper.getMainLooper());
-    static boolean running;
+    static boolean running, showLogs;
     static Runnable change;
     static final ArrayDeque<String> history = new ArrayDeque<>();
     private Gateway gateway;
@@ -18,8 +18,11 @@ public final class Host extends Service {
         return c.getSharedPreferences("webscrcpy",MODE_PRIVATE);
     }
 
-    static void log(String message) {
+    static void log(String message) { log(message,false); }
+
+    static void log(String message, boolean expand) {
         main.post(() -> {
+            if (expand) showLogs = true;
             if (history.size() == 60) history.removeLast();
             history.addFirst(message);
             if (change != null) change.run();
@@ -40,7 +43,7 @@ public final class Host extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel("host","WebScrcpy",NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE);
-        startForeground(1,new Notification.Builder(this,"host").setSmallIcon(android.R.drawable.stat_sys_upload)
+        startForeground(1,new Notification.Builder(this,"host").setSmallIcon(R.drawable.mark)
             .setContentTitle("WebScrcpy").setContentText("服务运行中 · TCP " + PORT)
             .setContentIntent(open).setOngoing(true).build());
         try {
@@ -52,7 +55,7 @@ public final class Host extends Service {
             log("已监听 TCP " + PORT);
             return START_STICKY;
         } catch (Exception e) {
-            log("启动失败 " + e);
+            log("启动失败 " + e,true);
             stopSelf();
             return START_NOT_STICKY;
         }

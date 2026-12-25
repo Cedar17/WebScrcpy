@@ -26,6 +26,7 @@ function controls(send, enabled) {
         if (sound.src && sound.paused) sound.play().catch(() => {});
     });
     if (!enabled) return () => events.abort();
+    const divider = () => bar.append(document.createElement('hr'));
 
     const emit = (...data) => send(Uint8Array.from(data));
     const u16 = n => [n >> 8,n & 255];
@@ -41,13 +42,16 @@ function controls(send, enabled) {
     function toggle(id,descriptor,button) {
         const active = button.classList.toggle('active');
         if (active) hid(id,descriptor); else emit(14,...u16(id));
+        button.setAttribute('aria-pressed',active);
         return active;
     }
     let dark = false, mouse = false, keyboard = false, nextVolume = 0;
     const pressed = new Set(), touches = new Map();
+    divider();
     button(t('返回','Back'),'M17 4L6 12L17 20Z',() => tap(4));
     button(t('主页','Home'),'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0',() => tap(3));
     button(t('最近任务','Recents'),'M5 5H19V19H5Z',() => tap(187));
+    divider();
     const power = button(t('电源','Power'),'M12 2V11M7 5a9 9 0 1 0 10 0',null);
     let held = false;
     listen(power,'pointerdown',e => {
@@ -69,11 +73,13 @@ function controls(send, enabled) {
     button(t('音量加','Volume up'),speaker+'M18.5 8.5V15.5',() => adjust(1));
     button(t('音量减','Volume down'),speaker,() => adjust(2));
     button(t('旋转','Rotate'),'M3 9L9 3L21 15L15 21ZM15 3H21V9M9 21H3V15',() => emit(11));
-    const shade = button(t('黑屏 / 恢复','Display off / on'),'M3 3L21 21M9 5Q16 3 22 12L19 16M5 7L2 12Q8 21 17 18',() => {
+    const shade = button(t('黑屏 / 恢复','Display off / on'),'M3 3L21 21M9 5Q17 4 22 12L19 15M5 7L2 12Q8 21 17 18M10 10A3 3 0 0 0 14 14',() => {
         dark = !dark;
         shade.classList.toggle('active',dark);
+        shade.setAttribute('aria-pressed',dark);
         emit(10,+!dark);
     });
+    divider();
     function paste(text) {
         if (!text) return;
         const data = new TextEncoder().encode(text);
@@ -82,7 +88,7 @@ function controls(send, enabled) {
     }
     button(t('发送剪贴板','Paste to device'),'M8 5H4V21H20V5H16M8 3H16V7H8ZM12 18V10M9 13L12 10L15 13',
         () => paste(prompt(t('粘贴到设备','Paste to device'))));
-    button(t('读取剪贴板','Read clipboard'),'M5 5H15V15H5ZM9 19H19V9',() => emit(8,0));
+    button(t('读取剪贴板','Read clipboard'),'M8 5H4V21H20V5H16M8 3H16V7H8ZM12 10V18M9 15L12 18L15 15',() => emit(8,0));
     listen(document,'paste',e => { e.preventDefault(); paste(e.clipboardData.getData('text')); });
     const kb = button(t('UHID 键盘','UHID keyboard'),'M2 5H22V19H2ZM6 10H7M11 10H12M16 10H17M8 15H16',() => {
         release();
@@ -92,6 +98,7 @@ function controls(send, enabled) {
         if (mouse) document.exitPointerLock?.();
         mouse = toggle(2,'05010902a1010901a1000509190129031500250195037501810295017505810305010930093109381581257f750895038106c0c0',pointer);
     });
+    for (const b of [kb,pointer,shade]) b.setAttribute('aria-pressed','false');
     const keys = {
         Enter:[40,66], Escape:[41,111], Backspace:[42,67], Tab:[43,61], Space:[44,62],
         Minus:[45,69], Equal:[46,70], BracketLeft:[47,71], BracketRight:[48,72],
