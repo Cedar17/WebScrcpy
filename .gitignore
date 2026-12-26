@@ -1,15 +1,2 @@
-# local environment configuration
-.env
-
-.vscode/
-
-# android / gradle
-.gradle/
-build/
-app/src/main/jniLibs/
-local.properties
-*.apk
-*.iml
-.idea/
-.kotlin/
-
+/out/
+/*.apk*

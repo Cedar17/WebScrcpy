@@ -1,0 +1,24 @@
+<resources>
+    <string name="copied">"Copied"</string>
+    <string name="pin_label">"PIN (optional)"</string>
+    <string name="pin_hint">"6 digits or leave blank"</string>
+    <string name="boot">"Start on boot"</string>
+    <string name="invalid_pin">"Enter 6 digits or leave blank"</string>
+    <string name="clear_logs">"Clear logs"</string>
+    <string name="no_browser">"No browser available"</string>
+    <string name="address">"Address"</string>
+    <string name="copy_address">"Address · Tap to copy"</string>
+    <string name="no_ip">"No IPv4 address available"</string>
+    <string name="checking">"Root access    Checking…"</string>
+    <string name="granted">"Root access    Granted"</string>
+    <string name="denied">"Root access    Denied"</string>
+    <string name="running">"Service    Running"</string>
+    <string name="stopped">"Service    Stopped"</string>
+    <string name="stop">"Stop service"</string>
+    <string name="retry">"Retry root access"</string>
+    <string name="start">"Start service"</string>
+    <string name="hide_logs">"Hide logs  ▴"</string>
+    <string name="show_logs">"Show logs  ▾"</string>
+    <string name="empty_logs">"No logs yet"</string>
+    <string name="notification">"Service running · TCP %1$d"</string>
+</resources>

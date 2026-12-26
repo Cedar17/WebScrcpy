@@ -1,0 +1,224 @@
+'use strict';
+
+const $ = selector => document.querySelector(selector);
+const zh = navigator.language.startsWith('zh');
+const t = (cn,en) => zh ? cn : en;
+document.documentElement.lang = t('zh','en');
+if (!zh) for (const el of document.querySelectorAll('[data-en]')) el.textContent = el.dataset.en;
+// Some touch browsers defer :active until the tap ends. Never intercept the click.
+let pressed;
+function releasePress() {
+    pressed?.classList.remove('pressed');
+    pressed = null;
+}
+document.addEventListener('pointerdown',e => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    releasePress();
+    const target = e.target.closest('button,summary,input,select,label');
+    pressed = target?.control || target;
+    pressed?.classList.add('pressed');
+});
+for (const type of ['pointerup','pointercancel','lostpointercapture'])
+    document.addEventListener(type,e => { if (e.isPrimary) releasePress(); },true);
+window.addEventListener('blur',releasePress);
+
+let toast;
+function notice(message, ms=3200) {
+    clearTimeout(toast);
+    $('#message').hidden = !message;
+    $('#message').textContent = message;
+    if (ms) toast = setTimeout(() => $('#message').hidden = true,ms);
+}
+
+const form = $('#config'), fields = form.elements, dialog = $('dialog'), video = $('video');
+$('#host').textContent = location.host;
+let device, settings = {}, digits = '', checking = false;
+try { settings = JSON.parse(localStorage.getItem('capture2') || '{}') || {}; } catch {}
+function encoders() {
+    const list = fields.video_encoder;
+    list.replaceChildren(new Option(t('自动','Auto'),''));
+    for (const name of device[fields.codec.value]) list.add(new Option(name,name));
+}
+function render() {
+    form.reset();
+    for (const input of form.elements) {
+        if (!(input.name in settings) || input.name === 'video_encoder') continue;
+        if (input.type === 'checkbox') input.checked = settings[input.name];
+        else input.value = settings[input.name];
+    }
+    encoders();
+    if (device[fields.codec.value].includes(settings.video_encoder)) fields.video_encoder.value = settings.video_encoder;
+    fields.virtual.onchange();
+    const labels = [fields.audio.checked && t('音频','Audio'), fields.control.checked && t('控制','Control'),
+        fields.codec.selectedOptions[0].text, fields.rate.value/1000 + ' Mbps'];
+    $('#chips').replaceChildren(...labels.filter(Boolean).map(text => {
+        const chip = document.createElement('span');
+        chip.textContent = text;
+        return chip;
+    }));
+}
+fields.codec.onchange = encoders;
+fields.virtual.onchange = () => {
+    $('#resolution').hidden = fields.new_display.disabled = !fields.virtual.checked;
+    if (dialog.open && fields.virtual.checked) $('#resolution').scrollIntoView({block:'nearest'});
+};
+$('#settings').onclick = () => {
+    $('details').open = fields.virtual.checked || !!fields.video_encoder.value || !!fields.video_codec_options.value;
+    dialog.showModal();
+    $('.options').scrollTop = 0;
+};
+$('#cancel').onclick = () => dialog.close();
+function read() {
+    const p = Object.fromEntries(new FormData(form));
+    for (const name of ['audio','control','sync','virtual']) p[name] = +fields[name].checked;
+    return p;
+}
+form.onsubmit = e => {
+    e.preventDefault();
+    settings = read();
+    try { localStorage.setItem('capture2',JSON.stringify(settings)); }
+    catch { notice(t('无法保存设置','Settings cannot be saved')); }
+    dialog.close();
+};
+dialog.onclose = render;
+
+async function load(pin) {
+    const response = pin ? await fetch('/unlock',{method:'POST',headers:{'X-Pin':pin}}) : await fetch('/info');
+    if (response.status === 403) return false;
+    if (!response.ok) throw Error(response.status);
+    device = await response.json();
+    const root = document.documentElement;
+    ['bg','card','accent','fg','ink'].forEach((name,i) =>
+        root.style.setProperty('--theme-'+name,device.colors[i]));
+    showLock(device.locked);
+    if (!device.locked) render();
+    return !device.locked;
+}
+function showLock(locked) {
+    document.documentElement.classList.toggle('locked',locked);
+    $('#lock').hidden = !locked;
+    $('#device').hidden = locked;
+}
+function dots() {
+    const output = $('#dots');
+    output.setAttribute('aria-label',t('已输入 ','Digits entered ') + digits.length + ' / 6');
+    output.replaceChildren(...Array.from({length:6},(_,i) => document.createElement(i < digits.length ? 'b' : 'i')));
+}
+async function enter(key) {
+    if (checking || $('#lock').hidden) return;
+    if (key === 'Backspace') digits = digits.slice(0,-1);
+    else if (/^[0-9]$/.test(key)) digits += key;
+    dots();
+    if (digits.length !== 6) return;
+    checking = true;
+    try {
+        notice(await load(digits) ? '' : t('解锁失败','Unlock failed'));
+    } catch { notice(t('网络错误，请重试','Network error, retry')); }
+    finally { checking = false; digits = ''; dots(); }
+}
+dots();
+for (const digit of '1234567890⌫') {
+    const button = document.createElement('button');
+    if (digit === '⌫') {
+        button.setAttribute('aria-label',t('删除','Delete'));
+        button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5H21V19H9L2 12ZM11 9L17 15M17 9L11 15"/></svg>';
+    } else button.textContent = digit;
+    button.onclick = () => enter(digit === '⌫' ? 'Backspace' : digit);
+    $('#pad').append(button);
+}
+window.addEventListener('keydown',e => {
+    if (!$('#lock').hidden && !e.repeat && (/^[0-9]$/.test(e.key) || e.key === 'Backspace')) {
+        e.preventDefault();
+        enter(e.key);
+    }
+});
+
+let session, retryTimer, failures = 0;
+function dispose() {
+    clearTimeout(retryTimer);
+    if (!session) return;
+    video.onerror = video.onloadeddata = null;
+    clearTimeout(session.deadline);
+    clearInterval(session.ping);
+    session.release?.();
+    session.ws.close();
+    session.playback?.stop();
+    session = null;
+}
+function leave() {
+    dispose();
+    $('aside').replaceChildren();
+    $('#stage').hidden = true;
+    $('#home').hidden = false;
+    if (document.fullscreenElement) document.exitFullscreen();
+    notice('');
+}
+function start(retry=false, fallback=false) {
+    dispose();
+    const options = read();
+    const Media = window.MediaSource || window.ManagedMediaSource;
+    if (!Media) return notice(t('浏览器不支持 MSE','MSE unavailable'));
+    if (options.codec === 'h265' && (fallback || !device.h265.length || !Media.isTypeSupported('video/mp4; codecs="hvc1.1.6.L93.B0"'))) {
+        options.codec = 'h264';
+        options.video_encoder = '';
+        notice(t('已回退至 H.264','Using H.264'));
+    } else notice(t('正在连接…','Connecting…'));
+    if (options.audio && (!device.opus || !Media.isTypeSupported(opusMime))) {
+        options.audio = 0;
+        notice(t('音频不可用','Audio unavailable'));
+    }
+    if (!retry) failures = 0;
+    const query = new URLSearchParams({...options,retry:+retry});
+    const ws = new WebSocket('ws://' + location.host + '/live?' + query);
+    const current = session = {ws};
+    ws.binaryType = 'arraybuffer';
+    $('#home').hidden = true;
+    $('#stage').hidden = false;
+    controls();
+    function failed() {
+        if (current !== session) return;
+        if (options.codec === 'h265') {
+            if (ws.readyState === WebSocket.CLOSED) return start(true,true);
+            current.downgrade = true;
+            ws.close();
+            return;
+        }
+        leave();
+        notice(t('串流启动失败，请检查日志和设置','Start failed. Check logs and settings.'));
+    }
+    current.deadline = setTimeout(failed,18000);
+    video.onloadeddata = () => {
+        clearTimeout(current.deadline);
+        failures = 0;
+        if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
+    };
+    video.onerror = failed;
+    const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); };
+    ws.onmessage = ({data}) => {
+        if (current !== session || data === 'pong') return;
+        if (data === 'ready') {
+            current.release = controls(send,options.control);
+            current.ping = setInterval(send,10000,'ping');
+        } else if (new Uint8Array(data)[0] === 3) {
+            prompt(t('从设备复制','Copy from device'),new TextDecoder().decode(new Uint8Array(data,1)));
+        } else try { current.playback.feed(data); } catch { failed(); }
+    };
+    ws.onclose = event => {
+        if (current !== session) return;
+        if (event.reason === 'locked') { leave(); showLock(true); return; }
+        const displaced = ['busy','replaced'].includes(event.reason);
+        if (!displaced && (current.downgrade || ['failed','timeout'].includes(event.reason) || ++failures > 4)) return failed();
+        dispose();
+        controls();
+        if (displaced) return notice(t('其他浏览器已接管，点击重连可接管','Another browser took over. Reconnect manually.'),0);
+        notice(t('连接中断，正在重连…','Reconnecting…'));
+        retryTimer = setTimeout(() => start(true,fallback),1000*failures);
+    };
+    try { current.playback = player(options,failed); } catch { failed(); }
+}
+$('#start').onclick = () => start();
+window.addEventListener('pagehide',leave);
+load().catch(() => {
+    notice(t('加载失败，点击重试','Tap to retry'),0);
+    $('#home').onclick = () => location.reload();
+});
