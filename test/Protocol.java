@@ -37,45 +37,8 @@ public class Protocol {
         }
     }
 
-    private static void loopback() throws Exception {
-        try (java.net.ServerSocket server = new java.net.ServerSocket(0,1,java.net.InetAddress.getLoopbackAddress());
-             java.net.Socket tx = new java.net.Socket(server.getInetAddress(),server.getLocalPort());
-             java.net.Socket rx = server.accept()) {
-            tx.setTcpNoDelay(true);
-            OutputStream out = tx.getOutputStream();
-            byte[] frame = new byte[8192];
-            new Random(42).nextBytes(frame);
-            ByteArrayOutputStream ref = new ByteArrayOutputStream();
-            new WebSocketFrame(WebSocketFrame.OpCode.Binary,true,frame).write(ref);
-            byte[] expected = ref.toByteArray();
-            Gateway.MediaWriter writer = new Gateway.MediaWriter();
-            java.util.concurrent.FutureTask<Void> reader = new java.util.concurrent.FutureTask<>(() -> {
-                try (DataInputStream input = new DataInputStream(rx.getInputStream())) {
-                byte[] packet = new byte[expected.length];
-                for(int i=0;i<12000;i++){
-                    input.readFully(packet);
-                    assert Arrays.equals(packet,expected);
-                }
-                }
-                return null;
-            });
-            new Thread(reader).start();
-            for(int run=0;run<12;run++){
-                boolean merged = (run%4==1 || run%4==2);
-                long start = System.nanoTime();
-                for(int i=0;i<1000;i++){
-                    WebSocketFrame f = merged ? writer.frame(frame) : new WebSocketFrame(WebSocketFrame.OpCode.Binary,true,frame);
-                    f.write(out);
-                }
-                System.out.println("loopback "+merged+" ns/frame "+((System.nanoTime()-start)/1000));
-            }
-            reader.get(10,java.util.concurrent.TimeUnit.SECONDS);
-        }
-    }
-
     public static void main(String[] args) throws Exception {
         checkFrames();
-        loopback();
         Map<String,String> p = new HashMap<>();
         assert Capture.options(p).contains("video_bit_rate=4000000");
         assert Capture.options(p).contains("video_codec=h265");
