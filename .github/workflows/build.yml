@@ -22,7 +22,7 @@ jobs:
           if [[ "$RELEASE_MERGE" == true ]]; then export GITHUB_REF_TYPE=tag; fi
           bash build.sh
         env:
-          RELEASE_MERGE: ${{ github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.0 (#7)') }}
+          RELEASE_MERGE: ${{ github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.1 (#8)') }}
       - uses: actions/upload-artifact@v4
         with:
           name: WebScrcpy-arm64
@@ -30,7 +30,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: apk
-    if: github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.0 (#7)'))
+    if: github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.1 (#8)'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,9 +47,9 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           if [[ "$tag" == main ]]; then
-            tag=v2.0.0
+            tag=v2.0.1
             dev=$(git rev-parse HEAD^2)
-            test "$(gh pr view 7 --json mergeCommit --jq .mergeCommit.oid)" = "$GITHUB_SHA"
+            test "$(gh pr view 8 --json mergeCommit --jq .mergeCommit.oid)" = "$GITHUB_SHA"
           fi
           apk="WebScrcpy-${tag#v}-arm64.apk"
           test -f "$apk"
@@ -59,7 +59,11 @@ jobs:
             git push origin "refs/tags/$tag"
           fi
           gh release create "$tag" --verify-tag --generate-notes "$apk"
+          mkdir -p verify
+          gh release download "$tag" --pattern "$apk" --dir verify
+          cmp "$apk" "verify/$apk"
+          sha256sum "$apk"
           gh release view "$tag" --json url,assets --jq '.url, .assets[].browserDownloadUrl'
-          if [[ "$GITHUB_REF_NAME" == main ]] && git ls-remote --exit-code origin refs/heads/dev >/dev/null; then
-            git push --force-with-lease="refs/heads/dev:$dev" origin :refs/heads/dev
+          if [[ "$GITHUB_REF_NAME" == main ]] && git ls-remote --exit-code origin refs/heads/perf/playback >/dev/null; then
+            git push --force-with-lease="refs/heads/perf/playback:$dev" origin :refs/heads/perf/playback
           fi
