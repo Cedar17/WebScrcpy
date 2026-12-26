@@ -51,7 +51,11 @@ for (const codec of ['h265','h264']) for (const [size,fps] of [
     const mp4 = Buffer.concat(chunks);
     console.log(codec,'MP4 bytes',mp4.length);
     const decoded = ffmpeg(['-i','pipe:0','-vsync','0','-f','framemd5','pipe:1'],mp4);
-    const count = decoded.toString().split('\n').filter(line=>line.startsWith('0,')).length;
+    const hashes = output => output.toString().split('\n').filter(line=>line.startsWith('0,'))
+        .map(line=>line.split(',').pop().trim());
+    const original = ffmpeg(['-i','pipe:0','-vsync','0','-f','framemd5','pipe:1'],data);
+    assert.deepEqual(hashes(decoded),hashes(original));
+    const count = hashes(decoded).length;
     console.log(codec,'decoded',count);
     assert.equal(count,120);
 }
