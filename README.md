@@ -6,7 +6,7 @@
 
 被控手机需要 Android 8.0 或更高版本、arm64 处理器和 Root 权限。控制端需要支持媒体源扩展（MSE）的浏览器。首次使用建议让两台设备连接同一个可信的 Wi-Fi。
 
-1. **在被控手机上**下载并安装 [WebScrcpy-2.0.0-arm64.apk](https://github.com/Cedar17/WebScrcpy/releases/download/v2.0.0/WebScrcpy-2.0.0-arm64.apk)，打开应用并授予 Root 权限。
+1. **在被控手机上**下载并安装 [最新正式版 APK](https://github.com/Cedar17/WebScrcpy/releases/latest)，打开应用并授予 Root 权限。
 2. 设置 6 位数字 PIN，点击「启动服务」。记下主页显示的访问地址，点击地址即可复制。
 3. **在另一台设备上**打开浏览器，输入手机显示的完整地址，例如 `http://192.168.1.23:8079`。请将示例 IP 换成手机的实际 IP。
 4. 输入 PIN 解锁，点击「开始串流」。看到手机画面后，直接点击或滑动即可操作。用完后，在被控手机上点击「停止服务」即可关闭访问。
@@ -36,6 +36,6 @@ Home 和 Host 管理设置及前台服务。Gateway 在普通应用进程中提�
 
 ## 构建
 
-Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.0.0-arm64.apk。默认本地版本码 2000000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。测试代码不打包。正式发布使用 main 历史中的版本标签。
+Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.0.1-arm64.apk。默认本地版本码 2001000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。测试代码不打包。正式发布使用 main 历史中的版本标签。
 
 沿用 [huonwe/webscreen](https://github.com/huonwe/webscreen) 与 [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) 项目历史和 [AGPL-3.0](LICENSE)。第三方组件包括 [scrcpy](https://github.com/Genymobile/scrcpy)（[Apache-2.0](vendor/LICENSE)）、[NanoHTTPD](https://github.com/NanoHttpd/nanohttpd) 和 [JMuxer](https://github.com/samirkumardas/jmuxer)（见 [NOTICE](NOTICE)）。

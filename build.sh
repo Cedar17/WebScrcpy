@@ -37,7 +37,7 @@ if [[ ${GITHUB_REF_TYPE:-} != tag && -n ${GITHUB_RUN_NUMBER:-} ]]; then
 fi
 printf '<resources><string name="version">%s</string></resources>' "$label" > generated/res/values/version.xml
 aapt package -f -M ../AndroidManifest.xml -S generated/res -m -J generated -A assets -I "$sdk" \
-    --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
+    --version-code "$((2001000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java generated/io/github/cedar17/webscrcpy/R.java
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk:http.jar:ws.jar" -d tests ../test/Protocol.java
