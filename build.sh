@@ -12,7 +12,8 @@ mkdir -p out
 cd out
 rm -rf classes assets lib tests generated
 rm -f classes*.dex
-mkdir -p classes assets lib/arm64-v8a generated/res/values
+mkdir -p classes assets lib/arm64-v8a generated
+cp -R ../res generated/
 fetch() {
     test -s "$1" || curl -fsSL --retry 3 --remove-on-error "$2" -o "$1"
     echo "$3  $1" | sha256sum -c -
@@ -33,7 +34,7 @@ if [[ ${GITHUB_REF_TYPE:-} != tag && -n ${GITHUB_RUN_NUMBER:-} ]]; then
     label+="  ·  Build $GITHUB_RUN_NUMBER"
 fi
 printf '<resources><string name="version">%s</string></resources>' "$label" > generated/res/values/version.xml
-aapt package -f -M ../AndroidManifest.xml -S ../res -S generated/res -m -J generated -A assets -I "$sdk" \
+aapt package -f -M ../AndroidManifest.xml -S generated/res -m -J generated -A assets -I "$sdk" \
     --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java generated/io/github/cedar17/webscrcpy/R.java
