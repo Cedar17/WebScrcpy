@@ -111,7 +111,23 @@ final class Gateway extends NanoWSD {
         timer.shutdownNow();
     }
 
+    // sendFrame serializes writes. NanoWSD writes the header byte by byte and
+    // flushes at the end of each frame, so no packet waits for the next one.
+    static final class MediaWriter {
+        private BufferedOutputStream output;
+
+        WebSocketFrame frame(byte[] packet) {
+            return new WebSocketFrame(WebSocketFrame.OpCode.Binary,true,packet) {
+                @Override public void write(OutputStream out) throws IOException {
+                    if (output == null) output = new BufferedOutputStream(out,32768);
+                    super.write(output);
+                }
+            };
+        }
+    }
+
     private final class Link extends WebSocket {
+        final MediaWriter media = new MediaWriter();
         final Capture capture = new Capture(context);
 
         Link(IHTTPSession request) { super(request); }
@@ -131,7 +147,7 @@ final class Gateway extends NanoWSD {
                 }
                 if (stopped || owner.get() != this) { finish("replaced"); return; }
                 deadline = timer.schedule(() -> finish("timeout"),15,TimeUnit.SECONDS);
-                capture.open(args,this::send,() -> finish("lost"));
+                capture.open(args,packet -> sendFrame(media.frame(packet)),() -> finish("lost"));
                 if (owner.get() != this) return;
                 send("ready");
                 Host.log("已连接 " + request.getRemoteIpAddress());

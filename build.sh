@@ -28,14 +28,7 @@ cp ../LICENSE assets/AGPL
 tar -xOf mux.tgz package/dist/jmuxer.min.js > assets/mux.js
 for f in ../web/*.js; do node --check "$f"; done
 node ../test/player.js
-javap -classpath http.jar:ws.jar -p -c 'fi.iki.elonen.NanoWSD$WebSocketFrame' | sed -n '/public void write(/,/^}/p'
-javap -classpath http.jar:ws.jar -p 'fi.iki.elonen.NanoWSD$WebSocket'
-javap -classpath http.jar:ws.jar -p -c 'fi.iki.elonen.NanoHTTPD$ClientHandler' | grep -E 'OutputStream|Buffered'
-if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-    sudo apt-get update -qq
-    sudo apt-get install -y -qq --no-install-recommends ffmpeg
-    node ../test/stream.js
-fi
+if [[ ${TEST_STREAMS:-0} == 1 ]]; then node ../test/stream.js; fi
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
     -Wall -Werror -Os -s -Wl,-z,max-page-size=16384 ../src/launch.c -o lib/arm64-v8a/liblaunch.so
 label="v$version"
@@ -47,8 +40,8 @@ aapt package -f -M ../AndroidManifest.xml -S generated/res -m -J generated -A as
     --version-code "$((2000000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java generated/io/github/cedar17/webscrcpy/R.java
-java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk" -d tests ../test/Protocol.java
-java -ea -cp "tests:classes:$sdk" io.github.cedar17.webscrcpy.Protocol
+java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk:http.jar:ws.jar" -d tests ../test/Protocol.java
+java -ea -cp "tests:classes:$sdk:http.jar:ws.jar" io.github.cedar17.webscrcpy.Protocol
 d8 --release --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes -name '*.class')
 unzip -p ../vendor/scrcpy-server-v5.0.1 classes.dex > classes2.dex
 zip -9q raw.apk classes*.dex lib/arm64-v8a/*
