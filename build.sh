@@ -27,6 +27,7 @@ cp ../web/* ../NOTICE ../vendor/LICENSE assets/
 cp ../LICENSE assets/AGPL
 tar -xOf mux.tgz package/dist/jmuxer.min.js > assets/mux.js
 for f in ../web/*.js; do node --check "$f"; done
+node ../test/player.js
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
     -Wall -Werror -Os -s -Wl,-z,max-page-size=16384 ../src/launch.c -o lib/arm64-v8a/liblaunch.so
 label="v$version"
