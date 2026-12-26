@@ -41,7 +41,7 @@ aapt package -f -M ../AndroidManifest.xml -S generated/res -m -J generated -A as
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java generated/io/github/cedar17/webscrcpy/R.java
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk:http.jar:ws.jar" -d tests ../test/Protocol.java
-java -ea -cp "tests:classes:$sdk:http.jar:ws.jar" io.github.cedar17.webscrcpy.Protocol
+timeout 35s java -ea -cp "tests:classes:$sdk:http.jar:ws.jar" io.github.cedar17.webscrcpy.Protocol
 d8 --release --min-api 26 --lib "$sdk" --output . http.jar ws.jar $(find classes -name '*.class')
 unzip -p ../vendor/scrcpy-server-v5.0.1 classes.dex > classes2.dex
 zip -9q raw.apk classes*.dex lib/arm64-v8a/*
