@@ -12,6 +12,9 @@ public class Protocol {
     public static void main(String[] args) throws Exception {
         Map<String,String> p = new HashMap<>();
         assert Capture.options(p).contains("video_bit_rate=4000000");
+        assert Capture.options(p).contains("video_codec=h265");
+        p.put("codec","h264");
+        assert Capture.options(p).contains("video_codec=h264");
         p.put("new_display","");
         assert Capture.options(p).contains("new_display=");
         p.put("new_display","1080x1920/420");

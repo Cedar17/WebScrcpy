@@ -158,9 +158,10 @@ function start(retry=false, fallback=false) {
     const options = read();
     const Media = window.MediaSource || window.ManagedMediaSource;
     if (!Media) return notice(t('浏览器不支持 MSE','MSE unavailable'));
-    if (options.codec === 'h265' && (fallback || !device.h265.length || !Media.isTypeSupported('video/mp4; codecs="hvc1.1.6.L93.B0"'))) {
+    if (options.codec === 'h265' && (fallback || !device.h265.length || !['hvc1.1.6.L93.B0','hvc1.1.6.L153.B0','hev1.1.6.L93.B0'].some(codec =>
+        Media.isTypeSupported('video/mp4; codecs="' + codec + '"')))) {
         options.codec = 'h264';
-        options.video_encoder = '';
+        options.video_encoder = options.video_codec_options = '';
         notice(t('已回退至 H.264','Using H.264'));
     } else notice(t('正在连接…','Connecting…'));
     if (options.audio && (!device.opus || !Media.isTypeSupported(opusMime))) {

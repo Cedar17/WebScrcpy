@@ -1,0 +1,55 @@
+'use strict';
+
+// Run from out/ after extracting JMuxer. Requires FFmpeg with libx264 and libx265.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {execFileSync} = require('node:child_process');
+const Mux = require('../out/assets/mux.js');
+function ffmpeg(args,input) {
+    return execFileSync('ffmpeg',['-v','error',...args],{input,maxBuffer:32<<20});
+}
+for (const codec of ['h265','h264']) {
+    const hevc = codec === 'h265';
+    const encoder = hevc ? 'x265' : 'x264';
+    const data = ffmpeg(['-f','lavfi','-i','testsrc2=size=640x360:rate=60','-frames:v','120',
+        '-c:v','lib'+encoder,'-preset','ultrafast','-tune','zerolatency','-b:v','4M',
+        '-'+encoder+'-params','aud=1:keyint=60'+(hevc?':pools=1:log-level=error':''),
+        '-f',hevc?'hevc':'h264','pipe:1']);
+    const aud = Buffer.from([0,0,0,1,hevc?70:9]);
+    const frames = [];
+    for (let i=data.indexOf(aud); i>=0;) {
+        const next = data.indexOf(aud,i+5);
+        frames.push(data.subarray(i,next<0?data.length:next));
+        i = next;
+    }
+    console.log(codec,'frames',frames.length);
+    assert.equal(frames.length,120);
+    const chunks = [];
+    let ready;
+    const context = {performance, setInterval, clearInterval, $:()=>null,
+        video:{play:async()=>{},replaceChildren(){},removeAttribute(){},load(){}},
+        JMuxer:class extends Mux {
+            constructor(opts) {
+                super({...opts,onData:data=>chunks.push(Buffer.from(data))});
+                ready = opts.onReady;
+            }
+        }};
+    vm.runInNewContext(fs.readFileSync('../web/player.js','utf8'),context);
+    const player = context.player({codec,fps:120},assert.fail);
+    ready();
+    for (const [i,frame] of frames.entries()) {
+        const raw = new Uint8Array(9+frame.length);
+        raw[0] = 1;
+        new DataView(raw.buffer).setBigUint64(1,BigInt(Math.round(i*1e6/60)) | (i%60?0n:1n<<61n));
+        raw.set(frame,9);
+        player.feed(raw.buffer);
+    }
+    player.stop();
+    const mp4 = Buffer.concat(chunks);
+    console.log(codec,'MP4 bytes',mp4.length);
+    const decoded = ffmpeg(['-i','pipe:0','-vsync','0','-f','framemd5','pipe:1'],mp4);
+    const count = decoded.toString().split('\n').filter(line=>line.startsWith('0,')).length;
+    console.log(codec,'decoded',count);
+    assert.equal(count,120);
+}
