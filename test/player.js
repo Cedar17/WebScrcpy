@@ -96,3 +96,28 @@ assert.equal(writes.length,2);
 assert.equal(writes[1].length,4*writes[0].length);
 assert.equal(new DataView(writes[1].buffer).getUint32(8),20);
 voice.stop();
+
+// A 40 ms poll sees different points in the frame interval at low frame rates.
+for (const fps of [15,24,30,60,120]) {
+    const stream = context.player({fps:120, codec:'h265'},assert.fail);
+    mux.options.onReady();
+    video.currentTime = 0;
+    video.playbackRate = 1;
+    video.buffered.end = () => total/1000;
+    let i = 0, changes = 0;
+    for (now = 0; now < 12000; now++) {
+        video.currentTime = Math.min(total/1000, video.currentTime + video.playbackRate/1000);
+        if (now >= i*1000/fps) {
+            stream.feed(packet(Math.round(i*1e6/fps),i ? 0 : 32));
+            i++;
+        }
+        if (now%40 === 0) {
+            const previous = video.playbackRate;
+            tick();
+            if (previous !== video.playbackRate) changes++;
+        }
+    }
+    assert.ok(changes <= 4, fps + ' FPS: ' + changes + ' rate switches');
+    assert.equal(video.playbackRate,1);
+    stream.stop();
+}

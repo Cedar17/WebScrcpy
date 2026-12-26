@@ -84,7 +84,7 @@ function player(options, failed) {
     const audio = $('audio');
     let mux, voice, last, dimensions, pending, config, remainder, buffer;
     const fps = +options.fps || 120, nominal = 1000 / fps;
-    let arrival, jitter;
+    let arrival, jitter, interval;
     function append(packet) {
         mux.feed(packet);
         // JMuxer creates the buffer lazily. Flush the tail even if the screen goes idle.
@@ -101,7 +101,7 @@ function player(options, failed) {
     }
     function reset() {
         destroy();
-        remainder = jitter = 0;
+        remainder = jitter = interval = 0;
         last = config = null;
         pending = [];
         const next = new JMuxer({
@@ -148,7 +148,10 @@ function player(options, failed) {
         const v = lag(video), a = voice ? lag(audio) : 0;
         const sync = options.sync && voice;
         const delay = sync ? Math.min(.16, Math.max(v,a)) : .04;
-        tune(video,v-delay-(sync ? 0 : jitter/1000),!sync);
+        // At low FPS, sample near the middle of a frame instead of chasing each sawtooth.
+        const phase = !sync && interval && v > 0 && v < .16
+            ? Math.min(performance.now()-arrival,interval) - interval * .4 : 0;
+        tune(video,v-delay+(sync ? 0 : phase-jitter)/1000,!sync);
         if (voice) tune(audio,a-delay);
     }, 40);
     return {
@@ -176,6 +179,7 @@ function player(options, failed) {
             if (last !== null && dt > 0 && dt < 150) {
                 jitter = Math.max(jitter * Math.exp(-dt/3000), Math.min(30, now-arrival-dt-4));
             } else jitter = 0;
+            interval = last !== null && dt > 25 && dt <= 100 ? dt : 0;
             arrival = now;
             // JMuxer consumes integer milliseconds. Carry fractions across frames.
             const span = last !== null && dt > 0 && dt < Math.max(150, 4*nominal) ? dt : nominal;
