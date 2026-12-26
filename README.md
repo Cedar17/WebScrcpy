@@ -6,7 +6,7 @@
 
 被控手机需要 Android 8.0 或更高版本、arm64 处理器和 Root 权限。控制端需要支持媒体源扩展（MSE）的浏览器。首次使用建议让两台设备连接同一个可信的 Wi-Fi。
 
-1. **在被控手机上**下载并安装 [WebScrcpy-2.0.0-arm64.apk](https://github.com/Cedar17/WebScrcpy/releases/download/v2.0.0/WebScrcpy-2.0.0-arm64.apk)，打开应用并授予 Root 权限。
+1. **在被控手机上**下载并安装 [最新正式版 APK](https://github.com/Cedar17/WebScrcpy/releases/latest)，打开应用并授予 Root 权限。
 2. 设置 6 位数字 PIN，点击「启动服务」。记下主页显示的访问地址，点击地址即可复制。
 3. **在另一台设备上**打开浏览器，输入手机显示的完整地址，例如 `http://192.168.1.23:8079`。请将示例 IP 换成手机的实际 IP。
 4. 输入 PIN 解锁，点击「开始串流」。看到手机画面后，直接点击或滑动即可操作。用完后，在被控手机上点击「停止服务」即可关闭访问。
@@ -16,7 +16,7 @@
 ## 日常使用
 
 - **操作手机**　鼠标右键返回，中键回到主页。右侧工具栏提供音量、旋转、全屏、剪贴板和 UHID 键鼠等功能。长按电源键可模拟手机电源键长按。竖屏时可上下滑动工具栏。
-- **调整画质**　在网页点击「设置」。默认使用 H.264，码率 4000 kbps，帧率上限 120 FPS，画面长边上限 3840 像素。帧率或最大尺寸设为 0 表示不限。设置保存在当前浏览器的对应站点。
+- **调整画质**　在网页点击「设置」。默认使用 H.265，不支持时自动回退到 H.264。已保存的编码选择保持不变。默认码率 4000 kbps，帧率上限 120 FPS，画面长边上限 3840 像素。帧率或最大尺寸设为 0 表示不限。设置保存在当前浏览器的对应站点。
 - **新显示器**　在「设置 → 高级设置」中启用，需要 Android 10 或更高版本。分辨率可填 `1080x1920/420`，表示宽 1080、高 1920 像素，密度 420 dpi。
 - **切换设备**　同时只能有一个浏览器串流。手动连接会接管当前会话，自动重连不会抢占。登录两小时后过期，已连接的串流可继续。
 - **更改 PIN**　先停止服务再修改，输入会自动保存。只填 1 至 5 位时，手动启动和开机自启都会失败。
@@ -36,6 +36,6 @@ Home 和 Host 管理设置及前台服务。Gateway 在普通应用进程中提�
 
 ## 构建
 
-Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查与 JVM 协议测试、构建并验证 WebScrcpy-2.0.0-arm64.apk。默认本地版本码 2000000，CI 加上运行序号。测试代码不打包。正式发布使用 main 历史中的版本标签。
+Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.0.1-arm64.apk。默认本地版本码 2001000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。测试代码不打包。正式发布使用 main 历史中的版本标签。
 
 沿用 [huonwe/webscreen](https://github.com/huonwe/webscreen) 与 [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) 项目历史和 [AGPL-3.0](LICENSE)。第三方组件包括 [scrcpy](https://github.com/Genymobile/scrcpy)（[Apache-2.0](vendor/LICENSE)）、[NanoHTTPD](https://github.com/NanoHttpd/nanohttpd) 和 [JMuxer](https://github.com/samirkumardas/jmuxer)（见 [NOTICE](NOTICE)）。

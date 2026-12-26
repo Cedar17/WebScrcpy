@@ -26,7 +26,7 @@ final class Capture {
     }
 
     static List<String> options(Map<String,String> p) {
-        String codec = p.getOrDefault("codec","h264");
+        String codec = p.getOrDefault("codec","h265");
         if (!codec.matches("h26[45]")) throw new IllegalArgumentException("codec");
         List<String> args = new ArrayList<>(Arrays.asList("send_device_meta=false","audio_codec=opus",
             "clipboard_autosync=false","video_codec=" + codec,"audio=" + "1".equals(p.get("audio")),
