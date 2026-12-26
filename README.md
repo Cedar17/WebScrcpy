@@ -17,7 +17,7 @@
 
 - **操作手机**　鼠标右键返回，中键回到主页。右侧工具栏提供音量、旋转、全屏、剪贴板和 UHID 键鼠等功能。长按电源键可模拟手机电源键长按。竖屏时可上下滑动工具栏。
 - **调整画质**　在网页点击「设置」。默认使用 H.265，不支持时自动回退到 H.264。已保存的编码选择保持不变。默认码率 4000 kbps，帧率上限 120 FPS，画面长边上限 3840 像素。帧率或最大尺寸设为 0 表示不限。设置保存在当前浏览器的对应站点。
-- **新显示器**　在「设置 → 高级设置」中启用，需要 Android 10 或更高版本。分辨率可填 `1080x1920/420`，表示宽 1080、高 1920 像素，密度 420 dpi。
+- **虚拟显示器**　在「设置 → 高级设置」中启用，需要 Android 10 或更高版本。默认横屏 `1920x1080/160`（宽 × 高，密度 160 dpi）。可自定义分辨率和密度，留空沿用主屏尺寸和密度。副屏桌面和可见应用由设备系统决定。
 - **切换设备**　同时只能有一个浏览器串流。手动连接会接管当前会话，自动重连不会抢占。登录两小时后过期，已连接的串流可继续。
 - **更改 PIN**　先停止服务再修改，输入会自动保存。只填 1 至 5 位时，手动启动和开机自启都会失败。
 - **界面语言**　应用主页、提示和通知跟随 Android 系统语言，网页跟随浏览器语言。中文环境显示简体中文，默认显示英文。技术日志保留原文。
@@ -36,6 +36,6 @@ Home 和 Host 管理设置及前台服务。Gateway 在普通应用进程中提�
 
 ## 构建
 
-Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.0.1-arm64.apk。默认本地版本码 2001000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。测试代码不打包。正式发布使用 main 历史中的版本标签。
+Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.0.2-arm64.apk。默认本地版本码 2002000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。测试代码不打包。正式发布使用 main 历史中的版本标签。
 
 沿用 [huonwe/webscreen](https://github.com/huonwe/webscreen) 与 [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) 项目历史和 [AGPL-3.0](LICENSE)。第三方组件包括 [scrcpy](https://github.com/Genymobile/scrcpy)（[Apache-2.0](vendor/LICENSE)）、[NanoHTTPD](https://github.com/NanoHttpd/nanohttpd) 和 [JMuxer](https://github.com/samirkumardas/jmuxer)（见 [NOTICE](NOTICE)）。
