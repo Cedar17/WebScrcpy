@@ -13,6 +13,18 @@ public final class Host extends Service {
     static Runnable change;
     static final ArrayDeque<String> history = new ArrayDeque<>();
     private Gateway gateway;
+    private PendingIntent open;
+
+    private void showNotification() {
+        startForeground(1,new Notification.Builder(this,"host").setSmallIcon(R.drawable.mark)
+            .setContentTitle("WebScrcpy").setContentText(getString(R.string.notification,PORT))
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).build());
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (running) showNotification();
+    }
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("webscrcpy",MODE_PRIVATE);
@@ -42,10 +54,8 @@ public final class Host extends Service {
         if (running) return START_STICKY;
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel("host","WebScrcpy",NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE);
-        startForeground(1,new Notification.Builder(this,"host").setSmallIcon(R.drawable.mark)
-            .setContentTitle("WebScrcpy").setContentText("服务运行中 · TCP " + PORT)
-            .setContentIntent(open).setOngoing(true).build());
+        open = PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE);
+        showNotification();
         try {
             String pin = prefs(this).getString("pin","");
             if (!pin.matches(PIN)) throw new IllegalArgumentException("PIN 未填完整");

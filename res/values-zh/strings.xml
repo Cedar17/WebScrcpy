@@ -1,0 +1,24 @@
+<resources>
+    <string name="copied">"已复制"</string>
+    <string name="pin_label">"PIN（可选）"</string>
+    <string name="pin_hint">"6 位数字，留空可直接访问"</string>
+    <string name="boot">"开机自动启动"</string>
+    <string name="invalid_pin">"请输入 6 位数字或留空"</string>
+    <string name="clear_logs">"清空日志"</string>
+    <string name="no_browser">"没有可用的浏览器"</string>
+    <string name="address">"访问地址"</string>
+    <string name="copy_address">"访问地址 · 点击复制"</string>
+    <string name="no_ip">"暂无可用的 IPv4 地址"</string>
+    <string name="checking">"Root 权限    检查中"</string>
+    <string name="granted">"Root 权限    已授权"</string>
+    <string name="denied">"Root 权限    未授权"</string>
+    <string name="running">"服务状态    运行中"</string>
+    <string name="stopped">"服务状态    已停止"</string>
+    <string name="stop">"停止服务"</string>
+    <string name="retry">"重新授权"</string>
+    <string name="start">"启动服务"</string>
+    <string name="hide_logs">"收起日志  ▴"</string>
+    <string name="show_logs">"运行日志  ▾"</string>
+    <string name="empty_logs">"暂无输出"</string>
+    <string name="notification">"服务运行中 · TCP %1$d"</string>
+</resources>

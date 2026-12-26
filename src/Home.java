@@ -73,7 +73,7 @@ public final class Home extends Activity {
         return new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{on,off});
     }
 
-    private void status(TextView row, String text, boolean active) {
+    private void status(TextView row, int text, boolean active) {
         GradientDrawable dot = shape(active ? colors[2] : colors[3],5);
         dot.setSize(dp(8),dp(8));
         if (!active) dot.setAlpha(95);
@@ -113,12 +113,12 @@ public final class Home extends Activity {
         address.setTextColor(colors[2]);
         address.setOnClickListener(v -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WebScrcpy",address.getText()));
-            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this,"已复制",Toast.LENGTH_SHORT).show();
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this,R.string.copied,Toast.LENGTH_SHORT).show();
         });
 
         SharedPreferences prefs = Host.prefs(this);
         LinearLayout options = section(page);
-        label(options,"PIN（可选）",16);
+        label(options,getString(R.string.pin_label),16);
         pin = new EditText(this) {
             @Override protected void onTextChanged(CharSequence text, int start, int before, int count) {
                 super.onTextChanged(text,start,before,count);
@@ -128,7 +128,7 @@ public final class Home extends Activity {
         pin.setText(prefs.getString("pin",""));
         pin.setInputType(InputType.TYPE_CLASS_NUMBER);
         pin.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
-        pin.setHint("6 位数字，留空可直接访问");
+        pin.setHint(R.string.pin_hint);
         pin.setTextColor(colors[3]);
         pin.setSingleLine();
         pin.setMinHeight(dp(48));
@@ -136,7 +136,7 @@ public final class Home extends Activity {
         pin.setBackgroundTintList(ColorStateList.valueOf(colors[2]));
         options.addView(pin,-1,-2);
         Switch boot = new Switch(this);
-        boot.setText("开机自动启动");
+        boot.setText(R.string.boot);
         boot.setMinHeight(dp(52));
         boot.setTextColor(colors[3]);
         boot.setTextSize(16);
@@ -158,7 +158,7 @@ public final class Home extends Activity {
             if (Boolean.FALSE.equals(granted)) { checkRoot(); return; }
             if (!pin.getText().toString().matches(Host.PIN)) {
                 pin.requestFocus();
-                pin.setError("请输入 6 位数字或留空");
+                pin.setError(getString(R.string.invalid_pin));
                 return;
             }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
@@ -171,7 +171,7 @@ public final class Home extends Activity {
         details.setOnClickListener(v -> { Host.showLogs = !Host.showLogs; render(); });
         logs = label(page,"",13);
         logs.setTextIsSelectable(true);
-        clear = label(page,"清空日志",14);
+        clear = label(page,getString(R.string.clear_logs),14);
         clear.setMinHeight(dp(48));
         clear.setGravity(Gravity.CENTER);
         clear.setTextColor(colors[2]);
@@ -184,7 +184,7 @@ public final class Home extends Activity {
         footer.setOnClickListener(v -> {
             Uri repo = Uri.parse("https://github.com/Cedar17/WebScrcpy");
             try { startActivity(new Intent(Intent.ACTION_VIEW,repo)); }
-            catch (ActivityNotFoundException e) { Toast.makeText(this,"没有可用的浏览器",Toast.LENGTH_SHORT).show(); }
+            catch (ActivityNotFoundException e) { Toast.makeText(this,R.string.no_browser,Toast.LENGTH_SHORT).show(); }
         });
     }
 
@@ -193,8 +193,8 @@ public final class Home extends Activity {
         Host.change = this::render;
         String ip = localAddress();
         address.setEnabled(ip != null);
-        hint.setText(ip == null ? "访问地址" : "访问地址 · 点击复制");
-        address.setText(ip == null ? "暂无可用的 IPv4 地址" : "http://" + ip + ":" + Host.PORT);
+        hint.setText(ip == null ? R.string.address : R.string.copy_address);
+        address.setText(ip == null ? getString(R.string.no_ip) : "http://" + ip + ":" + Host.PORT);
         if (Boolean.FALSE.equals(granted)) checkRoot(); else render();
     }
 
@@ -216,16 +216,16 @@ public final class Home extends Activity {
     @Override protected void onStop() { Host.change = null; super.onStop(); }
 
     private void render() {
-        status(root,"Root 权限    " + (granted == null ? "检查中" : granted ? "已授权" : "未授权"),Boolean.TRUE.equals(granted));
-        status(state,"服务状态    " + (Host.running ? "运行中" : "已停止"),Host.running);
+        status(root,granted == null ? R.string.checking : granted ? R.string.granted : R.string.denied,Boolean.TRUE.equals(granted));
+        status(state,Host.running ? R.string.running : R.string.stopped,Host.running);
         pin.setEnabled(!Host.running);
         action.setEnabled(granted != null || Host.running);
         action.setAlpha(action.isEnabled() ? 1f : .55f);
-        action.setText(Host.running ? "停止服务" : Boolean.FALSE.equals(granted) ? "重新授权" : "启动服务");
-        details.setText(Host.showLogs ? "收起日志  ▴" : "运行日志  ▾");
+        action.setText(Host.running ? R.string.stop : Boolean.FALSE.equals(granted) ? R.string.retry : R.string.start);
+        details.setText(Host.showLogs ? R.string.hide_logs : R.string.show_logs);
         logs.setVisibility(Host.showLogs ? View.VISIBLE : View.GONE);
         clear.setVisibility(Host.showLogs && !Host.history.isEmpty() ? View.VISIBLE : View.GONE);
-        if (Host.showLogs) logs.setText(Host.history.isEmpty() ? "暂无输出" : TextUtils.join("\n",Host.history));
+        if (Host.showLogs) logs.setText(Host.history.isEmpty() ? getString(R.string.empty_logs) : TextUtils.join("\n",Host.history));
     }
 
     static String localAddress() {
