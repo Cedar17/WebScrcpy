@@ -43,9 +43,11 @@ for (const codec of ['h265','h264']) for (const [size,fps] of [
     for (const [i,frame] of frames.entries()) {
         const raw = new Uint8Array(9+frame.length);
         raw[0] = 1;
-        new DataView(raw.buffer).setBigUint64(1,BigInt(Math.round(i*1e6/fps)) | (i%60?0n:1n<<61n));
+        new DataView(raw.buffer).setBigUint64(1,BigInt(Math.round(i*1e6/fps) + (i>=45 ? 3000000 : 0)) | (i%60?0n:1n<<61n));
         raw.set(frame,9);
+        const before = chunks.length;
         player.feed(raw.buffer);
+        assert.ok(chunks.length > before, codec + ' stalled on frame ' + i);
     }
     player.stop();
     const mp4 = Buffer.concat(chunks);
