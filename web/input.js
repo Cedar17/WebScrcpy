@@ -22,6 +22,7 @@ function controls(send, enabled) {
     });
     if (!send) return;
     listen(video,'pointerdown',() => {
+        video.focus({preventScroll:true});
         const sound = $('audio');
         if (sound.src && sound.paused) sound.play().catch(() => {});
     });
@@ -52,15 +53,27 @@ function controls(send, enabled) {
     button(t('主页','Home'),'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0',() => tap(3));
     button(t('最近任务','Recents'),'M5 5H19V19H5Z',() => tap(187));
     divider();
-    const power = button(t('电源','Power'),'M12 2V11M7 5a9 9 0 1 0 10 0',null);
-    let held = false;
-    listen(power,'pointerdown',e => {
-        power.setPointerCapture(e.pointerId);
-        held = true;
-        key(26,false);
+    // A swipe may begin on Power. Let the browser distinguish taps from scrolling.
+    let holdTimer, held = false, longPress = false;
+    const power = button(t('电源','Power'),'M12 2V11M7 5a9 9 0 1 0 10 0',e => {
+        if (!e.detail || !longPress) tap(26);
     });
-    function releasePower() { if (held) key(26,true); held = false; }
-    listen(power,'lostpointercapture',releasePower);
+    listen(power,'pointerdown',e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        longPress = false;
+        power.setPointerCapture(e.pointerId);
+        holdTimer = setTimeout(() => {
+            held = longPress = true;
+            key(26,false);
+        },350);
+    });
+    function releasePower() {
+        clearTimeout(holdTimer);
+        if (held) key(26,true);
+        held = false;
+    }
+    listen(power,'lostpointercapture',e => { if (e.isPrimary) releasePower(); });
+    listen(power,'contextmenu',e => e.preventDefault());
     function adjust(bit) {
         const now = performance.now();
         if (!nextVolume) hid(3,'050c0901a101150025017501950209e909ea8102750695018103c0');
@@ -125,9 +138,11 @@ function controls(send, enabled) {
     function keyboardEvent(e) {
         if (!keys[e.code]) return;
         if (!keyboard && (e.ctrlKey || e.metaKey) && e.code === 'KeyV') return;
-        e.preventDefault();
         const up = e.type === 'keyup';
         if (up && !pressed.has(e.code)) return;
+        if (!up && (e.code === 'Tab' && e.target !== video ||
+                bar.contains(e.target) && (e.code === 'Enter' || e.code === 'Space'))) return;
+        e.preventDefault();
         if (up) pressed.delete(e.code); else pressed.add(e.code);
         if (keyboard) keyboardReport();
         else key(keys[e.code][1],up,+e.shiftKey + 2*e.altKey + 4096*e.ctrlKey + 65536*e.metaKey);

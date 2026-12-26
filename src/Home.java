@@ -17,7 +17,7 @@ import java.net.*;
 import java.util.*;
 
 public final class Home extends Activity {
-    private TextView root, state, logs, address, details, clear;
+    private TextView root, state, logs, address, hint, details, clear;
     private EditText pin;
     private Button action;
     private int[] colors;
@@ -69,12 +69,6 @@ public final class Home extends Activity {
         return text;
     }
 
-    private void feedback(View view) {
-        view.setFocusable(true);
-        view.setForeground(new RippleDrawable(ColorStateList.valueOf((colors[2] & 0xffffff) | 0x30000000),
-            null,shape(0xffffffff,16)));
-    }
-
     private ColorStateList checked(int on, int off) {
         return new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{on,off});
     }
@@ -110,14 +104,13 @@ public final class Home extends Activity {
         LinearLayout status = section(page);
         root = label(status,"",16);
         state = label(status,"",16);
-        TextView hint = label(status,"访问地址 · 点击复制",13);
+        hint = label(status,"",13);
         hint.setPadding(0,dp(16),0,0);
         address = label(status,"",18);
         address.setMinHeight(dp(48));
-        address.setSingleLine();
+        address.setMaxLines(1);
         address.setAutoSizeTextTypeUniformWithConfiguration(12,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         address.setTextColor(colors[2]);
-        feedback(address);
         address.setOnClickListener(v -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("WebScrcpy",address.getText()));
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(this,"已复制",Toast.LENGTH_SHORT).show();
@@ -157,13 +150,17 @@ public final class Home extends Activity {
         action.setTextColor(colors[4]);
         action.setMinHeight(dp(54));
         action.setTextSize(17);
-        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000),shape(colors[2],32),shape(0xffffffff,32)));
+        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000),shape(colors[2],32),null));
         add(page,action);
         action.setOnClickListener(v -> {
             Intent host = new Intent(this,Host.class);
             if (Host.running) { stopService(host); return; }
             if (Boolean.FALSE.equals(granted)) { checkRoot(); return; }
-            if (!pin.getText().toString().matches(Host.PIN)) { pin.setError("请输入 6 位数字或留空"); return; }
+            if (!pin.getText().toString().matches(Host.PIN)) {
+                pin.requestFocus();
+                pin.setError("请输入 6 位数字或留空");
+                return;
+            }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
             startForegroundService(host);
@@ -171,7 +168,6 @@ public final class Home extends Activity {
         details = label(page,"",15);
         details.setGravity(Gravity.CENTER);
         details.setMinHeight(dp(56));
-        feedback(details);
         details.setOnClickListener(v -> { Host.showLogs = !Host.showLogs; render(); });
         logs = label(page,"",13);
         logs.setTextIsSelectable(true);
@@ -179,14 +175,12 @@ public final class Home extends Activity {
         clear.setMinHeight(dp(48));
         clear.setGravity(Gravity.CENTER);
         clear.setTextColor(colors[2]);
-        feedback(clear);
         clear.setOnClickListener(v -> { Host.history.clear(); render(); });
 
         page.addView(new Space(this),new LinearLayout.LayoutParams(0,0,1));
         TextView footer = label(page,getString(R.string.version) + "  ·  GitHub ↗",13);
         footer.setMinHeight(dp(48));
         footer.setGravity(Gravity.CENTER);
-        feedback(footer);
         footer.setOnClickListener(v -> {
             Uri repo = Uri.parse("https://github.com/Cedar17/WebScrcpy");
             try { startActivity(new Intent(Intent.ACTION_VIEW,repo)); }
@@ -199,7 +193,8 @@ public final class Home extends Activity {
         Host.change = this::render;
         String ip = localAddress();
         address.setEnabled(ip != null);
-        address.setText("http://" + (ip == null ? "<手机 IP>" : ip) + ":" + Host.PORT);
+        hint.setText(ip == null ? "访问地址" : "访问地址 · 点击复制");
+        address.setText(ip == null ? "暂无可用的 IPv4 地址" : "http://" + ip + ":" + Host.PORT);
         if (Boolean.FALSE.equals(granted)) checkRoot(); else render();
     }
 
