@@ -11,18 +11,34 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+      pr: ${{ steps.build.outputs.pr }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - run: |
+      - id: build
+        shell: bash
+        run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-          if [[ "$RELEASE_MERGE" == true ]]; then export GITHUB_REF_TYPE=tag; fi
+          version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+          tag="v$version"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            title=$(git log -1 --format=%s)
+            if [[ "$title" =~ ^Release\ (v[0-9]+\.[0-9]+\.[0-9]+)\ \(\#([0-9]+)\)$ ]]; then
+              test "${BASH_REMATCH[1]}" = "$tag"
+              echo "pr=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              export GITHUB_REF_TYPE=tag
+            fi
+          fi
           bash build.sh
-        env:
-          RELEASE_MERGE: ${{ github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.1 (#8)') }}
       - uses: actions/upload-artifact@v4
         with:
           name: WebScrcpy-arm64
@@ -30,7 +46,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: apk
-    if: github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.1 (#8)'))
+    if: needs.apk.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,27 +59,34 @@ jobs:
         with:
           name: WebScrcpy-arm64
       - env:
+          TAG: ${{ needs.apk.outputs.tag }}
+          PR: ${{ needs.apk.outputs.pr }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          if [[ "$tag" == main ]]; then
-            tag=v2.0.1
-            dev=$(git rev-parse HEAD^2)
-            test "$(gh pr view 8 --json mergeCommit --jq .mergeCommit.oid)" = "$GITHUB_SHA"
-          fi
-          apk="WebScrcpy-${tag#v}-arm64.apk"
-          test -f "$apk"
           git merge-base --is-ancestor HEAD origin/main
-          if [[ "$GITHUB_REF_NAME" == main ]]; then
-            git tag "$tag"
-            git push origin "refs/tags/$tag"
+          apk="WebScrcpy-${TAG#v}-arm64.apk"
+          test -f "$apk"
+          if [[ -n "$PR" ]]; then
+            dev=$(git rev-parse HEAD^2)
+            info=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+            jq -e --arg sha "$GITHUB_SHA" --arg dev "$dev" '
+              .merged and .base.ref == "main" and .merge_commit_sha == $sha and .head.sha == $dev
+            ' <<< "$info" >/dev/null
+            if [[ $(jq -r .head.repo.full_name <<< "$info") == "$GITHUB_REPOSITORY" ]]; then
+              branch=$(jq -r .head.ref <<< "$info")
+            fi
+            git tag "$TAG"
+            git push origin "refs/tags/$TAG"
           fi
-          gh release create "$tag" --verify-tag --generate-notes "$apk"
+          gh release create "$TAG" --verify-tag --generate-notes "$apk"
           mkdir -p verify
-          gh release download "$tag" --pattern "$apk" --dir verify
+          gh release download "$TAG" --pattern "$apk" --dir verify
           cmp "$apk" "verify/$apk"
           sha256sum "$apk"
-          gh release view "$tag" --json url,assets --jq '.url, .assets[].browserDownloadUrl'
-          if [[ "$GITHUB_REF_NAME" == main ]] && git ls-remote --exit-code origin refs/heads/perf/playback >/dev/null; then
-            git push --force-with-lease="refs/heads/perf/playback:$dev" origin :refs/heads/perf/playback
+          gh release view "$TAG" --json url,assets --jq '.url, .assets[].browserDownloadUrl'
+          if [[ -n "${branch:-}" && "$branch" != main ]]; then
+            ref="refs/heads/$branch"
+            if [[ $(git ls-remote origin "$ref" | cut -f1) == "$dev" ]]; then
+              git push --force-with-lease="$ref:$dev" origin ":$ref"
+            fi
           fi
