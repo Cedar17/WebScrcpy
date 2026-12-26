@@ -9,10 +9,12 @@ const Mux = require('../out/assets/mux.js');
 function ffmpeg(args,input) {
     return execFileSync('ffmpeg',['-v','error',...args],{input,maxBuffer:32<<20});
 }
-for (const codec of ['h265','h264']) {
+for (const codec of ['h265','h264']) for (const [size,fps] of [
+    ['640x360',60], ['1080x2400',60], ['1280x720',120], ['720x1280',30]
+]) {
     const hevc = codec === 'h265';
     const encoder = hevc ? 'x265' : 'x264';
-    const data = ffmpeg(['-f','lavfi','-i','testsrc2=size=640x360:rate=60','-frames:v','120',
+    const data = ffmpeg(['-f','lavfi','-i',`testsrc2=size=${size}:rate=${fps}`,'-frames:v','120',
         '-c:v','lib'+encoder,'-preset','ultrafast','-tune','zerolatency','-b:v','4M',
         '-'+encoder+'-params','aud=1:keyint=60'+(hevc?':pools=1:log-level=error':''),
         '-f',hevc?'hevc':'h264','pipe:1']);
@@ -23,7 +25,7 @@ for (const codec of ['h265','h264']) {
         frames.push(data.subarray(i,next<0?data.length:next));
         i = next;
     }
-    console.log(codec,'frames',frames.length);
+    console.log(codec,size,fps,'frames',frames.length);
     assert.equal(frames.length,120);
     const chunks = [];
     let ready;
@@ -41,7 +43,7 @@ for (const codec of ['h265','h264']) {
     for (const [i,frame] of frames.entries()) {
         const raw = new Uint8Array(9+frame.length);
         raw[0] = 1;
-        new DataView(raw.buffer).setBigUint64(1,BigInt(Math.round(i*1e6/60)) | (i%60?0n:1n<<61n));
+        new DataView(raw.buffer).setBigUint64(1,BigInt(Math.round(i*1e6/fps)) | (i%60?0n:1n<<61n));
         raw.set(frame,9);
         player.feed(raw.buffer);
     }
@@ -53,3 +55,22 @@ for (const codec of ['h265','h264']) {
     console.log(codec,'decoded',count);
     assert.equal(count,120);
 }
+// Remux actual Opus packets including small silence packets, then decode the WebM.
+const ogg = ffmpeg(['-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','1','-c:a','libopus','-f','ogg','pipe:1']);
+const packets = [];
+for (let i=0; i<ogg.length;) {
+    const sizes = ogg.subarray(i+27,i+27+ogg[i+26]);
+    i += 27+sizes.length;
+    for (const size of sizes) {
+        assert.ok(size < 255);
+        packets.push(ogg.subarray(i,i+size));
+        i += size;
+    }
+}
+const audio = {};
+vm.runInNewContext(fs.readFileSync('../web/player.js','utf8'),audio);
+const webm = Buffer.concat([audio.opusHeader(packets[0]),
+    ...packets.slice(2).map((p,i)=>audio.opusPacket(p,i*20))]);
+const pcm = ffmpeg(['-i','pipe:0','-f','s16le','pipe:1'],webm);
+console.log('Opus decoded samples',pcm.length/4);
+assert.ok(Math.abs(pcm.length/4-48000)<960);

@@ -80,3 +80,19 @@ live.feed(packet(2016667));
 tick();
 assert.equal(video.playbackRate,1);
 live.stop();
+
+// A busy audio SourceBuffer should drain a burst on the next updateend.
+const writes = [];
+const sb = {buffered: {length:0}, appendBuffer(data) { writes.push(data); this.updating = true; }};
+context.MediaSource = class { readyState = 'open'; addSourceBuffer() { return sb; } };
+context.URL = {createObjectURL:()=>'', revokeObjectURL() {}};
+const voice = context.sound(video, assert.fail);
+const opus = new Uint8Array(200);
+for (let i=0; i<5; i++) voice.feed(opus, i*20000, false);
+assert.equal(writes.length,1);
+sb.updating = false;
+sb.onupdateend();
+assert.equal(writes.length,2);
+assert.equal(writes[1].length,4*writes[0].length);
+assert.equal(new DataView(writes[1].buffer).getUint32(8),20);
+voice.stop();

@@ -25,6 +25,19 @@ function opusHeader(head) {
     return bytes(webm, hex('1853806701ffffffffffffff'), info, element('1654ae6b', track));
 }
 
+// Cluster + absolute timecode + SimpleBlock. Two-byte EBML sizes keep offsets fixed.
+const cluster = hex('1f43b6754000e78400000000a3400081000080');
+function opusPacket(data, ms) {
+    const packet = new Uint8Array(cluster.length + data.length);
+    const view = new DataView(packet.buffer);
+    packet.set(cluster);
+    view.setUint16(4, 0x4000 + packet.length - 6);
+    view.setUint32(8, ms);
+    view.setUint16(13, 0x4000 + data.length + 4);
+    packet.set(data, cluster.length);
+    return packet;
+}
+
 function sound(node, mute) {
     const source = new MediaSource();
     const url = URL.createObjectURL(source);
@@ -40,7 +53,7 @@ function sound(node, mute) {
             }
             if (buffer.buffered.length && node.currentTime - buffer.buffered.start(0) > 25)
                 buffer.remove(0, node.currentTime - 5);
-            else buffer.appendBuffer(queue.shift());
+            else buffer.appendBuffer(queue.length === 1 ? queue.pop() : bytes(...queue.splice(0)));
         } catch { mute(); }
     }
     source.onsourceopen = drain;
@@ -51,10 +64,7 @@ function sound(node, mute) {
             if (config) queue.push(opusHeader(data));
             else {
                 origin ??= pts;
-                const time = new DataView(new ArrayBuffer(4));
-                time.setUint32(0, Math.max(0, Math.round((pts - origin) / 1000)));
-                queue.push(element('1f43b675', element('e7', new Uint8Array(time.buffer)),
-                    element('a3', [129,0,0,128], data)));
+                queue.push(opusPacket(data, Math.max(0, Math.round((pts - origin) / 1000))));
             }
             if (queue.length > 200) throw Error('Opus');
             drain();
