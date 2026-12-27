@@ -1,5 +1,33 @@
 'use strict';
 
+// Only absolute moves supersede earlier positions. Keep relative HID deltas intact.
+function inputSender(ws) {
+    const moves = new Map();
+    let timer;
+    function flush() {
+        clearTimeout(timer);
+        timer = null;
+        if (ws.readyState === WebSocket.OPEN) for (const packet of moves.values()) ws.send(packet);
+        moves.clear();
+    }
+    function drain() {
+        if (ws.bufferedAmount && ws.readyState === WebSocket.OPEN) timer = setTimeout(drain,8);
+        else flush();
+    }
+    return packet => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (packet[0] === 2 && packet[1] === 2 && ws.bufferedAmount > 1024) {
+            const id = new DataView(packet.buffer,packet.byteOffset).getUint32(6);
+            moves.delete(id);
+            moves.set(id,packet);
+            timer ??= setTimeout(drain,8);
+            return;
+        }
+        if (moves.size) flush();
+        ws.send(packet);
+    };
+}
+
 function controls(send, enabled) {
     const bar = $('aside');
     const events = new AbortController();

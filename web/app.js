@@ -201,7 +201,7 @@ function start(retry=false, fallback=false) {
     ws.onmessage = ({data}) => {
         if (current !== session || data === 'pong') return;
         if (data === 'ready') {
-            current.release = controls(send,options.control);
+            current.release = controls(inputSender(ws),options.control);
             current.ping = setInterval(send,10000,'ping');
         } else if (new Uint8Array(data)[0] === 3) {
             prompt(t('从设备复制','Copy from device'),new TextDecoder().decode(new Uint8Array(data,1)));

@@ -1,0 +1,37 @@
+'use strict';
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+let wake;
+const context = {WebSocket:{OPEN:1},setTimeout(fn){wake=fn;return 1;},clearTimeout(){wake=null;}};
+vm.runInNewContext(fs.readFileSync(__dirname+'/../web/input.js','utf8'),context);
+const sent = [];
+const ws = {readyState:1, bufferedAmount:0, send:p=>sent.push(p[10])};
+const send = context.inputSender(ws);
+function move(id,x,action=2) {
+    const p = new Uint8Array(32);
+    p.set([2,action]);
+    new DataView(p.buffer).setUint32(6,id);
+    p[10]=x;
+    send(p);
+}
+move(1,0,0);
+move(1,1);
+ws.bufferedAmount=4096;
+for(let i=2;i<100;i++) move(1,i);
+move(257,100);
+move(1,101);
+wake();
+assert.deepEqual(sent,[0,1]);
+move(1,102,1);
+assert.deepEqual(sent,[0,1,100,101,102]);
+assert.equal(wake,null);
+move(257,103);
+ws.bufferedAmount=0;
+wake();
+assert.equal(sent.at(-1),103);
+ws.bufferedAmount=2048;
+move(1,104);
+ws.readyState=3;
+wake();
+assert.equal(sent.length,6);
