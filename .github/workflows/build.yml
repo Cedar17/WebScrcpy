@@ -38,7 +38,12 @@ jobs:
               export GITHUB_REF_TYPE=tag
             fi
           fi
-          bash build.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          TEST_STREAMS=1 bash build.sh
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install -q playwright==1.51.0
+          "$RUNNER_TEMP/browser/bin/python" test/browser.py
       - uses: actions/upload-artifact@v4
         with:
           name: WebScrcpy-arm64
