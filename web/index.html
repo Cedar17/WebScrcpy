@@ -41,6 +41,7 @@
       <label><span data-en="Max size (px)">最大尺寸 (px)</span><input name="size" type="number" min="0" max="65535" value="3840" required></label>
       <details>
         <summary data-en="Advanced">高级设置</summary>
+        <label><span data-en="Stream diagnostics">串流诊断</span><input type="checkbox" name="stats"></label>
         <label><span data-en="Encoder">视频编码器</span><select name="video_encoder"></select></label>
         <label><span data-en="Codec options">编码器选项</span><input name="video_codec_options" maxlength="512"></label>
         <label><span data-en="Virtual display">虚拟显示器</span><input name="virtual" type="checkbox"></label>
@@ -52,6 +53,7 @@
 </dialog>
 <div id="stage" hidden>
   <div id="frame"><video tabindex="-1" muted autoplay playsinline></video><audio autoplay></audio></div>
+  <div id="stats" hidden></div>
   <aside role="toolbar" aria-label="WebScrcpy" aria-orientation="vertical"></aside>
 </div>
 <div id="message" role="status" hidden></div>

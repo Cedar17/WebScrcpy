@@ -70,7 +70,7 @@ $('#settings').onclick = () => {
 $('#cancel').onclick = () => dialog.close();
 function read() {
     const p = Object.fromEntries(new FormData(form));
-    for (const name of ['audio','control','sync','virtual']) p[name] = +fields[name].checked;
+    for (const name of ['audio','control','sync','virtual','stats']) p[name] = +fields[name].checked;
     return p;
 }
 form.onsubmit = e => {
@@ -139,7 +139,7 @@ function dispose() {
     if (!session) return;
     video.onerror = video.onloadeddata = null;
     clearTimeout(session.deadline);
-    clearInterval(session.ping);
+    session.stopMonitor?.();
     session.release?.();
     session.ws.close();
     session.playback?.stop();
@@ -157,6 +157,76 @@ function supportsHEVC(media) {
     return ['hvc1.1.6.L93.B0','hvc1.1.6.L153.B0','hev1.1.6.L93.B0'].some(codec =>
         media.isTypeSupported('video/mp4; codecs="' + codec + '"'));
 }
+// Polling stays independent of the media clock. A static Android screen may send no frames.
+function monitor(current, options) {
+    const {ws} = current, stats = $('#stats');
+    const started = performance.now();
+    let decoding = '';
+    current.probe = () => {
+        if (!fields.stats.checked || !navigator.mediaCapabilities?.decodingInfo) return;
+        const codec = options.codec === 'h265' ? 'hvc1.1.6.L153.B0' : 'avc1.640034';
+        navigator.mediaCapabilities.decodingInfo({type:'media-source',video:{
+            contentType:'video/mp4; codecs="'+codec+'"',width:video.videoWidth,height:video.videoHeight,
+            bitrate:+options.rate*1000,framerate:+options.fps || 60
+        }}).then(info => {
+            if (info.supported) decoding = info.smooth && info.powerEfficient
+                ? t('预计流畅且节能','Smooth & efficient estimate') : t('解码能力有限或未知','Limited or unknown decode efficiency');
+        }).catch(() => {});
+    };
+    let sample = started, ping = 0, rtt, first, frames = 0, previous = 0, stalled = 0, callback;
+    function presented() {
+        first ??= Math.round(performance.now()-started);
+        frames++;
+        callback = video.requestVideoFrameCallback(presented);
+    }
+    callback = video.requestVideoFrameCallback?.(presented);
+    current.pong = () => {
+        if (ping) rtt = Math.round(performance.now()-ping);
+        ping = 0;
+    };
+    const timer = setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        const now = performance.now(), elapsed = now-sample;
+        const count = frames-previous;
+        previous = frames;
+        sample = now;
+        if (!document.hidden && elapsed < 2500) {
+            if (ping && now-ping > 20000) return ws.close();
+            if (callback != null && first != null && !count && current.packets >= 3 && !video.paused) {
+                if (++stalled === 3 && video.buffered.length) {
+                    const b = video.buffered;
+                    video.currentTime = Math.max(b.start(b.length-1),b.end(b.length-1)-.04);
+                }
+                if (stalled >= 6) return ws.close();
+            } else stalled = 0;
+        } else {
+            stalled = 0;
+            ping = 0;
+        }
+        if (!ping && (!stats.hidden || !current.nextPing || now >= current.nextPing)) {
+            ping = now;
+            current.nextPing = now+10000;
+            ws.send('ping');
+        }
+        if (!stats.hidden) {
+            const b = video.buffered;
+            const lag = b.length ? Math.max(0,Math.round(1000*(b.end(b.length-1)-video.currentTime))) : 0;
+            stats.textContent = [
+                options.codec.toUpperCase()+' · '+video.videoWidth+'×'+video.videoHeight,
+                (callback == null ? '–' : Math.round(1000*count/elapsed))+' FPS · '+(current.bytes*.008/elapsed).toFixed(2)+' Mbps',
+                'RTT '+(rtt ?? '–')+' ms · '+t('缓冲','Buffer')+' '+lag+' ms',
+                t('首帧','First frame')+' '+(first ?? '–')+' ms · '+t('丢帧','Dropped')+' '+(video.getVideoPlaybackQuality?.().droppedVideoFrames ?? '–'), decoding
+            ].filter(Boolean).join('\n');
+        }
+        current.bytes = current.packets = 0;
+    },1000);
+    return () => {
+        clearInterval(timer);
+        if (callback != null) video.cancelVideoFrameCallback?.(callback);
+        stats.hidden = true;
+        stats.textContent = '';
+    };
+}
 function start(retry=false, fallback=false) {
     dispose();
     const options = read();
@@ -172,16 +242,18 @@ function start(retry=false, fallback=false) {
         notice(t('音频不可用','Audio unavailable'));
     }
     if (!retry) failures = 0;
+    delete options.stats;
     const query = new URLSearchParams({...options,retry:+retry});
     const ws = new WebSocket('ws://' + location.host + '/live?' + query);
-    const current = session = {ws};
+    const current = session = {ws,bytes:0,packets:0};
+    current.stopMonitor = monitor(current,options);
     ws.binaryType = 'arraybuffer';
     $('#home').hidden = true;
     $('#stage').hidden = false;
     controls();
     function failed() {
         if (current !== session) return;
-        if (options.codec === 'h265') {
+        if (options.codec === 'h265' && failures <= 4) {
             if (ws.readyState === WebSocket.CLOSED) return start(true,true);
             current.downgrade = true;
             ws.close();
@@ -192,20 +264,27 @@ function start(retry=false, fallback=false) {
     }
     current.deadline = setTimeout(failed,18000);
     video.onloadeddata = () => {
+        current.probe();
         clearTimeout(current.deadline);
         failures = 0;
         if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
     };
     video.onerror = failed;
-    const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); };
     ws.onmessage = ({data}) => {
-        if (current !== session || data === 'pong') return;
+        if (current !== session) return;
+        if (data === 'pong') return current.pong();
         if (data === 'ready') {
             current.release = controls(inputSender(ws),options.control);
-            current.ping = setInterval(send,10000,'ping');
+            $('#stats').hidden = !fields.stats.checked;
         } else if (new Uint8Array(data)[0] === 3) {
             prompt(t('从设备复制','Copy from device'),new TextDecoder().decode(new Uint8Array(data,1)));
-        } else try { current.playback.feed(data); } catch { failed(); }
+        } else try {
+            if (new Uint8Array(data)[0] === 1) {
+                current.bytes += data.byteLength-9;
+                current.packets++;
+            }
+            current.playback.feed(data);
+        } catch { failed(); }
     };
     ws.onclose = event => {
         if (current !== session) return;
