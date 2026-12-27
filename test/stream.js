@@ -77,6 +77,7 @@ const audio = {};
 vm.runInNewContext(fs.readFileSync('../web/player.js','utf8'),audio);
 const webm = Buffer.concat([audio.opusHeader(packets[0]),
     ...packets.slice(2).map((p,i)=>audio.opusPacket(p,i*20))]);
-const pcm = ffmpeg(['-i','pipe:0','-f','s16le','pipe:1'],webm);
+const pcm = ffmpeg(['-xerror','-i','pipe:0','-f','s16le','pipe:1'],webm);
 console.log('Opus decoded samples',pcm.length/4);
-assert.ok(Math.abs(pcm.length/4-48000)<960);
+const preSkip = packets[0].readUInt16LE(10);
+assert.equal(pcm.length/4,(packets.length-2)*960-preSkip);

@@ -31,6 +31,7 @@ with sync_playwright() as pw:
         page.goto('http://localhost/')
         page.wait_for_selector('#start')
         page.evaluate("""() => {
+            document.querySelector('[name=stats]').checked = true;
             window.times = [];
             window.begin = performance.now();
             const v = document.querySelector('video');
@@ -40,7 +41,7 @@ with sync_playwright() as pw:
             });
             document.querySelector('#start').click();
         }""")
-        page.wait_for_timeout(150)
+        page.wait_for_timeout(50)
         ws = sockets[-1]
         assert 'codec=h264' in ws.url
         start = monotonic()
@@ -56,6 +57,10 @@ with sync_playwright() as pw:
         print(f'stall={stall}ms presented={len(times)} first={times[0]:.1f}ms '
               f'fps={(len(times)-1)*1000/(times[-1]-times[0]):.1f} '
               f'gap_ms p50/p95/p99/max={[round(gaps[int((len(gaps)-1)*q)],1) for q in (.5,.95,.99,1)]}')
+        stats = page.locator('#stats').inner_text(timeout=2000)
+        assert 'FPS' in stats and 'Mbps' in stats and '640×360' in stats, stats
+        print(stats)
         page.evaluate('leave()')
+        assert page.locator('#stats').is_hidden()
     browser.close()
     assert not errors, errors

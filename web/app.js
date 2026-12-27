@@ -188,16 +188,17 @@ function monitor(current, options) {
         if (ws.readyState !== WebSocket.OPEN) return;
         const now = performance.now(), elapsed = now-sample;
         const count = frames-previous;
+        if ((count || callback == null && video.readyState >= 2) && now-started >= 10000) failures = 0;
         previous = frames;
         sample = now;
         if (!document.hidden && elapsed < 2500) {
-            if (ping && now-ping > 20000) return ws.close();
-            if (callback != null && first != null && !count && current.packets >= 3 && !video.paused) {
+            if (ping && now-ping > 20000) return current.interrupt();
+            if (callback != null && video.readyState >= 2 && !count && current.packets >= 3 && !video.paused) {
                 if (++stalled === 3 && video.buffered.length) {
                     const b = video.buffered;
                     video.currentTime = Math.max(b.start(b.length-1),b.end(b.length-1)-.04);
                 }
-                if (stalled >= 6) return ws.close();
+                if (stalled >= 6) return current.interrupt();
             } else stalled = 0;
         } else {
             stalled = 0;
@@ -266,7 +267,6 @@ function start(retry=false, fallback=false) {
     video.onloadeddata = () => {
         current.probe();
         clearTimeout(current.deadline);
-        failures = 0;
         if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
     };
     video.onerror = failed;
@@ -286,17 +286,19 @@ function start(retry=false, fallback=false) {
             current.playback.feed(data);
         } catch { failed(); }
     };
-    ws.onclose = event => {
+    current.interrupt = () => disconnected('stalled');
+    ws.onclose = event => disconnected(event.reason);
+    function disconnected(reason) {
         if (current !== session) return;
-        if (event.reason === 'locked') { leave(); showLock(true); return; }
-        const displaced = ['busy','replaced'].includes(event.reason);
-        if (!displaced && (current.downgrade || ['failed','timeout'].includes(event.reason) || ++failures > 4)) return failed();
+        if (reason === 'locked') { leave(); showLock(true); return; }
+        const displaced = ['busy','replaced'].includes(reason);
+        if (!displaced && (current.downgrade || ['failed','timeout'].includes(reason) || ++failures > 4)) return failed();
         dispose();
         controls();
         if (displaced) return notice(t('其他浏览器已接管，点击重连可接管','Another browser took over. Reconnect manually.'),0);
         notice(t('连接中断，正在重连…','Reconnecting…'));
         retryTimer = setTimeout(() => start(true,fallback),1000*failures);
-    };
+    }
     try { current.playback = player(options,failed); } catch { failed(); }
 }
 $('#start').onclick = () => start();
