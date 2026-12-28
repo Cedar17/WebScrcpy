@@ -58,11 +58,14 @@ final class Capture {
             listener = server = new LocalServerSocket("scrcpy_" + id);
             process = child = new ProcessBuilder("su","-c",command).redirectErrorStream(true).start();
         }
+        String tag = "[" + id + "] ";
+        Host.log(tag + "启动采集 " + String.join(" ",args));
         new Thread(() -> {
             try (BufferedReader logs = new BufferedReader(new InputStreamReader(child.getInputStream()))) {
                 String line;
-                while ((line = logs.readLine()) != null) Host.log(line);
-                child.waitFor();
+                while ((line = logs.readLine()) != null) Host.log(tag + line);
+                int exit = child.waitFor();
+                Host.log(tag + "采集退出 code=" + exit + " closed=" + closed);
             } catch (Exception e) { if (!closed) Host.log(e.toString()); }
             if (!closed) lost.run();
         },"scrcpy").start();
@@ -76,7 +79,13 @@ final class Capture {
             if (closed) throw new IOException("closed");
         }
         if (input != null) control = input.getOutputStream();
-        pump(video,1,sink,lost);
+        pump(video,1,packet -> {
+            if (packet[0] == 0) {
+                ByteBuffer size = ByteBuffer.wrap(packet);
+                Host.log(tag + "视频尺寸 " + size.getInt(1) + "×" + size.getInt(5));
+            }
+            sink.send(packet);
+        },lost);
         if (audio != null) pump(audio,2,sink,lost);
         if (input != null) pump(input,3,sink,lost);
     }

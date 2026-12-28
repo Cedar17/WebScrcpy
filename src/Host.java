@@ -3,7 +3,10 @@ package io.github.cedar17.webscrcpy;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
+import java.util.Locale;
 
 public final class Host extends Service {
     static final int PORT = 8079;
@@ -12,6 +15,9 @@ public final class Host extends Service {
     static boolean running, showLogs;
     static Runnable change;
     static final ArrayDeque<String> history = new ArrayDeque<>();
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss.SSS",Locale.ROOT);
+    private static String previous, firstTime;
+    private static int repeats;
     private Gateway gateway;
     private PendingIntent open;
 
@@ -33,10 +39,20 @@ public final class Host extends Service {
     static void log(String message) { log(message,false); }
 
     static void log(String message, boolean expand) {
+        String time = LocalTime.now().format(CLOCK);
         main.post(() -> {
             if (expand) showLogs = true;
-            if (history.size() == 60) history.removeLast();
-            history.addFirst(message);
+            if (!history.isEmpty() && message.equals(previous)) {
+                history.removeFirst();
+                repeats++;
+            } else {
+                if (history.size() == 60) history.removeLast();
+                previous = message;
+                firstTime = time;
+                repeats = 1;
+            }
+            String prefix = (repeats == 1 ? time : firstTime + "–" + time + " ×" + repeats) + " ";
+            history.addFirst(prefix + message.replace("\n","\n" + prefix));
             if (change != null) change.run();
         });
     }
