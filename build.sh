@@ -28,6 +28,8 @@ cp ../LICENSE assets/AGPL
 tar -xOf mux.tgz package/dist/jmuxer.min.js > assets/mux.js
 for f in ../web/*.js; do node --check "$f"; done
 node ../test/player.js
+node ../test/input.js
+node ../test/monitor.js
 if [[ ${TEST_STREAMS:-0} == 1 ]]; then node ../test/stream.js; fi
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
     -Wall -Werror -Os -s -Wl,-z,max-page-size=16384 ../src/launch.c -o lib/arm64-v8a/liblaunch.so
@@ -37,7 +39,7 @@ if [[ ${GITHUB_REF_TYPE:-} != tag && -n ${GITHUB_RUN_NUMBER:-} ]]; then
 fi
 printf '<resources><string name="version">%s</string></resources>' "$label" > generated/res/values/version.xml
 aapt package -f -M ../AndroidManifest.xml -S generated/res -m -J generated -A assets -I "$sdk" \
-    --version-code "$((2002000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
+    --version-code "$((2010000 + ${GITHUB_RUN_NUMBER:-0}))" -F raw.apk
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -encoding UTF-8 \
     -cp "$sdk:http.jar:ws.jar" -d classes ../src/*.java generated/io/github/cedar17/webscrcpy/R.java
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "classes:$sdk:http.jar:ws.jar" -d tests ../test/Protocol.java

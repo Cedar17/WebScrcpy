@@ -70,7 +70,7 @@ $('#settings').onclick = () => {
 $('#cancel').onclick = () => dialog.close();
 function read() {
     const p = Object.fromEntries(new FormData(form));
-    for (const name of ['audio','control','sync','virtual']) p[name] = +fields[name].checked;
+    for (const name of ['audio','control','sync','virtual','stats']) p[name] = +fields[name].checked;
     return p;
 }
 form.onsubmit = e => {
@@ -139,7 +139,7 @@ function dispose() {
     if (!session) return;
     video.onerror = video.onloadeddata = null;
     clearTimeout(session.deadline);
-    clearInterval(session.ping);
+    session.stopMonitor?.();
     session.release?.();
     session.ws.close();
     session.playback?.stop();
@@ -157,6 +157,86 @@ function supportsHEVC(media) {
     return ['hvc1.1.6.L93.B0','hvc1.1.6.L153.B0','hev1.1.6.L93.B0'].some(codec =>
         media.isTypeSupported('video/mp4; codecs="' + codec + '"'));
 }
+// Polling stays independent of the media clock. A static Android screen may send no frames.
+function monitor(current, options) {
+    const {ws} = current, stats = $('#stats');
+    const started = performance.now();
+    const gaps = [];
+    let lastFrame, quality;
+    function ahead(node) {
+        const b = node.buffered, time = node.currentTime;
+        for (let i=0;i<b.length;i++)
+            if (b.start(i) <= time && time <= b.end(i)) return Math.round((b.end(i)-time)*1000);
+        return 0;
+    }
+    let sample = started, ping = 0, rtt, frames = 0, previous = 0, stalled = 0, callback;
+    function presented(now) {
+        if (!stats.hidden) {
+            if (lastFrame != null && now > lastFrame) gaps.push(now-lastFrame);
+            lastFrame = now;
+        }
+        frames++;
+        callback = video.requestVideoFrameCallback(presented);
+    }
+    callback = video.requestVideoFrameCallback?.(presented);
+    current.pong = () => {
+        if (ping) rtt = Math.round(performance.now()-ping);
+        ping = 0;
+    };
+    const timer = setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        const now = performance.now(), elapsed = now-sample;
+        const count = frames-previous;
+        if ((count || callback == null && video.readyState >= 2) && now-started >= 10000) failures = 0;
+        previous = frames;
+        sample = now;
+        if (!document.hidden && elapsed < 2500) {
+            if (ping && now-ping > 20000) return current.interrupt();
+            if (callback != null && video.readyState >= 2 && !count && current.packets >= 3 && !video.paused) {
+                if (++stalled === 3 && video.buffered.length) {
+                    const b = video.buffered;
+                    video.currentTime = Math.max(b.start(b.length-1),b.end(b.length-1)-.04);
+                }
+                if (stalled >= 6) return current.interrupt();
+            } else stalled = 0;
+        } else {
+            stalled = 0;
+            ping = 0;
+        }
+        if (!ping && (!stats.hidden || !current.nextPing || now >= current.nextPing)) {
+            ping = now;
+            current.nextPing = now+10000;
+            ws.send('ping');
+        }
+        if (!stats.hidden && !document.hidden && elapsed < 2500) {
+            const audio = $('audio'), q = video.getVideoPlaybackQuality?.();
+            const total = q && quality ? q.totalVideoFrames-quality.totalVideoFrames : 0;
+            const dropped = total > 0 ? q.droppedVideoFrames-quality.droppedVideoFrames : -1;
+            quality = q;
+            const loss = dropped >= 0 && dropped <= total ? (100*dropped/total).toFixed(2)+'%' : '–';
+            const fps = n => (1000*n/elapsed).toFixed(1);
+            const p95 = gaps.length >= 10 ? gaps.sort((a,b)=>a-b)[Math.ceil(gaps.length*.95)-1].toFixed(1) : '–';
+            const idle = !current.received && !count;
+            stats.textContent = [
+                options.codec.toUpperCase()+' · '+video.videoWidth+'×'+video.videoHeight+' · '+(current.bytes*.008/elapsed).toFixed(2)+' Mbps',
+                idle ? t('暂无新帧','No new frames') : t('接收 ','In ')+fps(current.received)+' · '+t('呈现 ','Shown ')+(callback == null ? '–' : fps(count))+' FPS',
+                'RTT '+(rtt ?? '–')+' ms · '+t('帧间隔 ','Gap ')+'P95 '+p95+' ms',
+                t('视频缓冲 ','Video ')+ahead(video)+' ms'+(audio.src ? t(' · 音频缓冲 ',' · Audio ')+ahead(audio)+' ms' : ''),
+                t('丢帧率 ','Dropped ')+loss
+            ].join('\n');
+            if (idle) lastFrame = null;
+        } else {
+            lastFrame = quality = null;
+        }
+        gaps.length = current.received = current.bytes = current.packets = 0;
+    },1000);
+    return () => {
+        clearInterval(timer);
+        if (callback != null) video.cancelVideoFrameCallback?.(callback);
+        stats.hidden = true;
+        stats.textContent = '';
+    };
+}
 function start(retry=false, fallback=false) {
     dispose();
     const options = read();
@@ -172,16 +252,18 @@ function start(retry=false, fallback=false) {
         notice(t('音频不可用','Audio unavailable'));
     }
     if (!retry) failures = 0;
+    delete options.stats;
     const query = new URLSearchParams({...options,retry:+retry});
     const ws = new WebSocket('ws://' + location.host + '/live?' + query);
-    const current = session = {ws};
+    const current = session = {ws,bytes:0,packets:0,received:0};
+    current.stopMonitor = monitor(current,options);
     ws.binaryType = 'arraybuffer';
     $('#home').hidden = true;
     $('#stage').hidden = false;
     controls();
     function failed() {
         if (current !== session) return;
-        if (options.codec === 'h265') {
+        if (options.codec === 'h265' && failures <= 4) {
             if (ws.readyState === WebSocket.CLOSED) return start(true,true);
             current.downgrade = true;
             ws.close();
@@ -193,31 +275,39 @@ function start(retry=false, fallback=false) {
     current.deadline = setTimeout(failed,18000);
     video.onloadeddata = () => {
         clearTimeout(current.deadline);
-        failures = 0;
         if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
     };
     video.onerror = failed;
-    const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); };
     ws.onmessage = ({data}) => {
-        if (current !== session || data === 'pong') return;
+        if (current !== session) return;
+        if (data === 'pong') return current.pong();
         if (data === 'ready') {
-            current.release = controls(send,options.control);
-            current.ping = setInterval(send,10000,'ping');
+            current.release = controls(inputSender(ws),options.control);
+            $('#stats').hidden = !fields.stats.checked;
         } else if (new Uint8Array(data)[0] === 3) {
             prompt(t('从设备复制','Copy from device'),new TextDecoder().decode(new Uint8Array(data,1)));
-        } else try { current.playback.feed(data); } catch { failed(); }
+        } else try {
+            if (new Uint8Array(data)[0] === 1) {
+                current.bytes += data.byteLength-9;
+                current.packets++;
+                if (!(new Uint8Array(data)[1] & 64)) current.received++;
+            }
+            current.playback.feed(data);
+        } catch { failed(); }
     };
-    ws.onclose = event => {
+    current.interrupt = () => disconnected('stalled');
+    ws.onclose = event => disconnected(event.reason);
+    function disconnected(reason) {
         if (current !== session) return;
-        if (event.reason === 'locked') { leave(); showLock(true); return; }
-        const displaced = ['busy','replaced'].includes(event.reason);
-        if (!displaced && (current.downgrade || ['failed','timeout'].includes(event.reason) || ++failures > 4)) return failed();
+        if (reason === 'locked') { leave(); showLock(true); return; }
+        const displaced = ['busy','replaced'].includes(reason);
+        if (!displaced && (current.downgrade || ['failed','timeout'].includes(reason) || ++failures > 4)) return failed();
         dispose();
         controls();
         if (displaced) return notice(t('其他浏览器已接管，点击重连可接管','Another browser took over. Reconnect manually.'),0);
         notice(t('连接中断，正在重连…','Reconnecting…'));
         retryTimer = setTimeout(() => start(true,fallback),1000*failures);
-    };
+    }
     try { current.playback = player(options,failed); } catch { failed(); }
 }
 $('#start').onclick = () => start();

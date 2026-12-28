@@ -3,6 +3,8 @@ package io.github.cedar17.webscrcpy;
 import fi.iki.elonen.NanoWSD.WebSocketFrame;
 import java.io.*;
 import java.nio.ByteBuffer;
+import java.net.*;
+import java.util.concurrent.*;
 import java.util.*;
 
 public class Protocol {
@@ -37,8 +39,48 @@ public class Protocol {
         }
     }
 
+    // Pause the TCP reader. The synchronous producer must stop advancing, then drain intact.
+    private static void checkBackpressure() throws Exception {
+        InetAddress loop = InetAddress.getLoopbackAddress();
+        try (ServerSocket listener = new ServerSocket(0,1,loop);
+             Socket tx = new Socket(loop,listener.getLocalPort());
+             Socket rx = listener.accept()) {
+            tx.setSendBufferSize(32768);
+            rx.setSoTimeout(5000);
+            Gateway.MediaWriter writer = new Gateway.MediaWriter();
+            byte[] payload = new byte[65536];
+            CountDownLatch started = new CountDownLatch(1);
+            FutureTask<Void> producer = new FutureTask<>(() -> {
+                OutputStream out = tx.getOutputStream();
+                started.countDown();
+                for (int i=0;i<128;i++) {
+                    Arrays.fill(payload,(byte)i);
+                    writer.frame(payload).write(out);
+                }
+                tx.shutdownOutput();
+                return null;
+            });
+            new Thread(producer).start();
+            assert started.await(5,TimeUnit.SECONDS);
+            Thread.sleep(150);
+            assert !producer.isDone();
+            DataInputStream in = new DataInputStream(new BufferedInputStream(rx.getInputStream()));
+            byte[] received = new byte[payload.length];
+            for (int i=0;i<128;i++) {
+                assert in.readUnsignedShort()==0x827f;
+                assert in.readLong()==received.length;
+                in.readFully(received);
+                for (byte value:received) assert value==(byte)i;
+            }
+            producer.get(5,TimeUnit.SECONDS);
+            assert in.read()==-1;
+            System.out.println("TCP slow reader: 128 frames drained intact");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         checkFrames();
+        checkBackpressure();
         Map<String,String> p = new HashMap<>();
         assert Capture.options(p).contains("video_bit_rate=4000000");
         assert Capture.options(p).contains("video_codec=h265");

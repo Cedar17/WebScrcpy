@@ -17,6 +17,7 @@
 
 - **操作手机**　鼠标右键返回，中键回到主页。右侧工具栏提供音量、旋转、全屏、剪贴板和 UHID 键鼠等功能。长按电源键可模拟手机电源键长按。竖屏时可上下滑动工具栏。
 - **调整画质**　在网页点击「设置」。默认使用 H.265，不支持时自动回退到 H.264。已保存的编码选择保持不变。默认码率 4000 kbps，帧率上限 120 FPS，画面长边上限 3840 像素。帧率或最大尺寸设为 0 表示不限。设置保存在当前浏览器的对应站点。
+- **串流诊断**　在「设置 → 高级设置」打开后重新串流。每秒显示视频编码、尺寸、净码率、接收与呈现帧率、应用层 RTT、呈现帧间隔 P95、音视频连续缓冲和浏览器区间丢帧率。接收帧不含配置包，呈现按浏览器回调计数。样本不足或指标不可用时显示「–」。静止画面可能没有新帧，RTT 不等于操作到画面显示的延迟。
 - **虚拟显示器**　在「设置 → 高级设置」中启用，需要 Android 10 或更高版本。默认横屏 `1920x1080/160`（宽 × 高，密度 160 dpi）。可自定义分辨率和密度，留空沿用主屏尺寸和密度。副屏桌面和可见应用由设备系统决定。
 - **切换设备**　同时只能有一个浏览器串流。手动连接会接管当前会话，自动重连不会抢占。登录两小时后过期，已连接的串流可继续。
 - **更改 PIN**　先停止服务再修改，输入会自动保存。只填 1 至 5 位时，手动启动和开机自启都会失败。
@@ -34,8 +35,10 @@ Home 和 Host 管理设置及前台服务。Gateway 在普通应用进程中提�
 
 登录成功后直接返回设备信息。登录过期后，新连接会在采集启动前关闭并返回解锁页。网页用 JMuxer/MSE 播放 H.264 或 H.265，用 WebM/MSE 播放 Opus。二进制消息首字节区分画面尺寸、视频、音频、剪贴板和音频不可用。媒体包保留 scrcpy 的 64 位时间戳与标志。浏览器直接发送 scrcpy 控制包，服务端校验类型和长度。
 
+触摸发送积压时，仅合并同一指针尚未发送的连续移动。按键、相对鼠标位移及触摸边界事件保持顺序。前台播放期间若持续收包却没有新画面，先尝试追到缓冲尾部，再按原有会话规则重连。静止无视频包或页面隐藏时不触发画面恢复。
+
 ## 构建
 
-Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.0.2-arm64.apk。默认本地版本码 2002000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。测试代码不打包。正式发布使用 main 历史中的版本标签。
+Linux x86_64，JDK 17、Node.js、Android SDK Platform 35、Build Tools 35.0.0、NDK r27c 或兼容版本，以及 curl、zip、unzip。设置 ANDROID_HOME 和 ANDROID_NDK_HOME，运行 `bash build.sh`。脚本校验第三方依赖、执行 JS 语法检查、播放器与 JVM 协议测试、构建并验证 WebScrcpy-2.1.0-arm64.apk。默认本地版本码 2010000，CI 加上运行序号。安装带 libx264、libx265 和 libopus 的 FFmpeg 后，可运行 `TEST_STREAMS=1 bash build.sh` 额外验证真实码流的封装和解码。完成构建后，安装 Google Chrome 和 Playwright Python 1.51.0，运行 `python3 test/browser.py`。测试使用模拟 WebSocket 回放 640×360 H.264 30 FPS 码流，记录正常和停顿 350 ms 后的呈现间隔。JVM 另用本机 TCP 慢读端验证背压与帧完整性。它们不覆盖 Android 硬件编码、真实弱网或触控到显示的延迟。测试代码不打包。正式发布使用 main 历史中的版本标签。
 
 沿用 [huonwe/webscreen](https://github.com/huonwe/webscreen) 与 [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) 项目历史和 [AGPL-3.0](LICENSE)。第三方组件包括 [scrcpy](https://github.com/Genymobile/scrcpy)（[Apache-2.0](vendor/LICENSE)）、[NanoHTTPD](https://github.com/NanoHttpd/nanohttpd) 和 [JMuxer](https://github.com/samirkumardas/jmuxer)（见 [NOTICE](NOTICE)）。
