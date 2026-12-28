@@ -161,21 +161,20 @@ function supportsHEVC(media) {
 function monitor(current, options) {
     const {ws} = current, stats = $('#stats');
     const started = performance.now();
-    let decoding = '';
-    current.probe = () => {
-        if (!fields.stats.checked || !navigator.mediaCapabilities?.decodingInfo) return;
-        const codec = options.codec === 'h265' ? 'hvc1.1.6.L153.B0' : 'avc1.640034';
-        navigator.mediaCapabilities.decodingInfo({type:'media-source',video:{
-            contentType:'video/mp4; codecs="'+codec+'"',width:video.videoWidth,height:video.videoHeight,
-            bitrate:+options.rate*1000,framerate:+options.fps || 60
-        }}).then(info => {
-            if (info.supported) decoding = info.smooth && info.powerEfficient
-                ? t('预计流畅且节能','Smooth & efficient estimate') : t('解码能力有限或未知','Limited or unknown decode efficiency');
-        }).catch(() => {});
-    };
-    let sample = started, ping = 0, rtt, first, frames = 0, previous = 0, stalled = 0, callback;
-    function presented() {
-        first ??= Math.round(performance.now()-started);
+    const gaps = [];
+    let lastFrame, quality;
+    function ahead(node) {
+        const b = node.buffered, time = node.currentTime;
+        for (let i=0;i<b.length;i++)
+            if (b.start(i) <= time && time <= b.end(i)) return Math.round((b.end(i)-time)*1000);
+        return 0;
+    }
+    let sample = started, ping = 0, rtt, frames = 0, previous = 0, stalled = 0, callback;
+    function presented(now) {
+        if (!stats.hidden) {
+            if (lastFrame != null && now > lastFrame) gaps.push(now-lastFrame);
+            lastFrame = now;
+        }
         frames++;
         callback = video.requestVideoFrameCallback(presented);
     }
@@ -209,17 +208,27 @@ function monitor(current, options) {
             current.nextPing = now+10000;
             ws.send('ping');
         }
-        if (!stats.hidden) {
-            const b = video.buffered;
-            const lag = b.length ? Math.max(0,Math.round(1000*(b.end(b.length-1)-video.currentTime))) : 0;
+        if (!stats.hidden && !document.hidden && elapsed < 2500) {
+            const audio = $('audio'), q = video.getVideoPlaybackQuality?.();
+            const total = q && quality ? q.totalVideoFrames-quality.totalVideoFrames : 0;
+            const dropped = total > 0 ? q.droppedVideoFrames-quality.droppedVideoFrames : -1;
+            quality = q;
+            const loss = dropped >= 0 && dropped <= total ? (100*dropped/total).toFixed(2)+'%' : '–';
+            const fps = n => (1000*n/elapsed).toFixed(1);
+            const p95 = gaps.length >= 10 ? gaps.sort((a,b)=>a-b)[Math.ceil(gaps.length*.95)-1].toFixed(1) : '–';
+            const idle = !current.received && !count;
             stats.textContent = [
-                options.codec.toUpperCase()+' · '+video.videoWidth+'×'+video.videoHeight,
-                (callback == null ? '–' : Math.round(1000*count/elapsed))+' FPS · '+(current.bytes*.008/elapsed).toFixed(2)+' Mbps',
-                'RTT '+(rtt ?? '–')+' ms · '+t('缓冲','Buffer')+' '+lag+' ms',
-                t('首帧','First frame')+' '+(first ?? '–')+' ms · '+t('丢帧','Dropped')+' '+(video.getVideoPlaybackQuality?.().droppedVideoFrames ?? '–'), decoding
-            ].filter(Boolean).join('\n');
+                options.codec.toUpperCase()+' · '+video.videoWidth+'×'+video.videoHeight+' · '+(current.bytes*.008/elapsed).toFixed(2)+' Mbps',
+                idle ? t('暂无新帧','No new frames') : t('接收 ','In ')+fps(current.received)+' · '+t('呈现 ','Shown ')+(callback == null ? '–' : fps(count))+' FPS',
+                'RTT '+(rtt ?? '–')+' ms · '+t('帧间隔 ','Gap ')+'P95 '+p95+' ms',
+                t('视频缓冲 ','Video ')+ahead(video)+' ms'+(audio.src ? t(' · 音频缓冲 ',' · Audio ')+ahead(audio)+' ms' : ''),
+                t('丢帧率 ','Dropped ')+loss
+            ].join('\n');
+            if (idle) lastFrame = null;
+        } else {
+            lastFrame = quality = null;
         }
-        current.bytes = current.packets = 0;
+        gaps.length = current.received = current.bytes = current.packets = 0;
     },1000);
     return () => {
         clearInterval(timer);
@@ -246,7 +255,7 @@ function start(retry=false, fallback=false) {
     delete options.stats;
     const query = new URLSearchParams({...options,retry:+retry});
     const ws = new WebSocket('ws://' + location.host + '/live?' + query);
-    const current = session = {ws,bytes:0,packets:0};
+    const current = session = {ws,bytes:0,packets:0,received:0};
     current.stopMonitor = monitor(current,options);
     ws.binaryType = 'arraybuffer';
     $('#home').hidden = true;
@@ -265,7 +274,6 @@ function start(retry=false, fallback=false) {
     }
     current.deadline = setTimeout(failed,18000);
     video.onloadeddata = () => {
-        current.probe();
         clearTimeout(current.deadline);
         if ($('#message').textContent === t('正在连接…','Connecting…')) notice('');
     };
@@ -282,6 +290,7 @@ function start(retry=false, fallback=false) {
             if (new Uint8Array(data)[0] === 1) {
                 current.bytes += data.byteLength-9;
                 current.packets++;
+                if (!(new Uint8Array(data)[1] & 64)) current.received++;
             }
             current.playback.feed(data);
         } catch { failed(); }

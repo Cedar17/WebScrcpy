@@ -59,6 +59,7 @@ with sync_playwright() as pw:
               f'gap_ms p50/p95/p99/max={[round(gaps[int((len(gaps)-1)*q)],1) for q in (.5,.95,.99,1)]}')
         stats = page.locator('#stats').inner_text(timeout=2000)
         assert 'FPS' in stats and 'Mbps' in stats and '640×360' in stats, stats
+        assert len(stats.splitlines()) == 5 and 'P95' in stats and '%' in stats and 'RTT' in stats, stats
         print(stats)
         page.evaluate('leave()')
         assert page.locator('#stats').is_hidden()
